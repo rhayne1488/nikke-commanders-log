@@ -8,7 +8,7 @@ import {
 import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
-import { ARC_STAGES, applyMissedTurn } from "./events.js";
+import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { SceneCard } from "./art.jsx";
 import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./panels.jsx";
 import {
@@ -267,7 +267,7 @@ function CharacterCard({ c, state, act, busy, onFight }) {
       {c.abilities && <p className="op-muted"><span aria-hidden="true">⚔ </span>{c.abilities}</p>}
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
       {state.allies.includes(c.name) && <p className="op-muted">🤝 Ally</p>}
-      {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{{ "knocked out": "😵 You knocked them out", captured: "⛓ Captured by you", dead: "💀 Killed by you", escaped: "🏃 Escaped from you — wants revenge" }[fate.status]} · Day {fate.day}</small></p>}
+      {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{{ "knocked out": "😵 You knocked them out", captured: "⛓ Captured by you", dead: "💀 Killed by you", escaped: "🏃 Escaped from you — wants revenge", arrested: "🚔 Arrested by the Marines after you beat them", recovered: "😠 Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
       <div className="op-row op-wrap">
         {here ? (
           <>
@@ -527,6 +527,9 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
 
       <main className="op-panel op-story">
         <div className="op-location"><span aria-hidden="true">📍 </span>{loc?.name} <span className="op-muted">· {SEAS[loc?.sea]?.name}{controlOf(state, state.location) && ` · ruled by ${controlOf(state, state.location) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, state.location)]?.name}`}</span></div>
+        {marineHeat(state).level !== "none" && (
+          <p className={`op-heat op-heat-${marineHeat(state).level}`} role="status"><small>🚨 Marine attention here: {marineHeat(state).level} — big acts and long stays draw them in. Leave to shake them off.</small></p>
+        )}
         {state.bigEvent && (state.bigEvent.phase === "brewing"
           ? <div className="op-banner op-banner-brewing" role="status"><b>☁ Brewing: {state.bigEvent.title}</b> — {state.bigEvent.omen}</div>
           : <div className="op-banner op-banner-event" role="status"><b>⚠ {state.bigEvent.title}</b> — {state.bigEvent.desc}</div>)}

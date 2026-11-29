@@ -198,3 +198,7 @@
 .op-root .op-tech { border-color: #7b2cbf; }
 .op-fates { display: flex; flex-direction: column; gap: 6px; }
 .op-fates p { margin: 0; }
+.op-heat { margin: 4px 0; padding: 0.2rem 0.5rem; border-radius: 6px; }
+.op-heat-low { background: #1d3b5a; }
+.op-heat-rising { background: #4a3a12; color: #ffd166; }
+.op-heat-high { background: #5a1620; color: #ffb3c1; }

@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, RANDOM_FRUITS, WG_MEMBERS } from "./data/world.js";
-import { applyResult, clamp, controlOf, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
+import { applyResult, clamp, controlOf, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -55,6 +55,28 @@ export function rollEvents(state, rng = Math.random) {
     s.news.push({ day: s.day, text: r.seeker ? `${r.seeker} has claimed the ${r.fruit}!` : `The trail of the ${r.fruit} has gone cold.` });
   }
   s.fruitRumors = s.fruitRumors.filter((x) => s.day < (x.expires ?? x.day + 21));
+
+  // Foes left knocked out may be arrested by the Marines before they recover (5 days).
+  for (const [name, f] of Object.entries(s.fates)) {
+    if (f.status !== "knocked out" || !f.location) continue;
+    const canon = findCharacter(name, s.era);
+    if (canon && WG_MEMBERS.has(canon.faction)) { if (s.day - f.day > 5) f.status = "recovered"; continue; }
+    const odds = marinePresence(s, f.location) * 0.3 * ((f.power ?? canon?.power ?? 20) >= 70 ? 0.2 : 1);
+    if (rng() < odds) {
+      f.status = "arrested";
+      s.whereabouts[name] = "impeldown";
+      s.news.push({ day: s.day, text: `Marines arrest ${name} at ${LOCATIONS[f.location]?.name || "an island"}!` });
+    } else if (s.day - f.day > 5) {
+      f.status = "recovered";
+    }
+  }
+
+  // Trouble on one island draws an escalating Marine response.
+  const heat = marineHeat(s);
+  if (heat.chance > 0 && rng() < heat.chance) {
+    s.heatResponses = { loc: s.location, count: (s.heatResponses?.loc === s.location ? s.heatResponses.count : 0) + 1, day: s.day };
+    hints.push(`MARINE RESPONSE: ${heat.tier} arrives at ${LOCATIONS[s.location]?.name} because of the trouble the player has caused here (${heat.days} days, big acts on this island). Have them confront the player; use combat_start for their leader if it comes to a fight.`);
+  }
 
   const pursuit = pursuitEvent(s, rng);
   if (pursuit) hints.push(`EVENT: ${pursuit}`);
@@ -174,4 +196,31 @@ export function applyMissedTurn(state, index, parsed) {
   const added = next.log.slice(before);
   next.log = [...next.log.slice(0, index), ...added, ...next.log.slice(index + 1, before)];
   return next;
+}
+
+// How strongly the Marines watch an island: their bases and member states most, pirate territory least.
+const PIRATE_TERRITORY = new Set(["bigmom", "blackbeard", "crossguild", "strawhat", "kuja", "wano", "beasts", "whitebeard", "revolutionary", "redhair"]);
+export function marinePresence(s, loc) {
+  const who = controlOf(s, loc);
+  return who === "marines" ? 1 : WG_MEMBERS.has(who) ? 0.7 : PIRATE_TERRITORY.has(who) ? 0.15 : 0.4;
+}
+
+const RESPONSE_TIERS = [
+  "A Marine patrol led by a local Captain",
+  "A Vice Admiral's fleet",
+  "An Admiral with a full fleet",
+];
+
+// Heat from big acts on the current island since the player arrived, plus time spent there.
+export function marineHeat(s) {
+  if (isWorldGov(s)) return { chance: 0, level: "none", tier: "", days: 0 };
+  const days = s.day - (s.arrivedDay ?? s.day);
+  const acts = s.deeds.filter((d) => d.location === s.location && d.day >= (s.arrivedDay ?? s.day))
+    .reduce((t, d) => t + d.notoriety * 12 + (d.kind === "defeated" ? 10 : 0), 0);
+  const prior = s.heatResponses?.loc === s.location ? s.heatResponses : null;
+  const cooling = prior && s.day - prior.day < 3; // no back-to-back responses
+  const chance = acts === 0 || cooling ? 0 : clamp(((acts + days * 4) * marinePresence(s, s.location)) / 150, 0, 0.6);
+  const tier = RESPONSE_TIERS[Math.min(RESPONSE_TIERS.length - 1, prior?.count || 0)];
+  const level = chance === 0 ? "none" : chance < 0.15 ? "low" : chance < 0.35 ? "rising" : "high";
+  return { chance, level, tier, days };
 }

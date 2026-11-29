@@ -742,3 +742,35 @@ test("fates after a win: strong foes resist, the dead stay dead, captures pay bo
   assert.equal(decideFate(cap, "kill", () => 0), cap);
   assert.equal(decideFate(startCombat(s, { name: "X", power: 10 }), "kill", () => 0).fates.X, undefined);
 });
+
+test("Marines: arrest knocked-out foes, and respond to trouble on one island", async () => {
+  const { rollEvents, marineHeat } = await import("./events.js");
+  const base = { ...newGame({ ...randomCharacter(), affiliation: "Rookie Pirate (own crew)" }), rival: null, location: "loguetown", arrivedDay: 1 };
+  // Knocked out on a Marine island: likely arrested; a legend usually slips away.
+  const ko = { ...base, fates: { Buggy: { status: "knocked out", day: 1, location: "loguetown", power: 15 }, Kaido: { status: "knocked out", day: 1, location: "loguetown", power: 94 } } };
+  const r = rollEvents(ko, () => 0.25).state;
+  assert.equal(r.fates.Buggy.status, "arrested");
+  assert.equal(r.whereabouts.Buggy, "impeldown");
+  assert.equal(r.fates.Kaido.status, "knocked out");
+  assert.equal(rollEvents({ ...ko, day: 7 }, () => 0.99).state.fates.Kaido.status, "recovered");
+  // Pirate territory: Marines rarely come.
+  const wc = { ...ko, location: "wholecake", fates: { Buggy: { status: "knocked out", day: 1, location: "wholecake", power: 15 } } };
+  assert.equal(rollEvents(wc, () => 0.25).state.fates.Buggy.status, "knocked out");
+  // Heat: none without big acts; grows with deeds and days; resets when you leave; escalates.
+  assert.equal(marineHeat(base).chance, 0);
+  const trouble = { ...base, day: 5, deeds: [{ day: 2, text: "x", kind: "defeated", targets: [], notoriety: 2, location: "loguetown" }] };
+  assert.ok(marineHeat(trouble).chance > 0.15);
+  assert.equal(marineHeat({ ...trouble, location: "orange", arrivedDay: 5 }).chance, 0, "a new island starts cold");
+  const first = rollEvents(trouble, () => 0);
+  assert.ok(first.hints.some((h) => h.includes("MARINE RESPONSE") && h.includes("Captain")));
+  const later = rollEvents({ ...first.state, day: first.state.day + 3 }, () => 0);
+  assert.ok(later.hints.some((h) => h.includes("Vice Admiral")), "the second response is bigger");
+  const marine = { ...trouble, allegiance: { faction: "marines", rank: "Seaman", captain: "", merit: 0 } };
+  assert.equal(marineHeat(marine).chance, 0, "Marines don't hunt their own");
+});
+
+test("leaving an island resets its heat clock", () => {
+  const s = { ...newGame(randomCharacter()), location: "dawn", day: 10, arrivedDay: 1 };
+  assert.equal(applyResult(s, { narration: "x", location: "shells", day_advance: 2 }, "sail").arrivedDay, 12);
+  assert.equal(applyResult(s, { narration: "x" }, "stay").arrivedDay, 1);
+});

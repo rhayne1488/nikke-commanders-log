@@ -176,7 +176,7 @@ export function decideFate(state, fateId, rng = Math.random) {
   const canon = findCharacter(name, s.era);
   c.fate = { choice: fateId, status, chance };
   c.log.push({ "knocked out": `${name} lies unconscious.`, captured: `${name} is bound and captured!`, dead: `${name} will never get up again.`, escaped: `${name} breaks free and escapes, swearing revenge!` }[status]);
-  s.fates[name] = { status, day: s.day, by: fateId };
+  s.fates[name] = { status, day: s.day, by: fateId, location: s.location, power: c.oppPower };
   const deed = (text, kind, notoriety) => s.deeds.push({ day: s.day, text, kind, targets: [name], notoriety, location: s.location });
   if (status === "dead") {
     s.whereabouts[name] = "deceased";

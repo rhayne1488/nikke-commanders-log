@@ -283,6 +283,7 @@ export function migrate(raw) {
   s.bountyJump = s.bountyJump && typeof s.bountyJump.to === "number" ? s.bountyJump : null;
   if (!s.control || typeof s.control !== "object" || Array.isArray(s.control)) s.control = {};
   if (!Array.isArray(s.cast)) s.cast = [];
+  if (typeof s.arrivedDay !== "number") s.arrivedDay = s.day;
   // Older saves may hold loose AI names ("Nami (Cat Burglar)") that showed up as duplicates.
   s.present = [...new Set((Array.isArray(s.present) ? s.present : []).map((n) => canonName(n, s.era || "present")))];
   p.techniques = Array.isArray(p.techniques) ? p.techniques.filter((t) => t && typeof t.name === "string") : [];
@@ -548,6 +549,7 @@ export function applyResult(state, result, actionText) {
   } else delete s.pendingCombat;
 
   // Scene cards: a postcard on the first arrival at an island, a portrait on first meeting a famous name.
+  if (s.location !== state.location) s.arrivedDay = s.day; // island heat starts over
   const arrival = !s.visited.includes(s.location);
   if (arrival) {
     s.visited.push(s.location);
