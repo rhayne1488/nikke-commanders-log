@@ -277,17 +277,21 @@ test("crew moment once per crewmate; personal quest boosts loyalty", async () =>
   assert.equal(done.crew[0].bonded, true, "personal quest bonds for life");
 });
 
-test("big events: rare, one at a time, end with an outcome", async () => {
+test("big events: omen first, begin days later, one at a time, end with an outcome", async () => {
   const { rollEvents, applyEventResult } = await import("./events.js");
-  const s = { ...newGame(randomCharacter()), rival: null, day: 30 };
+  const s = { ...newGame(randomCharacter()), rival: null, day: 30, location: "jaya" };
   assert.equal(rollEvents({ ...s, day: 5 }, () => 0.01).state.bigEvent, null, "not in the first days");
-  const { state: e } = rollEvents(s, () => 0.01);
-  assert.ok(e.bigEvent?.title);
-  assert.equal(rollEvents(e, () => 0.01).state.bigEvent.title, e.bigEvent.title, "only one at a time");
-  const over = applyEventResult(e, { big_event_end: "The player held the line." });
+  const { state: e, hints } = rollEvents(s, () => 0.01);
+  assert.equal(e.bigEvent.phase, "brewing");
+  assert.ok(hints.some((h) => h.startsWith("OMEN")));
+  assert.ok(!hints.some((h) => h.startsWith("BIG EVENT BEGINS")), "no sudden start");
+  assert.equal(applyEventResult(e, { big_event_end: "too early" }).bigEvent.phase, "brewing", "can't end before it starts");
+  const later = rollEvents({ ...e, day: e.bigEvent.startsDay }, () => 0.99);
+  assert.equal(later.state.bigEvent.phase, "active");
+  assert.ok(later.hints.some((h) => h.startsWith("BIG EVENT BEGINS")));
+  const over = applyEventResult(later.state, { big_event_end: "The player held the line." });
   assert.equal(over.bigEvent, null);
   assert.equal(over.majorEvents.length, 1);
-  assert.equal(over.deeds.at(-1).notoriety, 3);
   assert.equal(rollEvents(over, () => 0.01).state.bigEvent, null, "cooldown");
 });
 
@@ -536,4 +540,90 @@ test("scene cards: arrival on first visit (+15 XP), portrait on first meeting, n
   assert.equal(s.player.xp, xp + 15, "discovering an island is worth a little XP");
   s = applyResult(s, { narration: "Back.", location: "dawn", present_characters: ["Koby"] }, "Back");
   assert.deepEqual(s.log.slice(-2).map((e) => e.role), ["player", "gm"], "no repeat cards");
+});
+
+test("events respect who rules the island", async () => {
+  const { BIG_EVENTS } = await import("./events.js");
+  const { controlOf } = await import("./state.js");
+  const celestial = BIG_EVENTS.find((e) => e.id === "celestial");
+  const base = newGame(randomCharacter());
+  assert.equal(controlOf(base, "momoiro"), "revolutionary");
+  assert.equal(celestial.when({ ...base, location: "momoiro" }), false, "no Celestial Dragon visits to a Revolutionary island");
+  assert.equal(celestial.when({ ...base, location: "water7" }), true);
+  const freed = applyResult({ ...base, location: "water7" }, { narration: "x", control_changes: [{ location: "water7", faction: "revolutionary" }, { location: "nowhere", faction: "marines" }] }, "a");
+  assert.equal(controlOf(freed, "water7"), "revolutionary");
+  assert.equal(celestial.when(freed), false, "control changes count");
+  const buster = BIG_EVENTS.find((e) => e.id === "bustercall");
+  const famous = { ...base, player: { ...base.player, bounty: 900e6 }, allegiance: { faction: "own", rank: "", captain: "", merit: 0 } };
+  assert.equal(buster.when({ ...famous, location: "marineford" }), false, "no Buster Call on Marine HQ");
+});
+
+test("fruit rumors: a different hunter each, and they expire", async () => {
+  const { rollEvents } = await import("./events.js");
+  let s = { ...newGame(randomCharacter()), rival: null, day: 20, lastWorldTick: 1 };
+  for (let i = 0; i < 3; i++) { s = rollEvents(s, () => 0.3).state; s = { ...s, lastWorldTick: s.day - 7 }; }
+  const seekers = s.fruitRumors.map((r) => r.seeker);
+  assert.equal(s.fruitRumors.length, 3);
+  assert.equal(new Set(seekers).size, 3, `unique hunters: ${seekers}`);
+  const later = rollEvents({ ...s, day: s.day + 30, lastWorldTick: s.day + 30 }, () => 0.99).state;
+  assert.equal(later.fruitRumors.length, 0, "old rumors go away");
+  assert.ok(later.news.some((n) => /claimed|gone cold/.test(n.text)));
+});
+
+test("overused characters are flagged; custom techniques are limited by level", async () => {
+  const { overusedCast } = await import("./state.js");
+  let s = newGame(randomCharacter());
+  for (let i = 0; i < 4; i++) s = applyResult(s, { narration: "x", present_characters: ["Jewelry Bonney", "Koby"].slice(0, i < 2 ? 2 : 1) }, "a");
+  assert.deepEqual(overusedCast(s), ["Jewelry Bonney"]);
+  s = applyResult(s, { narration: "x", technique_learned: { name: "Storm Fang", desc: "A spinning kick" } }, "a");
+  s = applyResult(s, { narration: "x", technique_learned: { name: "Second One", desc: "x" } }, "a");
+  assert.deepEqual(s.player.techniques.map((t) => t.name), ["Storm Fang"], "level 1 allows one custom technique");
+});
+
+test("named techniques: unlock by level/requirements, limited uses per fight", async () => {
+  const { knownTechniques, startCombat, combatRound } = await import("./combat.js");
+  const base = newGame({ ...randomCharacter(), style: "swordsman", fruit: "Gomu Gomu no Mi" });
+  const names = (s) => knownTechniques(s).map((t) => t.name);
+  assert.ok(names(base).includes("Iai Slash") && names(base).includes("Gum-Gum Pistol"));
+  assert.ok(!names(base).includes("Lion's Song"), "level-locked");
+  const vet = { ...base, player: { ...base.player, level: 14, haki: { armament: 4, observation: 0, conqueror: 1 } } };
+  assert.ok(names(vet).includes("Divine Departure"), "sword + Conqueror's + level 14");
+  const brawler = { ...vet, player: { ...vet.player, style: "brawler" } };
+  assert.ok(!names(brawler).includes("Divine Departure"), "not without a sword");
+  // A tier-2 attack can be used once per fight.
+  let c = startCombat(vet, { name: "Foe", power: 90 });
+  c = combatRound(c, "tech:Lion's Song", () => 0.5);
+  assert.equal(c.combat.used["Lion's Song"], 1);
+  const again = combatRound(c, "tech:Lion's Song", () => 0.5);
+  assert.equal(again, c, "no uses left: nothing happens");
+  assert.equal(combatRound(c, "tech:Made Up", () => 0.5), c);
+});
+
+test("battle prep: tactics roll before the fight and help or hurt; foe power unchanged", async () => {
+  const { startCombat } = await import("./combat.js");
+  let s = newGame(randomCharacter());
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Roronoa Zoro", role: "Swordsman" }] }, "a");
+  const win = () => 0.99;
+  const lose = () => 0;
+  const flank = startCombat(s, { name: "Foe", power: 30 }, "flank", win);
+  assert.equal(flank.combat.ally.name, "Roronoa Zoro");
+  assert.equal(flank.combat.oppPower, 30, "enemy power unchanged");
+  const badFlank = startCombat(s, { name: "Foe", power: 30 }, "flank", lose);
+  assert.equal(badFlank.combat.ally, null);
+  assert.ok(badFlank.crew[0].morale < s.crew[0].morale);
+  const ambush = startCombat(s, { name: "Foe", power: 30 }, "ambush", win);
+  assert.ok(ambush.combat.oppHp < ambush.combat.oppMaxHp);
+  const caught = startCombat(s, { name: "Foe", power: 30 }, "ambush", lose);
+  assert.ok(caught.player.hp < s.player.hp);
+  assert.equal(startCombat(s, { name: "Foe", power: 30 }, "taunt", lose).combat.oppHit, 2);
+  const solo = newGame(randomCharacter());
+  assert.equal(startCombat(solo, { name: "Foe", power: 30 }, "flank", win).combat.ally, null, "no crew, no flank");
+});
+
+test("every island has a valid ruler", async () => {
+  const { CONTROL } = await import("./data/world.js");
+  for (const id of Object.keys(LOCATIONS)) {
+    assert.ok(id in CONTROL, `${id} missing`);
+    assert.ok(CONTROL[id] === null || FACTIONS[CONTROL[id]], `${id}: bad faction ${CONTROL[id]}`);
+  }
 });

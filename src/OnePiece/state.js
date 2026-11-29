@@ -3,7 +3,7 @@
 import { CHARACTERS } from "./data/characters.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  CHARACTER_LOYALTY, LOYALTY_RULES, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+  CHARACTER_LOYALTY, CONTROL, LOYALTY_RULES, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -242,6 +242,9 @@ export function migrate(raw) {
   s.bigEvent = s.bigEvent && typeof s.bigEvent.title === "string" ? s.bigEvent : null;
   s.lastBigEventDay = num(s.lastBigEventDay);
   s.bountyJump = s.bountyJump && typeof s.bountyJump.to === "number" ? s.bountyJump : null;
+  if (!s.control || typeof s.control !== "object" || Array.isArray(s.control)) s.control = {};
+  if (!Array.isArray(s.cast)) s.cast = [];
+  p.techniques = Array.isArray(p.techniques) ? p.techniques.filter((t) => t && typeof t.name === "string") : [];
   // Scene cards: older saves count what they already know as seen, so nothing floods in.
   if (!Array.isArray(s.visited)) s.visited = (raw.log?.length ? [s.location] : []);
   if (!Array.isArray(s.met)) s.met = [...new Set([...Object.keys(s.relations || {}), ...(Array.isArray(s.present) ? s.present : [])])];
@@ -482,6 +485,18 @@ export function applyResult(state, result, actionText) {
   s.news = s.news.slice(-MAX_NEWS);
 
   if (Array.isArray(result.present_characters)) s.present = strList(result.present_characters).slice(0, 12);
+  // Who's been on screen lately, so the GM can be told to vary the cast.
+  s.cast = [...s.cast, ...s.present].slice(-40);
+  for (const c of Array.isArray(result.control_changes) ? result.control_changes : []) {
+    const where = str(c?.location, 40);
+    const who = c?.faction === null || c?.faction === "none" ? null : str(c?.faction, 40);
+    if (LOCATIONS[where] && (who === null || FACTIONS[who] || who === "own")) s.control[where] = who;
+  }
+  // A named technique the player developed in the story: one more every few levels.
+  const tl = result.technique_learned;
+  if (tl && str(tl.name, 50) && !p.techniques.some((t) => t.name === str(tl.name, 50)) && p.techniques.length < 1 + Math.floor(p.level / 3)) {
+    p.techniques.push({ name: str(tl.name, 50), desc: str(tl.desc, 160) });
+  }
   s.options = strList(result.options).slice(0, 4);
   if (result.journal) s.journal = [...s.journal, { day: s.day, text: String(result.journal).slice(0, 240) }].slice(-MAX_JOURNAL);
   s.gameOver = s.gameOver || result.game_over === true;
@@ -537,6 +552,16 @@ export const allPoneglyphs = (state) => Object.values(state.poneglyphs).every(Bo
 export const whereOf = (state, c) => state.whereabouts[c.name] || c.loc;
 
 export const isWorldGov = (state) => WG_SIDE.has(state.allegiance.faction);
+
+// Who rules an island now: story changes override the canon map. null = nobody.
+export const controlOf = (state, loc) => (loc in (state.control || {}) ? state.control[loc] : CONTROL[loc] ?? null);
+
+// Characters the story keeps reusing (4+ appearances in the last 40 scene slots).
+export const overusedCast = (state) => {
+  const n = {};
+  for (const name of state.cast || []) n[name] = (n[name] || 0) + 1;
+  return Object.keys(n).filter((k) => n[k] >= 4);
+};
 
 function spend(state, cost, what) {
   if (state.player.berries < cost) throw new Error(`You need ฿${cost.toLocaleString()} for ${what}.`);

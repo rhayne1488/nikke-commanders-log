@@ -378,3 +378,35 @@ export const CHARACTER_LOYALTY = {
   "Bartolomeo": { rate: 1.5, cap: 100, note: "Already a superfan of anyone brave enough." },
   "Tony Tony Chopper": { rate: 1.3, cap: 100, note: "Opens his heart quickly to kind people." },
 };
+
+// ── Who controls each island (Year 1524). null = nobody. Can change during play. ──
+export const CONTROL = {
+  dawn: "worldgov", shimotsuki: "independent", shells: "marines", orange: "independent", syrup: "independent",
+  baratie: "independent", cocoyasi: "independent", loguetown: "marines", flevance: null, spidermiles: "independent",
+  lvneel: "worldgov", minion: "independent", germa: "germa", ohara: null, ilusia: "worldgov", baterilla: "worldgov",
+  karate: "independent", sorbet: "worldgov", reverse: null, twincape: "independent", whisky: "independent",
+  littlegarden: null, drum: "drum", alabasta: "alabasta", jaya: "independent", skypiea: "skypiea",
+  longring: "independent", water7: "worldgov", enieslobby: "worldgov", thriller: "thriller", kuraigana: "crossguild",
+  sabaody: "worldgov", marineford: "marines", amazonlily: "kuja", impeldown: "impeldown", momoiro: "revolutionary",
+  maryGeoise: "celestial", fishman: "strawhat", newmarineford: "marines", punkhazard: "marines", dressrosa: "dressrosa",
+  zou: "mink", wholecake: "bigmom", wano: "wano", onigashima: "wano", egghead: "vegapunk", elbaf: "elbaf",
+  hachinosu: "blackbeard", karaibari: "crossguild", sphinx: "whitebeard", lodestar: null, laughtale: null,
+};
+// Factions whose islands belong to the World Government's world (members, bases, the Holy Land).
+export const WG_MEMBERS = new Set(["worldgov", "marines", "sword", "celestial", "knights", "cp", "impeldown", "alabasta", "drum", "dressrosa"]);
+export const CONTROL_COLOR = {
+  worldgov: "#9fb3c8", marines: "#4d9de0", celestial: "#ffd166", revolutionary: "#e15554", strawhat: "#f28c28",
+  bigmom: "#ff70a6", blackbeard: "#3a3a3a", crossguild: "#a47148", wano: "#c1121f", kuja: "#d63384", mink: "#bc8a5f",
+  elbaf: "#6a994e", whitebeard: "#adb5bd", vegapunk: "#7ae7ff", impeldown: "#6c757d", germa: "#2a9d8f",
+  alabasta: "#e9c46a", drum: "#e0fbfc", dressrosa: "#f4a261", skypiea: "#ffffff", thriller: "#7b2cbf", independent: "#8ecae6",
+};
+
+// ── Battle preparations: rolled before the fight (d20 + stat modifier + half level vs 10 + foe power / 8). ──
+export const TACTICS = [
+  { id: "headon", label: "Fight head-on", stat: null, desc: "No tricks." },
+  { id: "flank", label: "Have an ally flank them", stat: "charisma", needsCrew: true, desc: "Success: a crewmate strikes each round for 3 rounds. Failure: they get hurt and morale drops." },
+  { id: "ambush", label: "Ambush them", stat: "speed", desc: "Success: a free heavy blow before the fight. Failure: they spot you and strike first." },
+  { id: "trap", label: "Set a trap", stat: "intellect", desc: "Success: they start the fight wounded. Failure: wasted effort." },
+  { id: "study", label: "Study their fighting style", stat: "intellect", desc: "Success: you read their moves for 3 rounds. Failure: nothing learned." },
+  { id: "taunt", label: "Taunt them into a mistake", stat: "charisma", desc: "Success: they attack wildly (−3 to hit) for 3 rounds. Failure: they get focused (+2 to hit)." },
+];

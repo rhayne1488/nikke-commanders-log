@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import { CHARACTERS } from "./data/characters.js";
 import {
-  AFFILIATIONS, CANON_FRUITS, DREAMS, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES,
+  AFFILIATIONS, CANON_FRUITS, CONTROL_COLOR, DREAMS, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat } from "./combat.js";
@@ -13,7 +13,7 @@ import { ARC_STAGES, applyMissedTurn } from "./events.js";
 import { SceneCard } from "./art.jsx";
 import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./panels.jsx";
 import {
-  STAT_KEYS, activeSlotId, computeStats, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
+  STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
   isWorldGov, islandsFor, listSlots, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
@@ -242,7 +242,8 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
             aria-pressed={selected === l.id} onClick={() => onSelect(l.id)}
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSelect(l.id))}>
             <circle cx={l.x} cy={l.y} r={here ? 9 : 5 + Math.min(4, (counts[l.id] || 0) / 4)}
-              fill={here ? "#ffd166" : selected === l.id ? "#ef476f" : "#f1faee"} stroke="#000" strokeWidth="1" />
+              fill={here ? "#ffd166" : selected === l.id ? "#ef476f" : "#f1faee"}
+              stroke={CONTROL_COLOR[controlOf(state, l.id)] || "#000"} strokeWidth={controlOf(state, l.id) ? 3 : 1} />
             <title>{l.name}</title>
             {labels && <text x={LABELS[l.id].x} y={LABELS[l.id].y} className="op-chart-name" aria-hidden="true" style={{ textAnchor: LABELS[l.id].anchor }}>{shortName(l.name)}</text>}
           </g>
@@ -423,7 +424,12 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   useEffect(() => { if (state.log.length === 0) act(""); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { logEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [state.log.length, busy]);
 
-  const fight = (c) => setState(startCombat({ ...state, pendingCombat: undefined }, { name: c.name, power: c.power }));
+  const [prep, setPrep] = useState(null);
+  const fight = (c) => setPrep({ name: c.name, power: c.power });
+  const beginFight = (tacticId) => {
+    setState(startCombat({ ...state, pendingCombat: undefined }, prep, tacticId));
+    setPrep(null);
+  };
   const finishFight = () => act(combatSummary(state), { ...state, combat: null });
   // Suggestions are queued into the input box; nothing runs until Enter/Act.
   const queue = (text) => {
@@ -440,6 +446,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
     <div className="op-card">
       <b>{sel.name}</b> <span className="op-muted">· {SEAS[sel.sea].name}</span>
       <p>{sel.desc}</p>
+      <p className="op-muted"><small>Ruled by {controlOf(state, sel.id) === null ? "nobody" : controlOf(state, sel.id) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, sel.id)]?.name}</small></p>
       <p className="op-muted">{CHARACTERS.filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
       {sel.id !== state.location && <button disabled={busy} onClick={() => { setChartBig(false); act(`I set sail for ${sel.name}.`); }}><span aria-hidden="true">⛵ </span>Sail Here</button>}
     </div>
@@ -513,10 +520,10 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
       </aside>
 
       <main className="op-panel op-story">
-        <div className="op-location"><span aria-hidden="true">📍 </span>{loc?.name} <span className="op-muted">· {SEAS[loc?.sea]?.name}</span></div>
-        {state.bigEvent && (
-          <div className="op-banner op-banner-event" role="status"><b>⚠ {state.bigEvent.title}</b> — {state.bigEvent.desc}</div>
-        )}
+        <div className="op-location"><span aria-hidden="true">📍 </span>{loc?.name} <span className="op-muted">· {SEAS[loc?.sea]?.name}{controlOf(state, state.location) && ` · ruled by ${controlOf(state, state.location) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, state.location)]?.name}`}</span></div>
+        {state.bigEvent && (state.bigEvent.phase === "brewing"
+          ? <div className="op-banner op-banner-brewing" role="status"><b>☁ Brewing: {state.bigEvent.title}</b> — {state.bigEvent.omen}</div>
+          : <div className="op-banner op-banner-event" role="status"><b>⚠ {state.bigEvent.title}</b> — {state.bigEvent.desc}</div>)}
         {state.arc && (
           <div className="op-banner" role="status">
             <b>📜 {state.arc.title}</b> <span className="op-muted">vs {state.arc.villain}</span>
@@ -640,7 +647,29 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           <div className="op-modal-body op-chart-big">
             <div className="op-row-between"><h2>Sea Chart</h2><button autoFocus onClick={() => setChartBig(false)}>Close</button></div>
             <SeaChart state={state} selected={selectedLoc} onSelect={setSelectedLoc} labels />
+            <ul className="op-legend" aria-label="Who rules the islands">
+              {[...new Set(Object.keys(LOCATIONS).map((id) => controlOf(state, id)).filter(Boolean))].map((f) => (
+                <li key={f}><i style={{ borderColor: CONTROL_COLOR[f] || "#000" }} />{f === "own" ? state.crewName || "Your crew" : FACTIONS[f]?.name}</li>
+              ))}
+            </ul>
             {selCard}
+          </div>
+        </div>
+      )}
+      {prep && !state.combat && (
+        <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-prep-title" onKeyDown={(e) => e.key === "Escape" && setPrep(null)}>
+          <div className="op-modal-body op-prep">
+            <h2 id="op-prep-title">Prepare to fight {prep.name}</h2>
+            <p className="op-muted op-num">Their power {prep.power} · yours {powerOf(p)}. Pick a plan — the dice decide if it works.</p>
+            {TACTICS.map((t) => {
+              const off = t.needsCrew && !state.crew.length;
+              return (
+                <button key={t.id} className="op-tactic" disabled={off} onClick={() => beginFight(t.id)} autoFocus={t.id === "headon"}>
+                  <b>{t.label}</b>{t.stat && <span className="op-muted"> · {t.stat}</span>}<small>{off ? "You need a crew for this." : t.desc}</small>
+                </button>
+              );
+            })}
+            <button className="op-ghost" onClick={() => setPrep(null)}>Cancel</button>
           </div>
         </div>
       )}

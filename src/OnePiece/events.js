@@ -2,20 +2,33 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { CHARACTERS } from "./data/characters.js";
-import { LOCATIONS, RANDOM_FRUITS } from "./data/world.js";
-import { applyResult, clamp, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
+import { LOCATIONS, RANDOM_FRUITS, WG_MEMBERS } from "./data/world.js";
+import { applyResult, clamp, controlOf, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
 
+// Big events brew for a few days (omens, rumors) before they begin, and only happen where they
+// make sense for whoever rules the island.
+const ruler = (s) => controlOf(s, s.location);
 export const BIG_EVENTS = [
-  { id: "bustercall", local: true, title: "Buster Call", desc: "Five Vice Admirals and ten battleships are ordered to wipe the player's current island off the map.", when: (s) => fameOf(s).score >= 45 && !isWorldGov(s) },
-  { id: "war", title: "War of the Best", desc: "The Marines and an Emperor's fleet clash in an all-out war. Everyone must choose a side.", when: () => true },
-  { id: "emperors", title: "Clash of Emperors", desc: "Two Emperors' crews collide. The seas shake and territories change hands.", when: (s) => LOCATIONS[s.location]?.sea === "newworld" },
-  { id: "reverie", title: "The Reverie", desc: "The world's kings gather at Mary Geoise. Plots, assassinations and revelations spread across the seas.", when: () => true },
-  { id: "breakout", title: "Impel Down Breakout", desc: "A mass escape from Impel Down floods the seas with legendary criminals.", when: () => true },
-  { id: "celestial", local: true, title: "A Celestial Dragon Visits", desc: "A Celestial Dragon arrives on the player's island with an Admiral escort, enslaving anyone who displeases them.", when: (s) => s.location !== "maryGeoise" },
-  { id: "festival", local: true, title: "Pirates Festival", desc: "A grand pirate festival: crews from every sea race for a legendary treasure while the Marines close in.", when: (s) => !isWorldGov(s) },
+  { id: "bustercall", local: true, title: "Buster Call", desc: "Five Vice Admirals and ten battleships are ordered to wipe the player's current island off the map.",
+    omen: "Marine battleships are massing on the horizon; News Coos whisper of an order from the Five Elders.",
+    when: (s) => fameOf(s).score >= 45 && !isWorldGov(s) && !["marines", "celestial", "worldgov"].includes(ruler(s)) },
+  { id: "war", title: "War of the Best", desc: "The Marines and an Emperor's fleet clash in an all-out war. Everyone must choose a side.",
+    omen: "Marine fleets and an Emperor's armada are gathering; the papers talk of nothing else.", when: () => true },
+  { id: "emperors", title: "Clash of Emperors", desc: "Two Emperors' crews collide. The seas shake and territories change hands.",
+    omen: "Two Emperors' crews have been spotted on a collision course in the New World.", when: (s) => LOCATIONS[s.location]?.sea === "newworld" },
+  { id: "reverie", title: "The Reverie", desc: "The world's kings gather at Mary Geoise. Plots, assassinations and revelations spread across the seas.",
+    omen: "Royal ships sail toward the Holy Land; rumors of secret agendas fill the papers.", when: () => true },
+  { id: "breakout", title: "Impel Down Breakout", desc: "A mass escape from Impel Down floods the seas with legendary criminals.",
+    omen: "Strange riots and quakes are reported from deep inside Impel Down.", when: () => true },
+  { id: "celestial", local: true, title: "A Celestial Dragon Visits", desc: "A Celestial Dragon arrives on the player's island with an Admiral escort, enslaving anyone who displeases them.",
+    omen: "Marines are clearing the streets and posting notices: a Celestial Dragon is coming.",
+    when: (s) => WG_MEMBERS.has(ruler(s)) && s.location !== "maryGeoise" },
+  { id: "festival", local: true, title: "Pirates Festival", desc: "A grand pirate festival: crews from every sea race for a legendary treasure while the Marines close in.",
+    omen: "Posters announce a legendary Pirates Festival; crews are flocking in.",
+    when: (s) => !isWorldGov(s) && !WG_MEMBERS.has(ruler(s)) },
 ];
 
 const pickWith = (arr, rng) => arr[Math.floor(rng() * arr.length)];
@@ -26,9 +39,10 @@ function spawnRumor(s, rng) {
   const fruits = RANDOM_FRUITS.filter((f) => !taken.has(f) && !taken.has(`Devil Fruit: ${f}`));
   if (!fruits.length) return "";
   const places = Object.keys(LOCATIONS).filter((id) => id !== "laughtale" && id !== s.location);
-  const seekers = CHARACTERS.filter((c) => c.power >= 40 && c.power <= 85 && !["deceased", "unknown"].includes(whereOf(s, c))
-    && ["blackbeard", "bigmom", "donquixote", "worstgen", "kid", "beasts", "crossguild"].includes(c.faction));
-  const rumor = { fruit: pickWith(fruits, rng), location: pickWith(places, rng), seeker: pickWith(seekers, rng)?.name || "", day: s.day };
+  const busy = new Set(s.fruitRumors.map((r) => r.seeker));
+  const seekers = CHARACTERS.filter((c) => c.power >= 40 && c.power <= 85 && whereOf(s, c) !== "deceased" && !busy.has(c.name)
+    && ["blackbeard", "bigmom", "donquixote", "worstgen", "kid", "beasts", "crossguild", "heart", "cp"].includes(c.faction));
+  const rumor = { fruit: pickWith(fruits, rng), location: pickWith(places, rng), seeker: pickWith(seekers, rng)?.name || "", day: s.day, expires: s.day + 21 };
   s.fruitRumors.push(rumor);
   return `DEVIL FRUIT RUMOR: word spreads that the ${rumor.fruit} is hidden at ${LOCATIONS[rumor.location].name}${rumor.seeker ? `, and ${rumor.seeker} is already hunting for it` : ""}. Let the player hear it (news or gossip).`;
 }
@@ -37,6 +51,12 @@ function spawnRumor(s, rng) {
 export function rollEvents(state, rng = Math.random) {
   const s = structuredClone(state);
   const hints = [];
+  // Rumors go cold after three weeks: the rival hunter got it, or the trail vanished.
+  for (const r of s.fruitRumors.filter((x) => s.day >= (x.expires ?? x.day + 21))) {
+    s.news.push({ day: s.day, text: r.seeker ? `${r.seeker} has claimed the ${r.fruit}!` : `The trail of the ${r.fruit} has gone cold.` });
+  }
+  s.fruitRumors = s.fruitRumors.filter((x) => s.day < (x.expires ?? x.day + 21));
+
   const pursuit = pursuitEvent(s, rng);
   if (pursuit) hints.push(`EVENT: ${pursuit}`);
 
@@ -62,12 +82,17 @@ export function rollEvents(state, rng = Math.random) {
   }
 
   // Rare world-shaking event, at most one at a time and 20+ days apart.
-  if (!s.bigEvent && s.day >= 10 && s.day - num(s.lastBigEventDay) >= 20 && rng() < 0.04) {
-    const options = BIG_EVENTS.filter((e) => e.when(s));
-    const e = pickWith(options, rng);
+  if (s.bigEvent?.phase === "brewing" && s.day >= s.bigEvent.startsDay) {
+    s.bigEvent.phase = "active";
+    hints.push(`BIG EVENT BEGINS: ${s.bigEvent.title} — ${s.bigEvent.desc} Make it dramatic and let the player's choices shape how it ends.`);
+  } else if (s.bigEvent?.phase === "brewing") {
+    hints.push(`BREWING (starts in about ${s.bigEvent.startsDay - s.day} days): ${s.bigEvent.omen} Drop small signs of it; don't start it yet.`);
+  } else if (!s.bigEvent && s.day >= 10 && s.day - num(s.lastBigEventDay) >= 20 && rng() < 0.04) {
+    const e = pickWith(BIG_EVENTS.filter((x) => x.when(s)), rng);
     if (e) {
-      s.bigEvent = { id: e.id, title: e.title, desc: e.desc, day: s.day, location: s.location };
-      hints.push(`BIG EVENT BEGINS: ${e.title} — ${e.desc} Make it dramatic and let the player's choices shape how it ends.`);
+      s.bigEvent = { id: e.id, title: e.title, desc: e.desc, omen: e.omen, day: s.day, location: s.location, phase: "brewing", startsDay: s.day + 3 + Math.floor(rng() * 4) };
+      s.news.push({ day: s.day, text: e.omen });
+      hints.push(`OMEN: ${e.omen} Foreshadow it — it begins in a few days.`);
     }
   }
 
@@ -93,7 +118,7 @@ export function applyEventResult(state, result) {
   const local = s.bigEvent && BIG_EVENTS.find((e) => e.id === s.bigEvent.id)?.local;
   if (local && s.location !== s.bigEvent.location) {
     const where = LOCATIONS[s.bigEvent.location]?.name || "the island";
-    const outcome = `Escaped ${where} before it was over.`;
+    const outcome = s.bigEvent.phase === "brewing" ? `It struck ${where} after the player had left.` : `Escaped ${where} before it was over.`;
     s.majorEvents.push({ title: s.bigEvent.title, outcome, day: s.day });
     s.news.push({ day: s.day, text: `${s.bigEvent.title.toUpperCase()} AT ${where.toUpperCase()}: ${s.player.name} slipped away.` });
     s.lastBigEventDay = s.day;
@@ -129,7 +154,7 @@ export function applyEventResult(state, result) {
     s.news.push({ day: s.day, text: `${rumor.seeker || "A rival"} has claimed the ${rumor.fruit}!` });
   }
 
-  if (s.bigEvent && typeof result?.big_event_end === "string" && result.big_event_end.trim()) {
+  if (s.bigEvent?.phase !== "brewing" && s.bigEvent && typeof result?.big_event_end === "string" && result.big_event_end.trim()) {
     const outcome = str(result.big_event_end, 200);
     s.majorEvents.push({ title: s.bigEvent.title, outcome, day: s.day });
     s.news.push({ day: s.day, text: `${s.bigEvent.title.toUpperCase()} ENDS: ${outcome}` });

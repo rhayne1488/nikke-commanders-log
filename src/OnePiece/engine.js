@@ -6,10 +6,11 @@ import {
   BONDS, CREW_ROLES, ERAS, FACTIONS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, factionFame, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, rollEvents } from "./events.js";
+import { knownTechniques } from "./combat.js";
 
 const describeChar = (c) =>
   `- ${c.name}${c.epithet ? ` "${c.epithet}"` : ""} [${FACTIONS[c.faction]?.name || c.faction}; power ${c.power}/100; bounty ${c.bounty ? c.bounty.toLocaleString() : "none/unknown"}] Personality: ${c.personality}. Abilities: ${c.abilities || "none notable"}.`;
@@ -22,6 +23,11 @@ function allegianceText(state) {
   const ladder = RANKS[a.faction] || RANKS.pirate;
   return `Member of the ${f?.name || a.faction}${a.rank ? `, rank: ${a.rank}` : ""}${a.captain ? `, serving under ${a.captain}` : ""}. Merit ${a.merit}. Rank ladder: ${ladder.join(" → ")}.`;
 }
+
+const rulerName = (state, loc) => {
+  const who = controlOf(state, loc);
+  return who === null ? "nobody" : who === "own" ? `the player's crew${state.crewName ? ` (${state.crewName})` : ""}` : FACTIONS[who]?.name || who;
+};
 
 function buildSystemPrompt(state) {
   const p = state.player;
@@ -76,6 +82,7 @@ Ability scores (D&D style: 10 average, 18 exceptional, 20 peak): ${STAT_KEYS.map
 Training progress (XP to next level /100): ${HAKI_KEYS.map((k) => `${k} ${state.training[k]}`).join(", ")}${p.fruit ? ` | Fruit mastery ${state.training.fruit}/100${state.training.awakened ? " (AWAKENED)" : ""}` : ""}
 Combat power: ${powerOf(p)}/100 | HP ${p.hp}/${p.maxHp} | Bounty ${p.bounty.toLocaleString()} berries | Wallet ${p.berries.toLocaleString()} berries
 Items: ${p.items.join(", ") || "none"}
+Named techniques the player knows (use these names when they fight): ${knownTechniques(state).map((t) => t.name).join(", ") || "none yet"}
 Day ${state.day} of the journey.
 
 ALLEGIANCE: ${allegianceText(state)}
@@ -85,6 +92,7 @@ SHIP: ${state.ship.name ? `"${state.ship.name}", ` : ""}${ship?.name} (hull ${st
 ${missingRoles.length ? `Crew roles still missing: ${missingRoles.join(", ")} (long voyages are dangerous without them).` : ""}
 
 CURRENT LOCATION: ${loc?.name || state.location} (${SEAS[loc?.sea]?.name || ""}) — ${loc?.desc || ""}
+Ruled by: ${rulerName(state, state.location)}. Nearby rulers: ${Object.keys(LOCATIONS).filter((id) => LOCATIONS[id].sea === loc?.sea && id !== state.location).slice(0, 8).map((id) => `${LOCATIONS[id].name.split(" (")[0]}: ${rulerName(state, id)}`).join("; ")}
 Canon characters here now:
 ${locals.map(describeChar).join("\n") || "- (no major named characters; minor locals, Marines or pirates may appear)"}
 Characters currently in the scene:
@@ -119,7 +127,9 @@ ${standings.join("\n") || "- neutral with everyone"}
 What characters here remember about the player:
 ${memories.join("\n") || "- nobody here knows the player personally"}
 
-JOURNAL (story so far):
+${overusedCast(state).length ? `CAST VARIETY: these characters have appeared a lot lately — bring in different people unless the story truly needs them: ${overusedCast(state).join(", ")}.
+
+` : ""}JOURNAL (story so far):
 ${state.journal.slice(-30).map((j) => `- Day ${j.day}: ${j.text}`).join("\n") || "- The adventure is just beginning."}
 
 Valid location ids: ${Object.keys(LOCATIONS).join(", ")}
@@ -143,7 +153,9 @@ RULES:
 14. BIG EVENTS last several scenes. Show their scale through news and famous characters. When it ends, set big_event_end to a one-sentence outcome shaped by the player's choices.
 15. EATING DEVIL FRUITS: when the player eats one, end the narration at the moment they swallow and set devil_fruit — the GAME rolls whether a second fruit kills them. Never decide it yourself. Only skilled doctors or scientists (Vegapunk, Dr. Kureha, Chopper, Law, Crocus, Marco, Hogback, Caesar) can examine the player's body for this; when one does, set body_examined true and leave the verdict to the game.
 16. CREW LOYALTY: bonded crew never desert or betray. People with a loyalty cap never fully trust the player and may betray them when it profits them. Use crew_bonded only for huge acts for that person (saving their life, freeing their home, fulfilling their dream).
-17. Never decide the player's actions, words or feelings beyond what they wrote. End the scene at a decision point. Keep narration to 2-5 short paragraphs in Markdown; put NPC speech in quotes with their name.
+17. The world is political: events, visitors and fights must make sense for who rules each island (no Celestial Dragon tours of Revolutionary islands; Marines patrol their bases; an Emperor's territory is protected by their crew). When an island changes hands, use control_changes. Big events build up with omens before they begin.
+18. NAMED TECHNIQUES: when the player creates and practices a signature move in the story (with a teacher, a hard fight or long training), you may grant it with technique_learned. It must fit their style or fruit; canon signature moves (Divine Departure, Gear Fourth…) are already handled by the game.
+19. Never decide the player's actions, words or feelings beyond what they wrote. End the scene at a decision point. Keep narration to 2-5 short paragraphs in Markdown; put NPC speech in quotes with their name.
 
 Reply with ONLY one valid JSON object (every key in double quotes), no other text. Omit any field that didn't change:
 {
@@ -166,6 +178,8 @@ Reply with ONLY one valid JSON object (every key in double quotes), no other tex
   "character_moves": [{ "name": "canon name", "location": "location id | unknown | deceased" }],
   "character_deaths": ["name"], "rival_seen": false,
   "combat_start": { "name": "opponent", "power": 0 },
+  "control_changes": [{ "location": "location id", "faction": "faction id | own | none" }],
+  "technique_learned": { "name": "string", "desc": "string" },
   "arc_start": { "title": "arc title", "villain": "name", "villain_power": 0, "hook": "the island's problem" },
   "arc_advance": false, "arc_end": "won | lost",
   "fruit_found": "fruit name", "fruit_lost": "fruit name", "big_event_end": "outcome",

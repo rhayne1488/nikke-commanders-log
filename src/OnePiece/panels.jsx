@@ -1,7 +1,7 @@
 // Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
 import { useState } from "react";
 import { CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS } from "./data/world.js";
-import { MOVES, combatRound } from "./combat.js";
+import { MOVES, combatRound, knownTechniques } from "./combat.js";
 import { HAKI_KEYS, assignRole, buyShip, buyUpgrade, completeQuest, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
@@ -30,13 +30,25 @@ export function Combat({ state, setState, onFinish, busy }) {
             {busy ? "The story continues…" : { won: "Victory! Continue", lost: "Continue…", fled: "Escaped — Continue" }[c.over]}
           </button>
         ) : (
-          <div className="op-moves">
-            {MOVES.filter((m) => !m.needs || m.needs(p)).map((m) => (
-              <button key={m.id} title={m.hint} onClick={() => setState(combatRound(state, m.id))}>
-                {m.label}<small>{m.hint}</small>
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="op-moves">
+              {knownTechniques(state).map((t) => {
+                const left = t.uses - (c.used?.[t.name] || 0);
+                return (
+                  <button key={t.name} className="op-tech" disabled={left <= 0} title={t.desc || t.name} onClick={() => setState(combatRound(state, `tech:${t.name}`))}>
+                    {t.name}<small>×{t.dmg.toFixed(2)} dmg · {t.uses >= 99 ? "unlimited" : `${left} left`}</small>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="op-moves">
+              {MOVES.filter((m) => !m.needs || m.needs(p)).map((m) => (
+                <button key={m.id} title={m.hint} onClick={() => setState(combatRound(state, m.id))}>
+                  {m.label}<small>{m.hint}</small>
+                </button>
+              ))}
+            </div>
+          </>
         )}
         {!c.over && c.oppPower - powerOf(p) >= 15 && <p className="op-error">They're far stronger than you. Fleeing is no shame.</p>}
       </div>
