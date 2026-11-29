@@ -257,15 +257,17 @@ function CharacterCard({ c, state, act, busy, onFight }) {
   const here = loc === state.location || state.present.includes(c.name);
   const rel = state.relations[c.name];
   const isCrew = state.crew.some((m) => m.name === c.name);
+  const fate = state.fates?.[c.name];
   const groups = MORE_ACTIONS.filter(([g]) => g !== "Romance" || (!MINORS.has(c.name) && c.age !== "child"));
   return (
     <div className="op-card">
       <div className="op-row-between"><b>{c.name}</b><span className="op-muted op-num">power {c.power}</span></div>
-      <div className="op-muted">{c.epithet && `“${c.epithet}” · `}{isCrew ? `Your crew · ${state.crew.find((m) => m.name === c.name).role} (formerly ${FACTIONS[c.faction]?.name})` : FACTIONS[c.faction]?.name} · {loc === "deceased" ? "deceased" : LOCATIONS[loc]?.name || "whereabouts unknown"}{c.bounty ? ` · ${berries(c.bounty)}` : ""}</div>
+      <div className="op-muted">{c.epithet && `“${c.epithet}” · `}{isCrew ? `Your crew · ${state.crew.find((m) => m.name === c.name).role} (formerly ${FACTIONS[c.faction]?.name})` : FACTIONS[c.faction]?.name} · {loc === "deceased" ? "deceased" : loc === "captured" ? "captured" : LOCATIONS[loc]?.name || "whereabouts unknown"}{c.bounty ? ` · ${berries(c.bounty)}` : ""}</div>
       <p>{c.personality}</p>
       {c.abilities && <p className="op-muted"><span aria-hidden="true">⚔ </span>{c.abilities}</p>}
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
       {state.allies.includes(c.name) && <p className="op-muted">🤝 Ally</p>}
+      {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{{ "knocked out": "😵 You knocked them out", captured: "⛓ Captured by you", dead: "💀 Killed by you", escaped: "🏃 Escaped from you — wants revenge" }[fate.status]} · Day {fate.day}</small></p>}
       <div className="op-row op-wrap">
         {here ? (
           <>
@@ -289,7 +291,7 @@ function CharacterCard({ c, state, act, busy, onFight }) {
               ))}
             </select>
           </>
-        ) : loc !== "deceased" && (
+        ) : loc !== "deceased" && loc !== "captured" && (
           <button disabled={busy} onClick={() => act(`I set out to find ${c.name}${LOCATIONS[loc] ? `, rumored to be at ${LOCATIONS[loc].name}` : ""}.`)}>Seek Out</button>
         )}
       </div>

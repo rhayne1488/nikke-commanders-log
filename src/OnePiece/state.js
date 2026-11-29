@@ -297,7 +297,7 @@ export function migrate(raw) {
     name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
     morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true,
   }));
-  for (const k of ["relations", "factions", "recruitTries"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
+  for (const k of ["relations", "factions", "recruitTries", "fates"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
   s.slotId = typeof s.slotId === "string" ? s.slotId : "";
   s.version = SAVE_VERSION;

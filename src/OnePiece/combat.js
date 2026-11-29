@@ -2,7 +2,8 @@
 // The AI only narrates the aftermath. rng is injectable for tests.
 import { FRUIT_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
-import { clamp, findCharacter, gainXp, powerOf, statMod } from "./state.js";
+import { FACTIONS } from "./data/world.js";
+import { clamp, findCharacter, gainXp, isWorldGov, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(60 + power * 1.5);
@@ -146,10 +147,56 @@ export function combatRound(state, moveId, rng = Math.random) {
   return s;
 }
 
+// ── After a win: what happens to the loser. Strong foes are hard to hold or kill even when beaten. ──
+export const FATES = [
+  { id: "spare", label: "Leave them beaten", status: "knocked out", desc: "They're out cold. They'll wake up — and remember." },
+  { id: "capture", label: "Capture them", status: "captured", desc: "Tie them up. Bounty hunters and Marines collect the reward." },
+  { id: "kill", label: "Finish them", status: "dead", desc: "Permanent. Their crew and the world will react." },
+];
+
+export function fateChance(state, fateId) {
+  const c = state.combat;
+  if (fateId === "spare") return 100;
+  const gap = Math.max(0, c.oppPower - (c.startPower ?? powerOf(state.player)));
+  const legend = Math.max(0, c.oppPower - 60);
+  const help = fateId === "capture" && state.crew.length ? 10 : 0;
+  return clamp(Math.round((fateId === "capture" ? 75 : 85) - gap * 2 - legend * 1.5 + help), 5, 95);
+}
+
+// Rolls the chosen fate; failure means they escape. Records it and applies the consequences.
+export function decideFate(state, fateId, rng = Math.random) {
+  const s = structuredClone(state);
+  const c = s.combat;
+  const fate = FATES.find((f) => f.id === fateId);
+  if (!c || c.over !== "won" || c.fate || !fate) return state;
+  const chance = fateChance(state, fateId);
+  const ok = rng() * 100 < chance;
+  const status = ok ? fate.status : "escaped";
+  const name = c.opponent;
+  const canon = findCharacter(name, s.era);
+  c.fate = { choice: fateId, status, chance };
+  c.log.push({ "knocked out": `${name} lies unconscious.`, captured: `${name} is bound and captured!`, dead: `${name} will never get up again.`, escaped: `${name} breaks free and escapes, swearing revenge!` }[status]);
+  s.fates[name] = { status, day: s.day, by: fateId };
+  const deed = (text, kind, notoriety) => s.deeds.push({ day: s.day, text, kind, targets: [name], notoriety, location: s.location });
+  if (status === "dead") {
+    s.whereabouts[name] = "deceased";
+    deed(`Killed ${name}`, "defeated", c.oppPower >= 70 ? 3 : canon ? 2 : 1);
+    if (canon && FACTIONS[canon.faction]) s.factions[canon.faction] = clamp((s.factions[canon.faction] || 0) - 40, -100, 100);
+  } else if (status === "captured") {
+    s.whereabouts[name] = "captured";
+    deed(`Captured ${name}`, "defeated", canon ? 2 : 1);
+    if (canon?.bounty && (isWorldGov(s) || s.player.bounty === 0)) { s.player.berries += canon.bounty; c.fate.reward = canon.bounty; c.log.push(`You collect the ฿${canon.bounty.toLocaleString()} bounty.`); }
+    if (isWorldGov(s)) s.allegiance.merit += 20;
+  } else if (status === "escaped") {
+    s.relations[name] = { ...(s.relations[name] || { attitude: 0, note: "", bond: "" }), attitude: clamp((s.relations[name]?.attitude || 0) - 20, -100, 100), note: "Escaped after you beat them — wants revenge" };
+  }
+  return s;
+}
+
 // Text handed to the Game Master after the fight so it narrates consequences.
 export function combatSummary(state) {
   const c = state.combat;
   const outcome = { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
   const used = Object.keys(c.used || {});
-  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
+  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
 }

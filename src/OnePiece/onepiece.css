@@ -196,3 +196,5 @@
 .op-root .op-tactic { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
 .op-tactic small { color: var(--op-muted); font-size: 0.78rem; }
 .op-root .op-tech { border-color: #7b2cbf; }
+.op-fates { display: flex; flex-direction: column; gap: 6px; }
+.op-fates p { margin: 0; }

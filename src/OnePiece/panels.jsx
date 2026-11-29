@@ -1,7 +1,7 @@
 // Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
 import { useState } from "react";
 import { CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS } from "./data/world.js";
-import { MOVES, combatRound, knownTechniques } from "./combat.js";
+import { FATES, MOVES, combatRound, decideFate, fateChance, knownTechniques } from "./combat.js";
 import { HAKI_KEYS, assignRole, buyShip, buyUpgrade, completeQuest, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
@@ -25,7 +25,19 @@ export function Combat({ state, setState, onFinish, busy }) {
         <Bar label="You" value={p.hp} max={p.maxHp} />
         <Bar label={c.opponent} value={c.oppHp} max={c.oppMaxHp} color="#ef476f" />
         <ol className="op-combat-log" aria-live="polite">{c.log.slice(-8).map((l, i) => <li key={i}>{l}</li>)}</ol>
-        {c.over ? (
+        {c.over === "won" && !c.fate ? (
+          <div className="op-fates">
+            <p><b>{c.opponent} is down.</b> What now?</p>
+            {FATES.map((f) => (
+              <button key={f.id} className={`op-tactic${f.id === "kill" ? " op-danger" : ""}`} onClick={() => {
+                if (f.id === "kill" && !window.confirm(`Kill ${c.opponent}? This is permanent.`)) return;
+                setState(decideFate(state, f.id));
+              }}>
+                <b>{f.label} ({fateChance(state, f.id)}%)</b><small>{f.desc}</small>
+              </button>
+            ))}
+          </div>
+        ) : c.over ? (
           <button className="op-primary" disabled={busy} onClick={onFinish}>
             {busy ? "The story continues…" : { won: "Victory! Continue", lost: "Continue…", fled: "Escaped — Continue" }[c.over]}
           </button>

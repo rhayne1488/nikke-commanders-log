@@ -711,3 +711,34 @@ test("loose AI names map to the roster; crewmates follow you", async () => {
   const old = { ...s, present: ["Nami (Cat Burglar)", "Nami"] };
   assert.deepEqual(migrate(old).present, ["Nami"], "old saves are cleaned up on load");
 });
+
+test("fates after a win: strong foes resist, the dead stay dead, captures pay bounties", async () => {
+  const { startCombat, fateChance, decideFate, combatSummary } = await import("./combat.js");
+  const { whereOf, findCharacter } = await import("./state.js");
+  const won = (s, name, power) => { const c = startCombat(s, { name, power }); return { ...c, combat: { ...c.combat, over: "won" } }; };
+  const s = { ...newGame({ ...randomCharacter(), affiliation: "Bounty Hunter" }), location: "orange" };
+  const weak = won(s, "Buggy", 15);
+  const emperor = won(s, "Kaido", 94);
+  assert.equal(fateChance(weak, "spare"), 100);
+  assert.ok(fateChance(weak, "capture") >= 70);
+  assert.ok(fateChance(emperor, "capture") <= 5 && fateChance(emperor, "kill") <= 5, "a rookie can't hold or kill an Emperor");
+  // Capture: whereabouts change, bounty collected by a non-wanted player.
+  const cap = decideFate(weak, "capture", () => 0);
+  assert.equal(cap.fates.Buggy.status, "captured");
+  assert.equal(whereOf(cap, findCharacter("Buggy")), "captured");
+  assert.equal(cap.player.berries, s.player.berries + findCharacter("Buggy").bounty);
+  assert.match(combatSummary(cap), /captive/);
+  // Kill: permanent, their faction hates you.
+  const dead = decideFate(weak, "kill", () => 0);
+  assert.equal(whereOf(dead, findCharacter("Buggy")), "deceased");
+  assert.equal(dead.factions.crossguild, -40);
+  assert.equal(dead.deeds.at(-1).text, "Killed Buggy");
+  // Failure: they escape and hold a grudge.
+  const esc = decideFate(emperor, "kill", () => 0.99);
+  assert.equal(esc.fates.Kaido.status, "escaped");
+  assert.ok(esc.relations.Kaido.attitude < 0);
+  assert.notEqual(whereOf(esc, findCharacter("Kaido")), "deceased");
+  // Can't decide twice, or before winning.
+  assert.equal(decideFate(cap, "kill", () => 0), cap);
+  assert.equal(decideFate(startCombat(s, { name: "X", power: 10 }), "kill", () => 0).fates.X, undefined);
+});
