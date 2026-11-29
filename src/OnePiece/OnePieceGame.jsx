@@ -10,7 +10,7 @@ import { combatSummary, startCombat, startTrial } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { PortraitArt, SceneArt, SceneCard, WikiPhoto } from "./art.jsx";
-import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./panels.jsx";
+import { Combat, CrewShip, HakiDrill, Quests, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
@@ -538,6 +538,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         <details>
           <summary>Haki &amp; Devil Fruit</summary>
           <Training state={state} />
+          <HakiDrill state={state} act={act} busy={busy} />
           <p><small>Fruit: {[p.fruit, ...p.extraFruits].filter(Boolean).join(" + ") || "none"}{p.bodyKnown && ` · ${p.multiFruit ? "body can hold many fruits" : "one fruit only"}`}</small></p>
         </details>
         <details>

@@ -1013,7 +1013,7 @@ test("crew growth: train strength and teach Haki you have, never past your own",
   s = applyResult(s, { narration: "x", crew_join: [{ name: "Nami", role: "Navigator" }] }, "a");
   const nami = () => s.crew.find((m) => m.name === "Nami");
   assert.equal(nami().haki.armament, 0, "canon 1522 Nami has no Haki");
-  assert.match(crewTrainBlock(s, "Nami", "armament"), /need armament Haki yourself/);
+  assert.match(crewTrainBlock(s, "Nami", "armament"), /Nobody aboard has armament Haki/);
   s = { ...s, player: { ...s.player, haki: { armament: 2, observation: 0, conqueror: 1 } } };
   for (let d = 0; d < 4; d++) s = trainCrew({ ...s, day: s.day + 1 }, "Nami", "armament").state;
   assert.equal(nami().haki.armament, 1, "four sessions = one Haki level");
@@ -1107,4 +1107,46 @@ test("a stale bounty from the AI can't undo a raise", async () => {
   assert.equal(s.player.bounty, 200000000, "the AI repeated an old number");
   const broken = { ...s, player: { ...s.player, bounty: 120000000 }, bountyJump: { from: 120000000, to: 200000000, day: 1, told: true, seen: false } };
   assert.equal(migrate(broken).player.bounty, 200000000, "old saves are repaired on load");
+});
+
+test("fleet: recruited captains bring their crews; leaders, orders, weekly results, dissolve", async () => {
+  const { attemptRecruit, setFleetUnit, dissolveUnit, runFleetWeek } = await import("./state.js");
+  const { startCombat } = await import("./combat.js");
+  let s = { ...newGame({ ...randomCharacter(), affiliation: "Rookie Pirate (own crew)" }), location: "egghead" };
+  s = applyResult(s, { narration: "x", relationship_changes: [{ name: "Jewelry Bonney", change: 100 }], crew_join: [{ name: "Nico Robin" }] }, "a");
+  s = attemptRecruit(s, "Jewelry Bonney", () => 0).state;
+  assert.equal(s.fleet.length, 1);
+  const u = s.fleet[0];
+  assert.deepEqual([u.name, u.leader, u.order], ["Bonney Pirates", "Jewelry Bonney", "standby"]);
+  s = setFleetUnit(s, u.id, { leader: "Nico Robin", order: "raid" });
+  assert.deepEqual([s.fleet[0].leader, s.fleet[0].order], ["Nico Robin", "raid"]);
+  assert.equal(setFleetUnit(s, u.id, { leader: "Some Stranger" }).fleet[0].leader, "Nico Robin", "only crewmates can lead");
+  const before = s.player.berries;
+  runFleetWeek(s, () => 0.5);
+  assert.ok(s.player.berries > before, "raids pay");
+  s = setFleetUnit(s, u.id, { order: "escort" });
+  assert.ok(startCombat(s, { name: "Foe", power: 30 }).combat.squad.some((m) => m.name.startsWith("Bonney Pirates")));
+  assert.equal(dissolveUnit(s, u.id).fleet.length, 0);
+});
+
+test("training: multi-day Haki with a mentor, crewmates teach each other, train everyone", async () => {
+  const { trainHakiDays, trainCrew, trainAllCrew, crewTrainBlock } = await import("./state.js");
+  let s = { ...newGame({ ...randomCharacter(), era: "present" }), location: "elbaf" };
+  s = { ...s, player: { ...s.player, level: 8 } };
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Roronoa Zoro" }, { name: "Usopp" }] }, "a");
+  const day = s.day;
+  const { state: t, summary } = trainHakiDays(s, "armament", 5);
+  assert.equal(t.day, day + 5);
+  assert.equal(t.training.armament, 75, "5 days × 10 × 1.5 with Zoro mentoring");
+  assert.match(summary, /Zoro's guidance/);
+  assert.throws(() => trainHakiDays(s, "conqueror", 3), /awakens/);
+  // Zoro teaches Usopp Armament even though the captain has none.
+  assert.equal(s.player.haki.armament, 0);
+  assert.equal(crewTrainBlock(s, "Usopp", "armament"), "");
+  const taught = trainCrew(s, "Usopp", "armament");
+  assert.match(taught.result, /taught by Roronoa Zoro/);
+  // Everyone trains together.
+  const all = trainAllCrew({ ...s, day: s.day + 1 }, "strength");
+  assert.ok(all.state.crew.every((m) => m.trainedDay === s.day + 1 || crewTrainBlock({ ...s, day: s.day + 1 }, m.name, "strength")));
+  assert.match(all.summary, /CREW TRAINING DAY/);
 });

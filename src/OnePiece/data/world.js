@@ -450,3 +450,24 @@ export const ANCIENT_WEAPONS = [
 ];
 // Who can read Poneglyphs (besides someone who hears the Voice of All Things).
 export const PONEGLYPH_READERS = new Set(["Nico Robin", "Kozuki Oden", "Kozuki Momonosuke", "Kozuki Hiyori"]);
+
+// ── Captains who bring a crew with them when they join you: [crew name, members, crew power]. ──
+export const CAPTAINS = {
+  "Jewelry Bonney": ["Bonney Pirates", 30, 25], "Capone Bege": ["Fire Tank Pirates", 60, 35],
+  "Eustass Kid": ["Kid Pirates", 40, 40], "Trafalgar D. Water Law": ["Heart Pirates", 20, 35],
+  "Basil Hawkins": ["Hawkins Pirates", 40, 30], "Scratchmen Apoo": ["On Air Pirates", 40, 30],
+  "Urouge": ["Fallen Monk Pirates", 30, 30], "X Drake": ["Drake Pirates", 40, 30],
+  "Bartolomeo": ["Barto Club", 50, 25], "Cavendish": ["Beautiful Pirates", 40, 25],
+  "Buggy": ["Buggy Pirates", 80, 15], "Alvida": ["Alvida Pirates", 30, 8], "Don Krieg": ["Krieg Pirates", 100, 12],
+  "Kuro": ["Black Cat Pirates", 30, 10], "Arlong": ["Arlong Pirates", 40, 20], "Gecko Moria": ["Thriller Bark Pirates", 200, 30],
+  "Crocodile": ["Baroque Works", 200, 25], "Donquixote Doflamingo": ["Donquixote Pirates", 150, 45],
+  "Boa Hancock": ["Kuja Pirates", 100, 40], "Bellamy": ["Bellamy Pirates", 30, 15], "Edward Weevil": ["Weevil's band", 20, 30],
+  "Marco": ["Whitebeard remnants", 300, 45], "Jinbe": ["Sun Pirates", 80, 35], "Wapol": ["Wapol's soldiers", 40, 8],
+};
+export const FLEET_ORDERS = [
+  { id: "standby", label: "Standby", desc: "Wait for orders." },
+  { id: "escort", label: "Escort the flagship", desc: "Their best fighter joins your battles." },
+  { id: "raid", label: "Raid merchant ships", desc: "Weekly berries, some risk of losses, and the Navy notices." },
+  { id: "intel", label: "Gather intelligence", desc: "Rumors of Devil Fruits and news each week." },
+  { id: "recruit", label: "Recruit new members", desc: "The unit grows each week." },
+];

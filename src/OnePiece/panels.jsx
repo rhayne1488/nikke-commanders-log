@@ -1,8 +1,8 @@
 // Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
 import { useState } from "react";
-import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
+import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { FATES, MOVES, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -167,7 +167,33 @@ export function CrewShip({ state, setState, act, busy }) {
         </div>
       </div>
 
+      {state.fleet?.length > 0 && (
+        <>
+          <h3>Fleet ({state.fleet.length})</h3>
+          {state.fleet.map((u) => (
+            <div key={u.id} className="op-card">
+              <div className="op-row-between"><b>⚓ {u.name}</b><span className="op-muted op-num">{u.size} members · power {u.power}</span></div>
+              <div className="op-row op-wrap">
+                <label className="op-muted"><small>Leader </small>
+                  <select value={u.leader} onChange={(e) => setState(setFleetUnit(state, u.id, { leader: e.target.value }))}>
+                    {[...new Set([u.from, ...state.crew.map((m) => m.name)])].map((n) => <option key={n}>{n}</option>)}
+                  </select>
+                </label>
+                <label className="op-muted"><small>Orders </small>
+                  <select value={u.order} onChange={(e) => setState(setFleetUnit(state, u.id, { order: e.target.value }))}>
+                    {FLEET_ORDERS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                  </select>
+                </label>
+                <button className="op-mini op-danger" onClick={() => window.confirm(`Disband the ${u.name}? Its members will scatter.`) && setState(dissolveUnit(state, u.id))}>Dissolve</button>
+              </div>
+              <p className="op-muted"><small>{FLEET_ORDERS.find((o) => o.id === u.order)?.desc}</small></p>
+            </div>
+          ))}
+        </>
+      )}
+
       <h3>Crew ({state.crew.length})</h3>
+      {state.crew.length > 0 && <TrainEveryone state={state} act={act} busy={busy} />}
       {state.crew.length ? state.crew.map((m) => (
         <div key={m.name} className="op-card">
           <div className="op-row-between">
@@ -287,4 +313,39 @@ export function downloadPoster(state) {
   a.href = cv.toDataURL("image/png");
   a.download = `${wg ? "marine-id" : "wanted"}-${p.name.replace(/[^\w-]+/g, "_")}.png`;
   a.click();
+}
+
+// A training day with the whole crew.
+function TrainEveryone({ state, act, busy }) {
+  const [focus, setFocus] = useState("strength");
+  return (
+    <div className="op-row op-wrap">
+      <select aria-label="What the crew trains" value={focus} onChange={(e) => setFocus(e.target.value)}>
+        <option value="strength">Strength</option><option value="armament">Armament Haki</option><option value="observation">Observation Haki</option>
+      </select>
+      <button disabled={busy || !!state.combat} onClick={() => { const r = trainAllCrew(state, focus); act(r.summary, r.state); }}>Train With Everyone</button>
+    </div>
+  );
+}
+
+// Train your own Haki for several days.
+export function HakiDrill({ state, act, busy }) {
+  const p = state.player;
+  const options = ["armament", "observation", ...(p.haki.conqueror >= 1 ? ["conqueror"] : [])].filter((k) => p.haki[k] < hakiCap(p.level));
+  const [k, setK] = useState(options[0] || "armament");
+  const [days, setDays] = useState(5);
+  const [msg, setMsg] = useState("");
+  if (!options.length) return <p className="op-muted"><small>Your Haki is at the limit for your level.</small></p>;
+  return (
+    <div className="op-row op-wrap">
+      <select aria-label="Haki to train" value={options.includes(k) ? k : options[0]} onChange={(e) => setK(e.target.value)}>
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+      <input type="number" min="1" max="30" aria-label="Days" value={days} onChange={(e) => setDays(e.target.value)} style={{ width: "4.5rem" }} />
+      <button className="op-mini" disabled={busy || !!state.combat} onClick={() => {
+        try { const r = trainHakiDays(state, options.includes(k) ? k : options[0], days); setMsg(""); act(r.summary, r.state); } catch (e) { setMsg(e.message); }
+      }}>Train (days)</button>
+      {msg && <small className="op-error">{msg}</small>}
+    </div>
+  );
 }

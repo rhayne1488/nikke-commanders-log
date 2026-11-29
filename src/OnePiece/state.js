@@ -4,7 +4,7 @@ import { CHARACTERS } from "./data/characters.js";
 import { ERA_CHANGES } from "./data/eras.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ANCIENT_WEAPONS, CHARACTER_LOYALTY, CONTROL, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+  ANCIENT_WEAPONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -294,6 +294,7 @@ export function migrate(raw) {
   p.gear = p.gear && typeof p.gear === "object" ? p.gear : {};
   if (!s.calls || typeof s.calls !== "object") s.calls = {};
   s.hakiTrial = typeof s.hakiTrial === "string" ? s.hakiTrial : null;
+  if (!Array.isArray(s.fleet)) s.fleet = [];
   if (typeof p.willOfD !== "boolean") p.willOfD = /\bD\.\s/.test(p.name);
   if (typeof p.voice !== "boolean") p.voice = Math.random() < (p.willOfD ? 0.25 : 0.03); // hidden until heard
   p.voiceKnown = p.voiceKnown === true;
@@ -437,6 +438,7 @@ export function applyResult(state, result, actionText) {
   for (const m of Array.isArray(result.crew_join) ? result.crew_join : []) {
     const name = canonName(str(m?.name, 60), s.era);
     if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      absorbCrew(s, name);
       s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(findCharacter(name, s.era)?.bounty || 0, crewBountyCap(s)), ...crewStats(s, name) });
     }
   }
@@ -895,6 +897,7 @@ export function attemptRecruit(state, name, rng = Math.random) {
     return { state: s, outcome: "refused", chance, roll, from };
   }
   if (!s.crew.some((m) => m.name === name)) {
+    absorbCrew(s, name);
     s.crew.push({ name, role: "Crewmate", morale: 70, loyalty: Math.min(60, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(c?.bounty || 0, crewBountyCap(s)), ...crewStats(s, name) });
   }
   s.whereabouts[name] = s.location;
@@ -1059,17 +1062,28 @@ export function crewStats(s, name) {
   };
 }
 
-// One session per crewmate per day. Strength: +2 power, up to the captain's power + 10.
-// Haki: only what the captain has, never past the captain's level; Conqueror's can't be taught.
+// One session per crewmate per day, taught by the best teacher aboard (you or a stronger crewmate).
+// Strength: +2 power, up to the teacher's power + 10. Haki: only what someone aboard has, never past
+// the teacher's level. Conqueror's can't be taught.
+export function teacherFor(state, name, focus) {
+  const p = state.player;
+  const others = state.crew.filter((x) => x.name !== name);
+  if (focus === "strength") {
+    const best = others.sort((a, b) => b.power - a.power)[0];
+    return best && best.power > powerOf(p) ? { name: best.name, level: best.power } : { name: "you", level: powerOf(p) };
+  }
+  const best = bestMentor(state, focus, name);
+  return best && (best.haki?.[focus] || 0) > p.haki[focus] ? { name: best.name, level: best.haki[focus] } : { name: "you", level: p.haki[focus] };
+}
 export function crewTrainBlock(state, name, focus) {
   const m = state.crew.find((x) => x.name === name);
-  const p = state.player;
   if (!m) return "Not in your crew.";
   if (m.trainedDay === state.day) return "Already trained today.";
-  if (focus === "strength") return m.power >= powerOf(p) + 10 ? "You can't teach them more until you grow stronger." : "";
+  if (focus === "strength") return m.power >= teacherFor(state, name, focus).level + 10 ? "Nobody aboard can push them further yet." : "";
   if (!["armament", "observation"].includes(focus)) return "That can't be taught.";
-  if (p.haki[focus] < 1) return `You need ${focus} Haki yourself to teach it.`;
-  if (m.haki[focus] >= p.haki[focus]) return `They've caught up with your ${focus} Haki.`;
+  const t = teacherFor(state, name, focus);
+  if (t.level < 1) return `Nobody aboard has ${focus} Haki to teach.`;
+  if (m.haki[focus] >= t.level) return `They've caught up with the best ${focus} Haki aboard.`;
   return "";
 }
 export function trainCrew(state, name, focus) {
@@ -1080,13 +1094,15 @@ export function trainCrew(state, name, focus) {
   m.trainedDay = s.day;
   m.morale = clamp(m.morale + 3, 0, 100);
   let result;
+  const teacher = teacherFor(state, name, focus);
+  const by = teacher.name === "you" ? "" : ` (taught by ${teacher.name})`;
   if (focus === "strength") {
-    m.power = Math.min(powerOf(s.player) + 10, m.power + 2 + (m.bonded ? 1 : 0));
-    result = `${name} grows stronger (power ${m.power}).`;
+    m.power = Math.min(teacher.level + 10, m.power + 2 + (m.bonded ? 1 : 0));
+    result = `${name} grows stronger${by} (power ${m.power}).`;
   } else {
     m.training[focus] += 25;
-    if (m.training[focus] >= 100) { m.training[focus] = 0; m.haki[focus] += 1; result = `${name}'s ${focus} Haki reaches level ${m.haki[focus]}!`; }
-    else result = `${name} makes progress in ${focus} Haki (${m.training[focus]}/100).`;
+    if (m.training[focus] >= 100) { m.training[focus] = 0; m.haki[focus] += 1; result = `${name}'s ${focus} Haki reaches level ${m.haki[focus]}${by}!`; }
+    else result = `${name} makes progress in ${focus} Haki${by} (${m.training[focus]}/100).`;
   }
   return { state: s, result };
 }
@@ -1140,4 +1156,87 @@ export function awardVictory(s, foe, foePower, myPower) {
   const add = victoryBounty(s, foe, foePower, myPower);
   if (add > 0) raiseBounty(s, s.player.bounty + add);
   return { bounty: add };
+}
+
+// ── Fleet: crews of captains who joined you. Each unit has a leader and standing orders. ──
+export function absorbCrew(s, captain) {
+  const c = CAPTAINS[captain];
+  if (!c || s.fleet.some((u) => u.from === captain)) return;
+  s.fleet.push({ id: `${captain}-${s.day}`, name: c[0], from: captain, leader: captain, size: c[1], power: c[2], order: "standby" });
+  s.news.push({ day: s.day, text: `The ${c[0]} join ${s.player.name}'s fleet under ${captain}!` });
+}
+export function setFleetUnit(state, id, changes) {
+  const s = structuredClone(state);
+  const u = s.fleet.find((x) => x.id === id);
+  if (!u) return state;
+  if (changes.order && FLEET_ORDERS.some((o) => o.id === changes.order)) u.order = changes.order;
+  if (changes.leader && (s.crew.some((m) => m.name === changes.leader) || changes.leader === u.from)) u.leader = changes.leader;
+  return s;
+}
+export function dissolveUnit(state, id) {
+  const s = structuredClone(state);
+  const u = s.fleet.find((x) => x.id === id);
+  s.fleet = s.fleet.filter((x) => x.id !== id);
+  if (u) s.news.push({ day: s.day, text: `${s.player.name} disbands the ${u.name}; its members scatter.` });
+  return s;
+}
+// Weekly results of standing orders. Returns report lines. Mutates s.
+export function runFleetWeek(s, rng = Math.random) {
+  const lines = [];
+  for (const u of s.fleet) {
+    if (u.order === "raid") {
+      const income = Math.round(u.size * 40000 * (1 + u.power / 50));
+      s.player.berries += income;
+      if (rng() < 0.15) { const lost = Math.max(1, Math.round(u.size * 0.1)); u.size = Math.max(1, u.size - lost); lines.push(`${u.name} raided merchant ships (+฿${income.toLocaleString()}) but lost ${lost} men to a Marine patrol.`); }
+      else lines.push(`${u.name} raided merchant ships: +฿${income.toLocaleString()}.`);
+    } else if (u.order === "recruit") {
+      const gained = 2 + Math.floor(rng() * 4);
+      u.size += gained;
+      lines.push(`${u.name} recruited ${gained} new members (${u.size} strong).`);
+    } else if (u.order === "intel") {
+      lines.push(`${u.name} brought back intelligence from the seas.`);
+    }
+  }
+  return lines;
+}
+
+// ── Haki training over several days. A crewmate stronger in that Haki mentors you (+50%). ──
+export const bestMentor = (s, k, exclude) => s.crew.filter((m) => m.name !== exclude)
+  .sort((a, b) => (b.haki?.[k] || 0) - (a.haki?.[k] || 0))[0];
+export function trainHakiDays(state, k, days) {
+  const p = state.player;
+  if (!HAKI_KEYS.includes(k)) throw new Error("Unknown Haki.");
+  if (k === "conqueror" && p.haki.conqueror < 1) throw new Error("Conqueror's Haki can't be trained until it awakens.");
+  if (p.haki[k] >= hakiCap(p.level)) throw new Error(`Your ${k} Haki is at the limit for your level.`);
+  if (state.hakiTrial) throw new Error("Pass your Haki trial first.");
+  const n = clamp(Math.round(num(days)), 1, 30);
+  const s = structuredClone(state);
+  const mentor = bestMentor(s, k);
+  const helped = mentor && (mentor.haki?.[k] || 0) > p.haki[k];
+  const xp = Math.round(n * 10 * (helped ? 1.5 : 1));
+  s.day += n;
+  s.training[k] = Math.min(100, s.training[k] + xp);
+  if (s.training[k] >= 100) s.hakiTrial = k;
+  return { state: s, summary: `[HAKI TRAINING — resolved by the game] I trained my ${k} Haki for ${n} days${helped ? ` under ${mentor.name}'s guidance` : ""} (+${xp} XP${s.hakiTrial ? "; I'm ready for my trial" : ""}). Narrate the training montage briefly; don't advance days (the game already did).` };
+}
+
+// A training day with the whole crew: everyone who can trains, morale rises, and you sharpen your
+// own Haki a little (if that's the focus).
+export function trainAllCrew(state, focus) {
+  let s = state;
+  const results = [];
+  for (const m of state.crew) {
+    if (crewTrainBlock(s, m.name, focus)) continue;
+    const r = trainCrew(s, m.name, focus);
+    s = r.state;
+    results.push(r.result);
+  }
+  s = structuredClone(s);
+  for (const m of s.crew) m.morale = clamp(m.morale + 2, 0, 100);
+  const k = focus === "strength" ? null : focus;
+  if (k && !s.hakiTrial && s.player.haki[k] < hakiCap(s.player.level)) {
+    s.training[k] = Math.min(100, s.training[k] + 10);
+    if (s.training[k] >= 100) s.hakiTrial = k;
+  }
+  return { state: s, summary: `[CREW TRAINING DAY — resolved by the game] The whole crew trained ${focus === "strength" ? "their bodies" : `${focus} Haki`} together. ${results.join(" ") || "Everyone is already at their limit for now."}${k ? ` I sharpened my own ${k} Haki too.` : ""} Narrate a lively group training scene, each crewmate true to their personality (day_advance at most 1).` };
 }

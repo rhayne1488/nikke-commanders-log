@@ -84,7 +84,10 @@ export function startCombat(state, { name, power }, tacticId = "headon", rng = M
   // Allies standing in the scene fight beside you too.
   const allyFighters = s.allies.filter((n) => s.present.includes(n) && n !== name && !s.crew.some((m) => m.name === n))
     .map((n) => { const a = findCharacter(n, s.era); return { name: n, power: a?.power ?? 30, haki: { armament: (a?.power ?? 0) >= 60 ? 3 : 0 }, style: "", ally: true }; }).slice(0, 1);
-  c.squad = [...crewFighters, ...allyFighters].map((m) => ({ ...m, hp: 30 + m.power, maxHp: 30 + m.power }));
+  // A fleet unit on escort duty sends its fighters too.
+  const escort = (s.fleet || []).filter((u) => u.order === "escort").sort((a, b) => b.power - a.power)[0];
+  const escortFighters = escort ? [{ name: `${escort.name} (${escort.leader})`, power: escort.power, haki: {}, style: "" }] : [];
+  c.squad = [...crewFighters, ...allyFighters, ...escortFighters].map((m) => ({ ...m, hp: 30 + m.power, maxHp: 30 + m.power }));
   // Arc villains get back up: 2 phases, 3 for the truly strong.
   if (s.arc && name === s.arc.villain) { c.phase = 1; c.phases = pw >= 60 ? 3 : 2; c.log.push(`📜 This is the arc's climax — ${name} won't go down easily.`); }
   const t = TACTICS.find((x) => x.id === tacticId && (!x.needsCrew || s.crew.length)) || TACTICS[0];
