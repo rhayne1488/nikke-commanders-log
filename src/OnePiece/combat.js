@@ -50,8 +50,8 @@ export function startCombat(state, { name, power }, tacticId = "headon", rng = M
     const dc = 10 + Math.floor(pw / 8);
     const ok = roll >= dc;
     const head = `🎲 ${t.label}: ${roll} vs ${dc} — ${ok ? "success!" : "failed."}`;
-    const ally = [...s.crew].sort((a, b) => (findCharacter(b.name)?.power || 20) - (findCharacter(a.name)?.power || 20))[0];
-    if (t.id === "flank" && ok) { c.ally = { name: ally.name, power: findCharacter(ally.name)?.power || 20, rounds: 3 }; c.log.push(`${head} ${ally.name} circles around to their flank.`); }
+    const ally = [...s.crew].sort((a, b) => (findCharacter(b.name, s.era)?.power || 20) - (findCharacter(a.name, s.era)?.power || 20))[0];
+    if (t.id === "flank" && ok) { c.ally = { name: ally.name, power: findCharacter(ally.name, s.era)?.power || 20, rounds: 3 }; c.log.push(`${head} ${ally.name} circles around to their flank.`); }
     if (t.id === "flank" && !ok) { ally.morale = clamp(ally.morale - 10, 0, 100); c.log.push(`${head} ${ally.name} is spotted and knocked aside.`); }
     if (t.id === "ambush" && ok) { const d = Math.round(baseDamage(pPow) * 1.5); c.oppHp -= d; c.log.push(`${head} You strike from hiding for ${d}!`); }
     if (t.id === "ambush" && !ok) { const d = Math.round(6 + pw / 4); pl.hp = Math.max(1, pl.hp - d); c.log.push(`${head} They saw you coming and hit you for ${d}.`); }

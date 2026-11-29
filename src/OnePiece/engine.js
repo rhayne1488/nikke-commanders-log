@@ -1,12 +1,11 @@
 // One Piece RPG engine: builds the Game Master prompt and runs one AI turn.
 import { callAI } from "../Game/AI/main.jsx";
 import { extractJsonPayload } from "../Game/AI/gameplay.js";
-import { CHARACTERS } from "./data/characters.js";
 import {
   BONDS, CREW_ROLES, ERAS, FACTIONS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, rollEvents } from "./events.js";
@@ -33,11 +32,11 @@ function buildSystemPrompt(state) {
   const p = state.player;
   const loc = LOCATIONS[state.location];
   const era = ERAS.find((e) => e.id === state.era) || ERAS[0];
-  const locals = CHARACTERS.filter((c) => whereOf(state, c) === state.location).slice(0, 30);
-  const present = state.present.map((n) => findCharacter(n)).filter(Boolean);
+  const locals = rosterFor(state.era).filter((c) => whereOf(state, c) === state.location).slice(0, 30);
+  const present = state.present.map((n) => findCharacter(n, state.era)).filter(Boolean);
   const crew = state.crew.map((m) => {
-    const c = findCharacter(m.name);
-    const rule = loyaltyRule(m.name);
+    const c = findCharacter(m.name, state.era);
+    const rule = loyaltyRule(m.name, state.era);
     const trust = m.bonded ? " [BONDED FOR LIFE — never deserts or betrays]" : rule.cap < 100 ? ` [loyalty can never exceed ${rule.cap}: ${rule.note}]` : "";
     return `- ${m.name} (${m.role}; morale ${m.morale}, loyalty ${m.loyalty})${trust}${c ? `: ${c.personality}` : ""}`;
   });
@@ -71,7 +70,7 @@ function buildSystemPrompt(state) {
   return `You are the Game Master of an open-world role-playing game set in the world of the anime/manga ONE PIECE. Narrate vividly in the spirit of the series: adventure, humor, friendship, loyalty, betrayal, love, dreams, and real danger.
 
 ERA: ${era.label}. ${era.note}
-The roster's locations are for Year 1524; if the era differs, move/age/revive characters to match canon for that era (e.g. Ace and Whitebeard are alive in 1522).
+The character lists below are already adjusted to this era (who is alive, a child, on which crew, where). Follow canon for this era for anyone else too: nobody may appear who is dead or not yet born in it, and crews only contain members who had joined by then.
 
 THE PLAYER CHARACTER (the player controls ONLY this person):
 Name: ${p.name}${p.epithet ? ` "${p.epithet}"` : ""} | ${p.gender}, ${RACES.find((r) => r.id === p.race)?.name || p.race} from ${SEAS[p.origin]?.name || p.origin}
@@ -143,7 +142,7 @@ RULES:
 4. Joining others: the player may ask to join an existing crew or organization (any faction, incl. the Marines, Cipher Pol, World Government or Revolutionary Army). The leader decides in character, often after a test or trial. On acceptance use allegiance_change {faction, rank, captain}. Leaving abruptly or switching sides against former comrades is betrayal: set "betrayal": true. Members receive orders and missions from superiors and earn rank through merit.
 5. Quests: characters with problems or goals may ask the player for help. A request must fit the giver's personality and canon goals (Zoro: find a legendary sword or sake; Nami: treasure or maps; Robin: Poneglyph clues; Smoker: hunt a pirate; Big Mom: sweets or a wedding). Use quests_new / quests_update ("completed" or "failed") — the game rewards trust on completion.
 6. Loyalty & bonds: crew morale and loyalty change with how the player treats them (crew_changes). Crew with loyalty under 20 may desert or betray the player. Relationships can grow into bonds (friend, nakama, rival, romance, mentor…). Betrayal is never forgotten.
-7. Romance: tasteful and PG-13 only; characters respond according to their canon personality (most will rebuff a stranger; romance takes many scenes of trust). NEVER romance minors: ${[...MINORS].join(", ")}.
+7. Romance: tasteful and PG-13 only; characters respond according to their canon personality (most will rebuff a stranger; romance takes many scenes of trust). NEVER romance minors: ${[...new Set([...MINORS, ...rosterFor(state.era).filter((c) => c.age === "child").map((c) => c.name)])].join(", ")}.
 8. Ships: when the player gets a new ship in the story, set ship_type. Shipyard prices: ${SHIPS.filter((x) => x.cost).map((x) => `${x.id} ${x.cost.toLocaleString()}`).join(", ")} berries — charge about that (berries_change) unless it's a gift or stolen. Travel needs a seaworthy ship, a navigator or Log/Eternal Pose for the Grand Line, and takes days. Fish-Man Island needs a coated ship. The Calm Belt is full of Sea Kings. Laugh Tale is unreachable without all four Road Poneglyphs and someone who can read them.
 9. Growth is gradual: use "training" XP (0-40 per Haki per turn) for Haki practice and "fruit_mastery" (0-20) for Devil Fruit practice; the game levels them up. Conqueror's Haki can only be awakened through a dramatic, story-earned moment (haki_changes conqueror 1). Bounties rise only for notable crimes or famous victories, and when they do, raise "bounty" in that same turn using the canon scale: first crimes the Marines notice 5-30M; beating a known captain adds about a third to half of their bounty; defeating a Warlord- or Sweet Commander-level fighter 300M+; attacking the World Government directly (like Enies Lobby or punching a Celestial Dragon) 100-500M+; Emperor-level feats billions. Haki levels come ONLY from "training" XP and can't pass the cap for the player's level (except a story-earned Conqueror's awakening). Never raise stats: they grow only when the game levels the player up; stat_changes is only for lasting injuries (negative). Training and odd jobs make the player sharper, not dramatically stronger.
 10. THE WORLD REMEMBERS. Characters react to the player's fame, strength, bounty, allegiance and deeds: those hurt hold grudges and their comrades seek payback; those helped are grateful; strong fighters get curious; the weak are intimidated. Low-fame players are not recognized unless people saw them.

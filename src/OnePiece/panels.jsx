@@ -158,7 +158,7 @@ export function CrewShip({ state, setState, act, busy }) {
           <Bar label="Loyalty" value={m.loyalty} max={100} color={m.loyalty < 20 ? "#ef476f" : "#2a9d8f"} />
           <p className="op-muted"><small>{m.story === "told" ? "📖 Shared their past and dream" : m.morale >= 60 && m.loyalty >= 50 ? "Might open up soon…" : "Hasn't opened up yet — raise morale and loyalty"}</small></p>
           {m.bonded ? <p className="op-good"><small>♾ Bonded for life — will never leave or betray you.</small></p>
-            : loyaltyRule(m.name).cap < 100 && <p className="op-muted"><small>Loyalty can never pass {loyaltyRule(m.name).cap}. {loyaltyRule(m.name).note}</small></p>}
+            : loyaltyRule(m.name, state.era).cap < 100 && <p className="op-muted"><small>Loyalty can never pass {loyaltyRule(m.name, state.era).cap}. {loyaltyRule(m.name, state.era).note}</small></p>}
           {!m.bonded && m.loyalty < 20 && <p className="op-error">{m.name} is close to leaving — or worse.</p>}
           <div className="op-row op-wrap">
             {CREW_ACTIONS.map(([label, text]) => <button key={label} disabled={busy} onClick={() => act(text(m.name))}>{label}</button>)}

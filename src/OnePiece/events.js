@@ -1,9 +1,8 @@
 // Game-side events the AI Game Master must weave in: island story arcs, Devil Fruit rumors,
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
-import { CHARACTERS } from "./data/characters.js";
 import { LOCATIONS, RANDOM_FRUITS, WG_MEMBERS } from "./data/world.js";
-import { applyResult, clamp, controlOf, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
+import { applyResult, clamp, controlOf, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -40,7 +39,7 @@ function spawnRumor(s, rng) {
   if (!fruits.length) return "";
   const places = Object.keys(LOCATIONS).filter((id) => id !== "laughtale" && id !== s.location);
   const busy = new Set(s.fruitRumors.map((r) => r.seeker));
-  const seekers = CHARACTERS.filter((c) => c.power >= 40 && c.power <= 85 && whereOf(s, c) !== "deceased" && !busy.has(c.name)
+  const seekers = rosterFor(s.era).filter((c) => c.power >= 40 && c.power <= 85 && whereOf(s, c) !== "deceased" && !busy.has(c.name)
     && ["blackbeard", "bigmom", "donquixote", "worstgen", "kid", "beasts", "crossguild", "heart", "cp"].includes(c.faction));
   const rumor = { fruit: pickWith(fruits, rng), location: pickWith(places, rng), seeker: pickWith(seekers, rng)?.name || "", day: s.day, expires: s.day + 21 };
   s.fruitRumors.push(rumor);

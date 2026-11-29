@@ -1,6 +1,7 @@
 // One Piece RPG state: save slots, character generation, reputation, applying AI turn results.
 // Pure JS (node-testable): the storage functions take an optional Storage so tests can pass a fake.
 import { CHARACTERS } from "./data/characters.js";
+import { ERA_CHANGES } from "./data/eras.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
   CHARACTER_LOYALTY, CONTROL, LOYALTY_RULES, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
@@ -21,8 +22,20 @@ const MAX_NEWS = 40;
 const MAX_QUESTS = 30;
 export const QUEST_STATUSES = ["active", "completed", "failed"];
 
-export const CHAR_BY_NAME = new Map(CHARACTERS.map((c) => [c.name.toLowerCase(), c]));
-export const findCharacter = (name) => CHAR_BY_NAME.get(String(name || "").toLowerCase()) || null;
+// The roster as it is in an era: who's alive, unborn, a child, on which crew, where.
+const ROSTERS = new Map();
+export function rosterFor(era = "present") {
+  if (!ROSTERS.has(era)) {
+    const changes = ERA_CHANGES[era] || {};
+    const list = CHARACTERS.filter((c) => changes[c.name]?.loc !== "unborn").map((c) => (changes[c.name] ? { ...c, ...changes[c.name] } : c));
+    ROSTERS.set(era, { list, byName: new Map(list.map((c) => [c.name.toLowerCase(), c])) });
+  }
+  return ROSTERS.get(era).list;
+}
+export const findCharacter = (name, era = "present") => {
+  rosterFor(era);
+  return ROSTERS.get(era).byName.get(String(name || "").toLowerCase()) || null;
+};
 export const findCanonFruit = (name) => CANON_FRUITS.find(([n]) => n.toLowerCase() === String(name || "").toLowerCase()) || null;
 
 // Starting island per origin sea.
@@ -374,14 +387,14 @@ export function applyResult(state, result, actionText) {
   for (const m of Array.isArray(result.crew_join) ? result.crew_join : []) {
     const name = str(m?.name, 60);
     if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
-      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name).cap), story: "untold", bonded: false });
+      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false });
     }
   }
   for (const m of Array.isArray(result.crew_changes) ? result.crew_changes : []) {
     const member = s.crew.find((c) => c.name.toLowerCase() === str(m?.name, 60).toLowerCase());
     if (!member) continue;
     member.morale = clamp(member.morale + clamp(Math.round(num(m.morale)), -30, 30), 0, 100);
-    changeLoyalty(member, clamp(Math.round(num(m.loyalty)), -30, 30));
+    changeLoyalty(member, clamp(Math.round(num(m.loyalty)), -30, 30), s.era);
   }
   // Something big done for a crewmate (saving their life, freeing their home…) bonds them for life.
   for (const name of strList(result.crew_bonded)) {
@@ -461,7 +474,7 @@ export function applyResult(state, result, actionText) {
     const bond = BONDS.includes(r.bond) ? r.bond : r.bond === "" ? "" : prev.bond || "";
     s.relations[name] = { attitude: clamp(prev.attitude + change, -100, 100), note: str(r.note, 100) || prev.note, bond };
     // Comrades notice how you treat one of their own.
-    const canon = findCharacter(name);
+    const canon = findCharacter(name, s.era);
     if (canon) bumpFaction(canon.faction, Math.trunc(change / 4));
   }
   for (const f of Array.isArray(result.faction_changes) ? result.faction_changes : []) {
@@ -503,7 +516,7 @@ export function applyResult(state, result, actionText) {
   if (s.pendingDeath) { s.gameOver = true; delete s.pendingDeath; }
   const cs = result.combat_start;
   if (cs && str(cs.name, 60) && !s.gameOver) {
-    s.pendingCombat = { name: str(cs.name, 60), power: clamp(Math.round(num(cs.power) || findCharacter(cs.name)?.power || 20), 1, 100) };
+    s.pendingCombat = { name: str(cs.name, 60), power: clamp(Math.round(num(cs.power) || findCharacter(cs.name, s.era)?.power || 20), 1, 100) };
   } else delete s.pendingCombat;
 
   // Scene cards: a postcard on the first arrival at an island, a portrait on first meeting a famous name.
@@ -512,7 +525,7 @@ export function applyResult(state, result, actionText) {
     s.visited.push(s.location);
     if (state.log.length) gainXp(s, 15);
   }
-  const meets = s.present.filter((n) => findCharacter(n) && !s.met.includes(n));
+  const meets = s.present.filter((n) => findCharacter(n, s.era) && !s.met.includes(n));
   s.met.push(...meets);
   s.log = [
     ...s.log,
@@ -528,9 +541,9 @@ export function applyResult(state, result, actionText) {
 // What a given character plausibly knows about the player: direct history, deeds toward them,
 // deeds toward their faction-mates, and anything famous enough to be in the papers.
 export function memoryOf(state, name) {
-  const c = findCharacter(name);
+  const c = findCharacter(name, state.era);
   const lower = name.toLowerCase();
-  const mates = c ? new Set(CHARACTERS.filter((x) => x.faction === c.faction).map((x) => x.name.toLowerCase())) : new Set();
+  const mates = c ? new Set(rosterFor(state.era).filter((x) => x.faction === c.faction).map((x) => x.name.toLowerCase())) : new Set();
   const personal = [];
   const toFaction = [];
   for (const d of state.deeds) {
@@ -669,19 +682,19 @@ export function fruitSummary(outcome, fruit) {
 }
 
 // ── Loyalty: some people are slow to trust, some never fully will. ──
-export function loyaltyRule(name) {
-  const c = findCharacter(name);
+export function loyaltyRule(name, era = "present") {
+  const c = findCharacter(name, era);
   return CHARACTER_LOYALTY[name] || (c && LOYALTY_RULES[c.faction]) || { rate: 1, cap: 100, note: "" };
 }
 
-function changeLoyalty(member, delta) {
+function changeLoyalty(member, delta, era) {
   if (member.bonded) { member.loyalty = 100; return; }
-  const { rate, cap } = loyaltyRule(member.name);
+  const { rate, cap } = loyaltyRule(member.name, era);
   member.loyalty = clamp(member.loyalty + (delta > 0 ? Math.round(delta * rate) : delta), 0, cap);
 }
 
 function bond(s, member) {
-  if (member.bonded || loyaltyRule(member.name).cap < 100) return;
+  if (member.bonded || loyaltyRule(member.name, s.era).cap < 100) return;
   member.bonded = true;
   member.loyalty = 100;
   s.deeds.push({ day: s.day, text: `${member.name} swore lifelong loyalty`, kind: "other", targets: [member.name], notoriety: 1, location: s.location });
@@ -713,7 +726,7 @@ function settleQuest(s, q, status) {
   // A crewmate's personal quest is the strongest bond there is.
   const mate = s.crew.find((m) => m.name === q.giver);
   if (mate) {
-    changeLoyalty(mate, done ? 25 : -15);
+    changeLoyalty(mate, done ? 25 : -15, s.era);
     if (done) bond(s, mate);
     mate.morale = clamp(mate.morale + (done ? 15 : -10), 0, 100);
   }
@@ -730,7 +743,7 @@ export function completeQuest(state, title) {
 // How one faction sees the player: general fame, plus what the player did to that faction's
 // people, plus standing. Big Mom's family knows exactly who beat Cracker even if the world doesn't.
 export function fameWith(state, factionId) {
-  const members = new Set(CHARACTERS.filter((c) => c.faction === factionId).map((c) => c.name.toLowerCase()));
+  const members = new Set(rosterFor(state.era).filter((c) => c.faction === factionId).map((c) => c.name.toLowerCase()));
   const direct = state.deeds.filter((d) => d.targets.some((t) => members.has(t.toLowerCase())))
     .reduce((t, d) => t + (d.notoriety + 1) * 8, 0);
   const standing = state.factions[factionId] || 0;
@@ -743,7 +756,7 @@ export function fameWith(state, factionId) {
 // Factions with an opinion: anyone you've dealt with, plus the Marines once you're wanted.
 export function factionFame(state) {
   const ids = new Set(Object.keys(state.factions).filter((id) => state.factions[id]));
-  for (const d of state.deeds) for (const t of d.targets) { const c = findCharacter(t); if (c) ids.add(c.faction); }
+  for (const d of state.deeds) for (const t of d.targets) { const c = findCharacter(t, state.era); if (c) ids.add(c.faction); }
   if (state.player.bounty > 0) ids.add("marines");
   return [...ids].filter((id) => FACTIONS[id]).map((id) => fameWith(state, id)).sort((a, b) => b.score - a.score);
 }

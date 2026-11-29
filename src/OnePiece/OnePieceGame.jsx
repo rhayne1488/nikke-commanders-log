@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
-import { CHARACTERS } from "./data/characters.js";
 import {
   AFFILIATIONS, CANON_FRUITS, CONTROL_COLOR, DREAMS, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
 } from "./data/world.js";
@@ -15,7 +14,7 @@ import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./p
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  isWorldGov, islandsFor, listSlots, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  isWorldGov, islandsFor, listSlots, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -223,7 +222,7 @@ const LABELS = placeLabels(Object.values(LOCATIONS));
 function SeaChart({ state, selected, onSelect, labels = false }) {
   const counts = useMemo(() => {
     const m = {};
-    for (const c of CHARACTERS) { const l = whereOf(state, c); m[l] = (m[l] || 0) + 1; }
+    for (const c of rosterFor(state.era)) { const l = whereOf(state, c); m[l] = (m[l] || 0) + 1; }
     return m;
   }, [state]);
   return (
@@ -258,7 +257,7 @@ function CharacterCard({ c, state, act, busy, onFight }) {
   const here = loc === state.location || state.present.includes(c.name);
   const rel = state.relations[c.name];
   const isCrew = state.crew.some((m) => m.name === c.name);
-  const groups = MORE_ACTIONS.filter(([g]) => g !== "Romance" || !MINORS.has(c.name));
+  const groups = MORE_ACTIONS.filter(([g]) => g !== "Romance" || (!MINORS.has(c.name) && c.age !== "child"));
   return (
     <div className="op-card">
       <div className="op-row-between"><b>{c.name}</b><span className="op-muted op-num">power {c.power}</span></div>
@@ -297,7 +296,7 @@ function Codex({ state, act, busy, onFight }) {
   const [tab, setTab] = useState("characters");
   const [q, setQ] = useState("");
   const [faction, setFaction] = useState("");
-  const list = CHARACTERS.filter((c) => (!faction || c.faction === faction)
+  const list = rosterFor(state.era).filter((c) => (!faction || c.faction === faction)
     && (!q || `${c.name} ${c.epithet}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <div className="op-codex">
@@ -320,7 +319,7 @@ function Codex({ state, act, busy, onFight }) {
       {tab === "factions" && Object.entries(FACTIONS).map(([id, f]) => (
         <div key={id} className="op-card"><b>{f.name}</b> <span className="op-muted">· {f.type}</span><p>{f.desc}</p>
           {state.factions[id] ? <p className="op-muted">Your standing: {state.factions[id]}</p> : null}
-          <p className="op-muted">{CHARACTERS.filter((c) => c.faction === id).map((c) => c.name).join(", ")}</p></div>
+          <p className="op-muted">{rosterFor(state.era).filter((c) => c.faction === id).map((c) => c.name).join(", ")}</p></div>
       ))}
       {tab === "fruits" && CANON_FRUITS.map(([n, type, owner, power]) => (
         <div key={n} className="op-card"><b>{n}</b> <span className="op-muted">· {type}</span><p>{power}</p><p className="op-muted">Canon user: {owner}</p></div>
@@ -439,15 +438,15 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
     });
     inputRef.current?.focus();
   };
-  const nearby = CHARACTERS.filter((c) => whereOf(state, c) === state.location && !state.present.includes(c.name));
-  const present = state.present.map((n) => findCharacter(n) || { name: n, epithet: "", faction: "independent", loc: state.location, bounty: 0, power: 0, personality: "Not in the codex.", abilities: "" });
+  const nearby = rosterFor(state.era).filter((c) => whereOf(state, c) === state.location && !state.present.includes(c.name));
+  const present = state.present.map((n) => findCharacter(n, state.era) || { name: n, epithet: "", faction: "independent", loc: state.location, bounty: 0, power: 0, personality: "Not in the codex.", abilities: "" });
   const sel = LOCATIONS[selectedLoc];
   const selCard = sel && (
     <div className="op-card">
       <b>{sel.name}</b> <span className="op-muted">· {SEAS[sel.sea].name}</span>
       <p>{sel.desc}</p>
       <p className="op-muted"><small>Ruled by {controlOf(state, sel.id) === null ? "nobody" : controlOf(state, sel.id) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, sel.id)]?.name}</small></p>
-      <p className="op-muted">{CHARACTERS.filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
+      <p className="op-muted">{rosterFor(state.era).filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
       {sel.id !== state.location && <button disabled={busy} onClick={() => { setChartBig(false); act(`I set sail for ${sel.name}.`); }}><span aria-hidden="true">⛵ </span>Sail Here</button>}
     </div>
   );
@@ -533,7 +532,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </div>
         )}
         <div className="op-log" aria-live="polite" aria-busy={busy}>
-          {state.log.map((e, i) => (e.role === "scene" ? <SceneCard key={i} entry={e} character={findCharacter(e.name)} /> : (
+          {state.log.map((e, i) => (e.role === "scene" ? <SceneCard key={i} entry={e} character={findCharacter(e.name, state.era)} /> : (
             <div key={i} className={e.role === "gm" ? "op-gm" : "op-you"}>
               {e.role === "gm" ? <GmEntry text={e.text} busy={busy} onApply={(parsed) => setState(applyMissedTurn(state, i, parsed))} /> : <p>▶ {e.text}</p>}
             </div>

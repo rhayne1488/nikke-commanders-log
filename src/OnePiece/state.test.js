@@ -627,3 +627,40 @@ test("every island has a valid ruler", async () => {
     assert.ok(CONTROL[id] === null || FACTIONS[CONTROL[id]], `${id}: bad faction ${CONTROL[id]}`);
   }
 });
+
+test("era changes point at real characters, places and factions", async () => {
+  const { ERA_CHANGES } = await import("./data/eras.js");
+  const names = new Set(CHARACTERS.map((c) => c.name));
+  for (const [era, changes] of Object.entries(ERA_CHANGES)) {
+    for (const [name, ch] of Object.entries(changes)) {
+      assert.ok(names.has(name), `${era}: unknown character ${name}`);
+      if (ch.loc) assert.ok(LOCATIONS[ch.loc] || ["unknown", "deceased", "unborn"].includes(ch.loc), `${era}/${name}: bad loc ${ch.loc}`);
+      if (ch.faction) assert.ok(FACTIONS[ch.faction], `${era}/${name}: bad faction ${ch.faction}`);
+    }
+  }
+});
+
+test("the era shapes the roster: Romance Dawn, timeskip, Roger", async () => {
+  const { rosterFor, findCharacter } = await import("./state.js");
+  // 1522: Luffy alone in Foosha; Zoro still a Pirate Hunter; Ace and Whitebeard alive.
+  assert.equal(findCharacter("Roronoa Zoro", "romance").faction, "eastblue");
+  assert.equal(findCharacter("Monkey D. Luffy", "romance").loc, "dawn");
+  assert.notEqual(findCharacter("Portgas D. Ace", "romance").loc, "deceased");
+  assert.notEqual(findCharacter("Edward Newgate", "romance").loc, "deceased");
+  assert.equal(findCharacter("Portgas D. Ace", "present").loc, "deceased");
+  // Kuzan: Admiral in 1522, independent after Marineford, Blackbeard Pirate by 1524.
+  assert.equal(findCharacter("Kuzan", "romance").faction, "marines");
+  assert.equal(findCharacter("Kuzan", "timeskip").faction, "independent");
+  assert.equal(findCharacter("Kuzan", "present").faction, "blackbeard");
+  // 1497: Roger alive, Luffy unborn, Robin a child, Teach a Whitebeard Pirate.
+  assert.notEqual(findCharacter("Gol D. Roger", "roger").loc, "deceased");
+  assert.equal(findCharacter("Gol D. Roger", "present").loc, "deceased");
+  assert.equal(findCharacter("Monkey D. Luffy", "roger"), null);
+  assert.ok(!rosterFor("roger").some((c) => c.name === "Monkey D. Luffy"));
+  assert.equal(findCharacter("Nico Robin", "roger").age, "child");
+  assert.equal(findCharacter("Marshall D. Teach", "roger").faction, "whitebeard");
+  // A Romance Dawn game sees the era roster.
+  const s = newGame({ ...randomCharacter(), era: "romance" });
+  const next = applyResult(s, { narration: "x", present_characters: ["Roronoa Zoro"] }, "a");
+  assert.equal(next.met[0], "Roronoa Zoro");
+});
