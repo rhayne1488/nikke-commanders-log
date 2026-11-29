@@ -73,7 +73,12 @@
 .op-gm { margin-bottom: 0.8rem; }
 .op-you p { color: var(--op-gold); font-style: italic; }
 .op-input { display: flex; gap: 0.5rem; }
-.op-input textarea { flex: 1; min-height: 3rem; resize: vertical; }
+.op-input textarea { flex: 1; min-height: 3rem; max-height: 40vh; resize: vertical; field-sizing: content; }
+.op-story > :not(.op-log) { flex-shrink: 0; } /* the log scrolls; the input never gets squashed */
+.op-sidechat { width: min(640px, 100%); display: flex; flex-direction: column; gap: 8px; }
+.op-sidechat h2 { margin: 0; }
+.op-chatlog { min-height: 8rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.op-chatlog p { margin: 0 0 0.6rem; }
 
 .op-tabs { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
 .op-tabs button { text-transform: capitalize; padding: 0.3rem 0.6rem; }

@@ -237,3 +237,22 @@ export async function runTurn(state, actionText, { signal, rng = Math.random } =
   if (tick) next.lastWorldTick = next.day;
   return next;
 }
+
+// A private scene between two characters, directed by the player. Story-only: it changes no game state.
+export async function sideChat(state, [a, b], history, direction, { signal } = {}) {
+  const who = (n) => {
+    const c = findCharacter(n, state.era);
+    const crew = state.crew.some((m) => m.name === n) ? ` Sails in ${state.player.name}'s crew.` : "";
+    return `- ${n}${c?.epithet ? ` "${c.epithet}"` : ""}: ${c?.personality || "Not in the codex — infer from the story so far."}${crew}`;
+  };
+  const kids = [a, b].some((n) => MINORS.has(n) || findCharacter(n, state.era)?.age === "child");
+  const system = `You write a private scene in the One Piece world (${ERAS.find((e) => e.id === state.era)?.label || "present era"}), at ${LOCATIONS[state.location]?.name || "sea"}.
+Only these two characters are present and speaking — ${state.player.name} (the player) is NOT here:
+${who(a)}
+${who(b)}
+The user directs the scene like a director: follow their direction, but keep both characters true to their canon personality, speech style and goals; they may disagree, refuse or surprise.
+${kids ? "One of them is a child: keep it wholesome, no romance.\n" : ""}Reply in script form ("Name: line", with short *actions*), about 4-10 lines. Plain text only, no JSON, no narration about the player.`;
+  const msgs = [...history, { role: "user", parts: [{ text: direction }] }];
+  const raw = await callAI(system, msgs, { maxTokens: 1200, signal });
+  return (typeof raw === "string" ? raw : raw?.rawText || "").trim();
+}

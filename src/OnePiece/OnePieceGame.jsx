@@ -10,7 +10,7 @@ import { combatSummary, startCombat, startTrial } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { PortraitArt, SceneArt, SceneCard, WikiPhoto } from "./art.jsx";
-import { Combat, CrewShip, HakiDrill, Quests, Training, berries, downloadPoster } from "./panels.jsx";
+import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
@@ -457,6 +457,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   const [tab, setTab] = useState("here");
   const [selectedLoc, setSelectedLoc] = useState(state.location);
   const [chartBig, setChartBig] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [worldTab, setWorldTab] = useState("news");
   const logEnd = useRef(null);
   const inputRef = useRef(null);
@@ -668,7 +669,9 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         ))}</div>
         {tab === "here" && (
           <>
-            <h3>In the Scene</h3>
+            <div className="op-row-between"><h3>In the Scene</h3>
+              {new Set([...state.present, ...state.crew.map((m) => m.name)]).size >= 2 && <button className="op-mini" disabled={busy} onClick={() => setChatOpen(true)}>💬 Private chat</button>}
+            </div>
             {present.length ? present.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />) : <p className="op-muted">Nobody notable.</p>}
             <h3>Known to Be on This Island</h3>
             {nearby.length ? nearby.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />) : <p className="op-muted">No famous names here — but anything can happen.</p>}
@@ -760,6 +763,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </div>
         </div>
       )}
+      {chatOpen && <SideChat state={state} onClose={() => setChatOpen(false)} />}
       {state.combat && <Combat state={state} setState={setState} onFinish={finishFight} busy={busy} />}
     </div>
   );

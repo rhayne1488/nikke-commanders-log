@@ -1,6 +1,7 @@
 // Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
 import { useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
+import { sideChat } from "./engine.js";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
 import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
@@ -347,6 +348,54 @@ export function HakiDrill({ state, act, busy }) {
         try { const r = trainHakiDays(state, options.includes(k) ? k : options[0], days); setMsg(""); act(r.summary, r.state); } catch (e) { setMsg(e.message); }
       }}>Train (days)</button>
       {msg && <small className="op-error">{msg}</small>}
+    </div>
+  );
+}
+
+// Optional private chat between two characters; the player directs, the AI voices them.
+export function SideChat({ state, onClose }) {
+  const names = [...new Set([...state.present, ...state.crew.map((m) => m.name)])];
+  const [pair, setPair] = useState([names[0] || "", names[1] || ""]);
+  const [history, setHistory] = useState([]);
+  const [direction, setDirection] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const send = async () => {
+    const text = direction.trim();
+    if (!text || busy) return;
+    setBusy(true); setError("");
+    try {
+      const reply = await sideChat(state, pair, history, text);
+      setHistory([...history, { role: "user", parts: [{ text }] }, { role: "model", parts: [{ text: reply || "(no reply)" }] }]);
+      setDirection("");
+    } catch (e) { setError(e.message || "The AI didn't answer."); }
+    setBusy(false);
+  };
+  const pick = (i) => (e) => { const next = [...pair]; next[i] = e.target.value; setPair(next); setHistory([]); };
+  return (
+    <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-chat-title" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <div className="op-modal-body op-sidechat">
+        <div className="op-row-between"><h2 id="op-chat-title">💬 Private Chat</h2><button onClick={onClose}>Close</button></div>
+        <div className="op-row op-wrap">
+          {[0, 1].map((i) => (
+            <select key={i} aria-label={`Character ${i + 1}`} value={pair[i]} onChange={pick(i)}>
+              {names.filter((n) => n !== pair[1 - i]).map((n) => <option key={n}>{n}</option>)}
+            </select>
+          ))}
+        </div>
+        <p className="op-muted"><small>Just the two of them. You direct the scene; it doesn't change the main story.</small></p>
+        <div className="op-chatlog" aria-live="polite">
+          {history.map((h, i) => <p key={i} className={h.role === "user" ? "op-muted" : ""}>{h.role === "user" ? `🎬 ${h.parts[0].text}` : h.parts[0].text}</p>)}
+          {busy && <p className="op-muted">…</p>}
+        </div>
+        {error && <p className="op-error" role="alert">{error}</p>}
+        <form className="op-input" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <textarea name="op-direction" aria-label="Direct the scene" value={direction} onChange={(e) => setDirection(e.target.value)}
+            placeholder={`e.g. ${pair[0] || "They"} asks ${pair[1] || "the other"} about their dream…`}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+          <button className="op-primary" disabled={busy || !direction.trim() || !pair[0] || !pair[1]}>{busy ? "Writing…" : "Direct"}</button>
+        </form>
+      </div>
     </div>
   );
 }
