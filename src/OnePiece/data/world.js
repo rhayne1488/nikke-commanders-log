@@ -441,3 +441,12 @@ export const SEATS = {
 // The Warlord system only exists in these eras (abolished at Levely, 1524).
 export const WARLORD_ERAS = new Set(["romance", "timeskip"]);
 export const SEAT_TITLES = { emperor: "Emperor of the Sea", admiral: "Admiral", fleetAdmiral: "Fleet Admiral", warlord: "Warlord of the Sea", pirateKing: "Pirate King" };
+
+// ── Ancient Weapons ──
+export const ANCIENT_WEAPONS = [
+  { id: "pluton", name: "Pluton", loc: "wano", note: "A warship that can wipe out islands. Its secrets are tied to Wano and Alabasta." },
+  { id: "poseidon", name: "Poseidon", loc: "fishman", holder: "Shirahoshi", note: "Not a ship — a person: the mermaid princess who can command the Sea Kings." },
+  { id: "uranus", name: "Uranus", loc: "maryGeoise", note: "Held by the World Government. Rumored to sleep in Mary Geoise." },
+];
+// Who can read Poneglyphs (besides someone who hears the Voice of All Things).
+export const PONEGLYPH_READERS = new Set(["Nico Robin", "Kozuki Oden", "Kozuki Momonosuke", "Kozuki Hiyori"]);

@@ -4,7 +4,7 @@ import { CHARACTERS } from "./data/characters.js";
 import { ERA_CHANGES } from "./data/eras.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  CHARACTER_LOYALTY, CONTROL, DIFFICULTIES, LOYALTY_RULES, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+  ANCIENT_WEAPONS, CHARACTER_LOYALTY, CONTROL, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -291,6 +291,11 @@ export function migrate(raw) {
   p.gear = p.gear && typeof p.gear === "object" ? p.gear : {};
   if (!s.calls || typeof s.calls !== "object") s.calls = {};
   s.hakiTrial = typeof s.hakiTrial === "string" ? s.hakiTrial : null;
+  if (typeof p.willOfD !== "boolean") p.willOfD = /\bD\.\s/.test(p.name);
+  if (typeof p.voice !== "boolean") p.voice = Math.random() < (p.willOfD ? 0.25 : 0.03); // hidden until heard
+  p.voiceKnown = p.voiceKnown === true;
+  if (!s.poneglyphRubbings || typeof s.poneglyphRubbings !== "object") s.poneglyphRubbings = {};
+  s.ancientWeapons = Object.fromEntries(ANCIENT_WEAPONS.map((w) => [w.id, ["rumored", "located", "claimed"].includes(s.ancientWeapons?.[w.id]) ? s.ancientWeapons[w.id] : "unknown"]));
   if (!s.seats || typeof s.seats !== "object") s.seats = structuredClone(SEATS[s.era] || SEATS.present);
   s.seats.pirateKing ??= [];
   // Older saves may hold loose AI names ("Nami (Cat Burglar)") that showed up as duplicates.
@@ -306,6 +311,7 @@ export function migrate(raw) {
   s.crew = s.crew.filter((m) => m && typeof m.name === "string").map((m) => ({
     name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
     morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true, bounty: Math.max(0, num(m.bounty)),
+    ...(typeof m.power === "number" ? { power: m.power, haki: m.haki, training: m.training || { armament: 0, observation: 0 }, style: m.style || "", trainedDay: m.trainedDay } : crewStats(s, m.name)),
   }));
   for (const k of ["relations", "factions", "recruitTries", "fates", "enroute"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
@@ -425,7 +431,7 @@ export function applyResult(state, result, actionText) {
   for (const m of Array.isArray(result.crew_join) ? result.crew_join : []) {
     const name = canonName(str(m?.name, 60), s.era);
     if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
-      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(findCharacter(name, s.era)?.bounty || 0, crewBountyCap(s)) });
+      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(findCharacter(name, s.era)?.bounty || 0, crewBountyCap(s)), ...crewStats(s, name) });
     }
   }
   for (const m of Array.isArray(result.crew_changes) ? result.crew_changes : []) {
@@ -478,7 +484,11 @@ export function applyResult(state, result, actionText) {
     }
   }
 
-  for (const id of strList(result.poneglyphs_obtained)) if (id in s.poneglyphs) s.poneglyphs[id] = true;
+  for (const id of strList(result.poneglyphs_obtained)) if (id in s.poneglyphs) s.poneglyphRubbings[id] = true;
+  // Rubbings only count once someone can read them (Robin, the Kozuki, the Voice of All Things...).
+  if (hasPoneglyphReader(s)) for (const id of Object.keys(s.poneglyphRubbings)) { s.poneglyphs[id] = true; delete s.poneglyphRubbings[id]; }
+  for (const w of Array.isArray(result.ancient_weapon_progress) ? result.ancient_weapon_progress : []) advanceWeapon(s, str(w?.id, 20), str(w?.status, 20));
+  if (s.crew.some((m) => m.name === "Shirahoshi")) advanceWeapon(s, "poseidon", "claimed");
   // People who were on the way and have now arrived.
   for (const [name, r] of Object.entries(s.enroute)) if (s.day >= r.arrive) { s.whereabouts[name] = r.to; delete s.enroute[name]; }
   // Moves between known islands take real travel time.
@@ -879,7 +889,7 @@ export function attemptRecruit(state, name, rng = Math.random) {
     return { state: s, outcome: "refused", chance, roll, from };
   }
   if (!s.crew.some((m) => m.name === name)) {
-    s.crew.push({ name, role: "Crewmate", morale: 70, loyalty: Math.min(60, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(c?.bounty || 0, crewBountyCap(s)) });
+    s.crew.push({ name, role: "Crewmate", morale: 70, loyalty: Math.min(60, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(c?.bounty || 0, crewBountyCap(s)), ...crewStats(s, name) });
   }
   s.whereabouts[name] = s.location;
   if (from) {
@@ -916,7 +926,7 @@ function sendOnTheWay(s, name, from, to) {
 export const crewBountyCap = (s) => (isWorldGov(s) ? 0 : Math.floor(s.player.bounty * 0.95));
 // A crewmate's share of the captain's bounty: stronger members and those in the headlines get more.
 export function crewShare(s, m) {
-  const power = findCharacter(m.name, s.era)?.power ?? 20;
+  const power = m.power ?? findCharacter(m.name, s.era)?.power ?? 20;
   const deeds = s.deeds.filter((d) => d.notoriety >= 2 && d.text.includes(m.name)).length;
   return clamp(0.05 + power / 200 + deeds * 0.05, 0.05, 0.9);
 }
@@ -1026,4 +1036,75 @@ export function answerWarlordOffer(state, accept) {
   s.news.push({ day: s.day, text: `${s.player.name.toUpperCase()} JOINS THE SEVEN WARLORDS OF THE SEA! Bounty frozen.` });
   s.deeds.push({ day: s.day, text: "Accepted a seat among the Seven Warlords of the Sea", kind: "allied", targets: [], notoriety: 3, location: s.location });
   return s;
+}
+
+// ── Crew growth: crewmates have their own power, Haki and style, and the captain can train them. ──
+// Starting values come from canon; canon fighters at power 60+ already have Armament/Observation.
+export function crewStats(s, name) {
+  const c = findCharacter(name, s.era);
+  const power = c?.power ?? 20;
+  const ab = c?.abilities || "";
+  const lvl = (re) => (re.test(ab) || power >= 60 ? clamp(Math.round(power / 20), 1, 5) : 0);
+  return {
+    power,
+    haki: { armament: lvl(/Armament|all three Haki/i), observation: lvl(/Observation|all three Haki/i), conqueror: /Conqueror/i.test(ab) ? clamp(Math.round(power / 30), 1, 5) : 0 },
+    training: { armament: 0, observation: 0 },
+    style: "",
+  };
+}
+
+// One session per crewmate per day. Strength: +2 power, up to the captain's power + 10.
+// Haki: only what the captain has, never past the captain's level; Conqueror's can't be taught.
+export function crewTrainBlock(state, name, focus) {
+  const m = state.crew.find((x) => x.name === name);
+  const p = state.player;
+  if (!m) return "Not in your crew.";
+  if (m.trainedDay === state.day) return "Already trained today.";
+  if (focus === "strength") return m.power >= powerOf(p) + 10 ? "You can't teach them more until you grow stronger." : "";
+  if (!["armament", "observation"].includes(focus)) return "That can't be taught.";
+  if (p.haki[focus] < 1) return `You need ${focus} Haki yourself to teach it.`;
+  if (m.haki[focus] >= p.haki[focus]) return `They've caught up with your ${focus} Haki.`;
+  return "";
+}
+export function trainCrew(state, name, focus) {
+  const block = crewTrainBlock(state, name, focus);
+  if (block) throw new Error(block);
+  const s = structuredClone(state);
+  const m = s.crew.find((x) => x.name === name);
+  m.trainedDay = s.day;
+  m.morale = clamp(m.morale + 3, 0, 100);
+  let result;
+  if (focus === "strength") {
+    m.power = Math.min(powerOf(s.player) + 10, m.power + 2 + (m.bonded ? 1 : 0));
+    result = `${name} grows stronger (power ${m.power}).`;
+  } else {
+    m.training[focus] += 25;
+    if (m.training[focus] >= 100) { m.training[focus] = 0; m.haki[focus] += 1; result = `${name}'s ${focus} Haki reaches level ${m.haki[focus]}!`; }
+    else result = `${name} makes progress in ${focus} Haki (${m.training[focus]}/100).`;
+  }
+  return { state: s, result };
+}
+export function setCrewStyle(state, name, style) {
+  const s = structuredClone(state);
+  const m = s.crew.find((x) => x.name === name);
+  if (m && (style === "" || STYLES.some((x) => x.id === style))) m.style = style;
+  return s;
+}
+
+// ── Poneglyphs, the Voice of All Things, Ancient Weapons ──
+export const ROAD_LOCS = new Set(ROAD_PONEGLYPHS.map((r) => r.loc).filter(Boolean).concat(["alabasta", "skypiea"]));
+export const hasPoneglyphReader = (s) => s.player.voice || s.crew.some((m) => PONEGLYPH_READERS.has(m.name))
+  || (s.player.style === "archaeologist" && s.player.stats.intellect >= 16);
+
+const WEAPON_STEPS = ["unknown", "rumored", "located", "claimed"];
+function advanceWeapon(s, id, status) {
+  const now = s.ancientWeapons?.[id];
+  if (!now || !WEAPON_STEPS.includes(status) || WEAPON_STEPS.indexOf(status) <= WEAPON_STEPS.indexOf(now)) return;
+  s.ancientWeapons[id] = status;
+  const w = ANCIENT_WEAPONS.find((x) => x.id === id);
+  if (status === "claimed") {
+    s.factions.worldgov = clamp((s.factions.worldgov || 0) - 40, -100, 100);
+    s.news.push({ day: s.day, text: `RUMORS: ${s.player.name} controls the Ancient Weapon ${w.name}! The World Government is on alert.` });
+    s.deeds.push({ day: s.day, text: `Gained control of the Ancient Weapon ${w.name}`, kind: "other", targets: [], notoriety: 3, location: s.location });
+  }
 }

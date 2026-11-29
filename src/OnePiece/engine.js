@@ -2,10 +2,10 @@
 import { callAI } from "../Game/AI/main.jsx";
 import { extractJsonPayload } from "../Game/AI/gameplay.js";
 import {
-  BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
+  ANCIENT_WEAPONS, BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, isWarlord, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, applyVoyage, rollEvents } from "./events.js";
@@ -40,7 +40,8 @@ function buildSystemPrompt(state) {
     const c = findCharacter(m.name, state.era);
     const rule = loyaltyRule(m.name, state.era);
     const trust = m.bonded ? " [BONDED FOR LIFE — never deserts or betrays]" : rule.cap < 100 ? ` [loyalty can never exceed ${rule.cap}: ${rule.note}]` : "";
-    return `- ${m.name} (${m.role}; morale ${m.morale}, loyalty ${m.loyalty}; bounty ${m.bounty.toLocaleString()})${trust}${c ? `: ${c.personality}` : ""}`;
+    const growth = `power ${m.power}; Haki A${m.haki?.armament || 0}/O${m.haki?.observation || 0}/C${m.haki?.conqueror || 0}${m.style ? `; now fights as a ${STYLES.find((x) => x.id === m.style)?.name}` : ""}`;
+    return `- ${m.name} (${m.role}; morale ${m.morale}, loyalty ${m.loyalty}; bounty ${m.bounty.toLocaleString()}; ${growth})${trust}${c ? `: ${c.personality}${c.abilities ? ` Canon abilities: ${c.abilities}.` : ""}` : ""}`;
   });
   const relations = Object.entries(state.relations).slice(-25)
     .map(([n, r]) => `- ${n}: ${r.attitude > 0 ? "+" : ""}${r.attitude}${r.bond ? ` [${r.bond}]` : ""} (${r.note || ""})`);
@@ -122,7 +123,10 @@ ${state.bigEvent ? `BIG EVENT IN PROGRESS: ${state.bigEvent.title} — ${state.b
 DEVIL FRUIT RUMORS: ${state.fruitRumors.map((r) => `${r.fruit} at ${LOCATIONS[r.location]?.name}${r.seeker ? ` (${r.seeker} is hunting it too)` : ""}`).join("; ") || "none"}
 Crew who haven't shared their backstory yet: ${state.crew.filter((m) => m.story !== "told").map((m) => m.name).join(", ") || "none"}
 
-MAIN QUEST — Road Poneglyphs (all four reveal Laugh Tale): ${ROAD_PONEGLYPHS.map((r) => `${r.name}: ${state.poneglyphs[r.id] ? "OBTAINED" : r.note}`).join(" | ")}
+MAIN QUEST — Road Poneglyphs (all four reveal Laugh Tale): ${ROAD_PONEGLYPHS.map((r) => `${r.name}: ${state.poneglyphs[r.id] ? "OBTAINED & READ" : state.poneglyphRubbings[r.id] ? "RUBBING (nobody can read it yet)" : r.note}`).join(" | ")}
+Poneglyph reader in the party: ${hasPoneglyphReader(state) ? "yes" : "NO — Poneglyphs are unreadable stone to them; finding Robin, a Kozuki, or someone who hears the Voice of All Things matters"}
+ANCIENT WEAPONS: ${ANCIENT_WEAPONS.map((w) => `${w.name} (${state.ancientWeapons[w.id]}): ${w.note}`).join(" | ")}
+${p.willOfD ? "The player carries the initial D. — the Will of D. The World Government's highest powers fear that name." : ""}${p.voiceKnown ? " The player HEARS THE VOICE OF ALL THINGS (Sea Kings, Poneglyphs, the world itself speak to them)." : ""}
 
 REPUTATION — fame: ${fame.label} (${fame.score}). ${fame.desc}
 Public deeds (reported by the World Economy News Paper; anyone may know them):
@@ -160,6 +164,7 @@ RULES:
 13. DEVIL FRUITS: rumored fruits are real but the seeker races the player; if the seeker gets there first, set fruit_lost. When the player obtains one, set fruit_found (it goes to their items uneaten). Eating a second Devil Fruit kills the eater (canon) unless they are a special case like Blackbeard.
 14. BIG EVENTS last several scenes. Show their scale through news and famous characters. When it ends, set big_event_end to a one-sentence outcome shaped by the player's choices.
 15. EATING DEVIL FRUITS: when the player eats one, end the narration at the moment they swallow and set devil_fruit — the GAME rolls whether a second fruit kills them. Never decide it yourself. Only skilled doctors or scientists (Vegapunk, Dr. Kureha, Chopper, Law, Crocus, Marco, Hogback, Caesar) can examine the player's body for this; when one does, set body_examined true and leave the verdict to the game.
+16a. CREW GROWTH: the player can train crewmates (the game tracks their power, Haki and fighting style). A crewmate who grew past canon — Haki Nami, brawler Shirahoshi — keeps their canon personality, voice and dreams; their new strength shows in action, not in a new personality.
 16. CREW LOYALTY: bonded crew never desert or betray. People with a loyalty cap never fully trust the player and may betray them when it profits them. Use crew_bonded only for huge acts for that person (saving their life, freeing their home, fulfilling their dream).
 16b. TRAVEL TAKES TIME: a canon character can only be in the scene if the lists above place them here, in the scene, in the crew, or arrived. Anyone elsewhere must travel — move them with character_moves and the game decides when they arrive. Never have someone from across the world show up the same day.
 17. The world is political: events, visitors and fights must make sense for who rules each island (no Celestial Dragon tours of Revolutionary islands; Marines patrol their bases; an Emperor's territory is protected by their crew). When an island changes hands, use control_changes. Big events build up with omens before they begin.
@@ -187,6 +192,7 @@ Reply with ONLY one valid JSON object (every key in double quotes), no other tex
   "character_moves": [{ "name": "canon name", "location": "location id | unknown | deceased" }],
   "character_deaths": ["name"], "rival_seen": false,
   "combat_start": { "name": "opponent", "power": 0 },
+  "ancient_weapon_progress": [{ "id": "pluton | poseidon | uranus", "status": "rumored | located | claimed" }],
   "control_changes": [{ "location": "location id", "faction": "faction id | own | none" }], "warlord_revoked": false,
   "technique_learned": { "name": "string", "desc": "string" },
   "arc_start": { "title": "arc title", "villain": "name", "villain_power": 0, "hook": "the island's problem" },

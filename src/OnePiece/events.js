@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, RANDOM_FRUITS, WG_MEMBERS } from "./data/world.js";
-import { applyResult, clamp, controlOf, difficultyOf, isWarlord, powerOf, warlordOfferDue, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
+import { applyResult, clamp, controlOf, difficultyOf, isWarlord, powerOf, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -79,6 +79,23 @@ export function rollEvents(state, rng = Math.random) {
     const admiral = heat.tierIndex >= 2 && s.player.bounty >= 300000000 && rng() < 0.3;
     if (heat.tierIndex >= 2 && !admiral) heat.tier = RESPONSE_TIERS[1];
     hints.push(`MARINE RESPONSE: ${heat.tier} arrives at ${LOCATIONS[s.location]?.name} because of the trouble the player has caused here (${heat.days} days, big acts on this island). Have them confront the player; use combat_start for their leader if it comes to a fight.`);
+  }
+
+  // Laying a hand on a Celestial Dragon (or freeing their slaves) brings an Admiral — always.
+  const sacrilege = s.deeds.filter((d) => d.day >= s.day - 1 && d.notoriety >= 1 && (d.kind === "freed"
+    || d.targets.some((t) => findCharacter(t, s.era)?.faction === "celestial") || /celestial dragon/i.test(d.text)) && ["defeated", "insulted", "freed", "robbed"].includes(d.kind));
+  if (sacrilege.length && (s.celestialStruck == null || s.day - s.celestialStruck > 30) && !isWorldGov(s)) {
+    s.celestialStruck = s.day;
+    s.factions.celestial = clamp((s.factions.celestial || 0) - 50, -100, 100);
+    s.heatResponses = { loc: s.location, count: 2, day: s.day };
+    hints.push("ADMIRAL DISPATCHED: the player struck at a Celestial Dragon (or freed their slaves). An Admiral is sent to this island at once, with a fleet. This is the most dangerous thing a person can do in this world — make it feel that way.");
+  }
+  if (s.location === "sabaody" && s.arrivedDay === s.day && rng() < 0.5) {
+    hints.push("SABAODY: the Human Auctioning House holds an auction today — Celestial Dragons in the front row, people in chains on the stage. Show it; let the player decide whether to look away.");
+  }
+  if (s.player.voice && !s.player.voiceKnown && ROAD_LOCS.has(s.location)) {
+    s.player.voiceKnown = true;
+    hints.push("VOICE OF ALL THINGS: near the Poneglyph the player suddenly HEARS it — words in their head, the voice of the stone. Like Roger and Oden, they hear the Voice of All Things. Make it a quiet, eerie moment.");
   }
 
   const pursuit = pursuitEvent(s, rng);
@@ -264,6 +281,9 @@ export function applyVoyage(state, from, rng = Math.random) {
       s.ship.hull = Math.max(0, s.ship.hull - dmg);
       note(`a storm battered the ship (${roll} vs ${dc}) — hull −${dmg}.${s.crew.some((m) => m.role === "Navigator") ? "" : " A navigator would have helped."}`);
     }
+  } else if (r < 0.55 && wild && s.player.voice) {
+    s.player.voiceKnown = true;
+    note("a Sea King rose beside the ship — and you HEARD it speak. It looked at you, and sank away. (You hear the Voice of All Things.)");
   } else if (r < 0.55 && wild) {
     s.pendingCombat = { name: "Sea King", power: 30 + Math.floor(rng() * 40) };
     note("a Sea King rises from the deep and lunges at the ship!");

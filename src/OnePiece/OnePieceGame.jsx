@@ -515,6 +515,9 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </div>
         )}
         {p.statPoints > 0 && <p className="op-levelup" role="status">Level up! Pick a stat to raise ({p.statPoints} point{p.statPoints > 1 ? "s" : ""}).</p>}
+        {(p.willOfD || p.voiceKnown) && (
+          <div className="op-titles">{p.willOfD && <span>Will of D.</span>}{p.voiceKnown && <span>👂 Voice of All Things</span>}</div>
+        )}
         {titlesOf(state).length > 0 && (
           <div className="op-titles">{titlesOf(state).map((t) => <span key={t}>👑 {SEAT_TITLES[t]}</span>)}</div>
         )}

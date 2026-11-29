@@ -138,11 +138,16 @@ test("quests: completion builds trust, bonds are validated", () => {
   assert.equal(c.relations["Roronoa Zoro"].attitude, 15, "no double reward");
 });
 
-test("Laugh Tale is gated by the four Road Poneglyphs", () => {
-  const s = newGame(randomCharacter());
+test("Laugh Tale needs all four Road Poneglyphs AND someone who can read them", () => {
+  const g = newGame({ ...randomCharacter(), style: "brawler" });
+  const s = { ...g, player: { ...g.player, voice: false } };
   assert.equal(applyResult(s, { narration: "x", location: "laughtale" }, "a").location, s.location);
   const all = applyResult(s, { narration: "x", poneglyphs_obtained: ["zou", "wholecake", "onigashima", "fourth", "fake"] }, "a");
-  assert.equal(applyResult(all, { narration: "x", location: "laughtale" }, "a").location, "laughtale");
+  assert.equal(Object.keys(all.poneglyphRubbings).length, 4, "no reader: only rubbings");
+  assert.equal(applyResult(all, { narration: "x", location: "laughtale" }, "a").location, s.location);
+  const robin = applyResult({ ...all, location: "alabasta" }, { narration: "x", crew_join: [{ name: "Nico Robin" }] }, "a");
+  assert.equal(Object.keys(robin.poneglyphRubbings).length, 0, "Robin reads them");
+  assert.equal(applyResult(robin, { narration: "x", location: "laughtale" }, "a").location, "laughtale");
 });
 
 test("training XP levels Haki; conqueror needs awakening", () => {
@@ -946,7 +951,8 @@ test("Den Den Mushi: friends can be called for help; they still travel", async (
 
 test("voyages: rare sea events, resolved in code", async () => {
   const { applyVoyage } = await import("./events.js");
-  const s = { ...newGame(randomCharacter()), location: "jaya" };
+  const g = newGame(randomCharacter());
+  const s = { ...g, location: "jaya", player: { ...g.player, voice: false } };
   assert.equal(applyVoyage(s, "water7", () => 0.5), s, "most voyages are quiet");
   assert.equal(applyVoyage(s, "jaya", () => 0), s, "no voyage, no event");
   let k = 0;
@@ -997,4 +1003,66 @@ test("titles: beat an Emperor to take their seat; Marines take Admiral seats; Wa
   // Reaching Laugh Tale makes you Pirate King.
   const king = applyResult({ ...pirate, poneglyphs: { zou: true, wholecake: true, onigashima: true, fourth: true } }, { narration: "x", location: "laughtale" }, "a");
   assert.ok(titlesOf(king).includes("pirateKing"));
+});
+
+test("crew growth: train strength and teach Haki you have, never past your own", async () => {
+  const { trainCrew, crewTrainBlock, setCrewStyle } = await import("./state.js");
+  const { startCombat, combatRound } = await import("./combat.js");
+  let s = { ...newGame({ ...randomCharacter(), era: "romance" }), location: "orange" };
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Nami", role: "Navigator" }] }, "a");
+  const nami = () => s.crew.find((m) => m.name === "Nami");
+  assert.equal(nami().haki.armament, 0, "canon 1522 Nami has no Haki");
+  assert.match(crewTrainBlock(s, "Nami", "armament"), /need armament Haki yourself/);
+  s = { ...s, player: { ...s.player, haki: { armament: 2, observation: 0, conqueror: 1 } } };
+  for (let d = 0; d < 4; d++) s = trainCrew({ ...s, day: s.day + 1 }, "Nami", "armament").state;
+  assert.equal(nami().haki.armament, 1, "four sessions = one Haki level");
+  assert.match(crewTrainBlock({ ...s, day: s.day }, "Nami", "strength"), /Already trained today/);
+  assert.match(crewTrainBlock({ ...s, day: s.day + 1 }, "Nami", "conqueror"), /can't be taught/);
+  for (let d = 0; d < 4; d++) s = trainCrew({ ...s, day: s.day + 1 }, "Nami", "armament").state;
+  assert.equal(nami().haki.armament, 2);
+  assert.match(crewTrainBlock({ ...s, day: s.day + 1 }, "Nami", "armament"), /caught up/, "never past the captain");
+  const before = nami().power;
+  s = trainCrew({ ...s, day: s.day + 1 }, "Nami", "strength").state;
+  assert.equal(nami().power, before + 2);
+  s = setCrewStyle(s, "Nami", "brawler");
+  assert.equal(nami().style, "brawler");
+  // In a fight: trained power and style move; her Haki now lets her hit a Logia.
+  const c = startCombat({ ...s, location: "loguetown" }, { name: "Smoker", power: 30 });
+  let k = 0;
+  const r = combatRound({ ...c, combat: { ...c.combat, intent: "guard" } }, "defend", () => (k++ % 2 ? 0 : 0.99)); // Nami rolls high, Smoker low
+  assert.ok(r.combat.log.some((l) => /Nami uses Iron Fist Barrage/.test(l)), r.combat.log.join(" / "));
+});
+
+test("allies in the scene fight with you; Future Sight; stronger Conqueror's", async () => {
+  const { startCombat, combatRound } = await import("./combat.js");
+  const base = { ...newGame(randomCharacter()), location: "dawn", allies: ["Makino"], present: ["Makino"] };
+  assert.ok(startCombat(base, { name: "Foe", power: 20 }).combat.squad.some((m) => m.name === "Makino" && m.ally));
+  const seer = { ...base, player: { ...base.player, level: 8, haki: { armament: 0, observation: 4, conqueror: 3 } } };
+  const pPow = powerOf(seer.player);
+  const r = combatRound(startCombat({ ...seer, allies: [] }, { name: "Equal", power: pPow }), "defend", () => 0.99);
+  assert.ok(r.combat.log.some((l) => /see the future/.test(l)), "Future Sight: an equal can't touch you");
+  const ko = combatRound(startCombat({ ...seer, allies: [] }, { name: "Weaker", power: pPow - 12 }), "conqueror", () => 0.5);
+  assert.equal(ko.combat.over, "won", "Conqueror's 3+ knocks out foes 10+ below you");
+});
+
+test("Voice of All Things, Celestial Dragons, Ancient Weapons", async () => {
+  const { applyVoyage, rollEvents } = await import("./events.js");
+  const g = newGame({ ...randomCharacter(), name: "Rin D. Storm", affiliation: "Rookie Pirate (own crew)" });
+  assert.equal(g.player.willOfD, true);
+  const hearer = { ...g, location: "jaya", player: { ...g.player, voice: true, voiceKnown: false } };
+  let k = 0;
+  const calm = applyVoyage(hearer, "water7", () => [0.01, 0.45][k++]);
+  assert.equal(calm.pendingCombat, undefined, "Sea Kings don't attack someone who hears them");
+  assert.equal(calm.player.voiceKnown, true);
+  // Striking a Celestial Dragon brings an Admiral at once.
+  const rogue = { ...g, rival: null, location: "sabaody", day: 5, arrivedDay: 1, deeds: [{ day: 5, text: "Punched Saint Charlos", kind: "defeated", targets: ["Saint Charlos"], notoriety: 3, location: "sabaody" }] };
+  const out = rollEvents(rogue, () => 0.99);
+  assert.ok(out.hints.some((h) => h.startsWith("ADMIRAL DISPATCHED")));
+  assert.equal(out.state.factions.celestial, -50);
+  // Recruiting Shirahoshi means Poseidon sails with you.
+  const pos = applyResult({ ...g, location: "fishman" }, { narration: "x", crew_join: [{ name: "Shirahoshi" }] }, "a");
+  assert.equal(pos.ancientWeapons.poseidon, "claimed");
+  assert.ok(pos.news.some((n) => /Poseidon/.test(n.text)));
+  const pl = applyResult(g, { narration: "x", ancient_weapon_progress: [{ id: "pluton", status: "located" }] }, "a");
+  assert.equal(applyResult(pl, { narration: "x", ancient_weapon_progress: [{ id: "pluton", status: "rumored" }] }, "a").ancientWeapons.pluton, "located", "never goes backwards");
 });

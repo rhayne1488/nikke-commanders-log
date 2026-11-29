@@ -79,8 +79,12 @@ export function startCombat(state, { name, power }, tacticId = "headon", rng = M
     signature: profile.signature, logia: profile.logia, intent: "attack",
     log: [`⚔ ${name} (power ${pw}) squares off against you!`, ...(profile.logia && pl.haki.armament < 1 ? [`⚠ ${name} has a Logia body — your attacks will pass right through without Armament Haki.`] : [])], over: null };
   // Your two strongest crewmates fight alongside you.
-  c.squad = [...s.crew].map((m) => ({ name: m.name, power: findCharacter(m.name, s.era)?.power ?? 20 }))
-    .sort((a, b) => b.power - a.power).slice(0, 2).map((m) => ({ ...m, hp: 30 + m.power, maxHp: 30 + m.power }));
+  const crewFighters = [...s.crew].map((m) => ({ name: m.name, power: m.power ?? findCharacter(m.name, s.era)?.power ?? 20, haki: m.haki || {}, style: m.style || "" }))
+    .sort((a, b) => b.power - a.power).slice(0, 2);
+  // Allies standing in the scene fight beside you too.
+  const allyFighters = s.allies.filter((n) => s.present.includes(n) && n !== name && !s.crew.some((m) => m.name === n))
+    .map((n) => { const a = findCharacter(n, s.era); return { name: n, power: a?.power ?? 30, haki: { armament: (a?.power ?? 0) >= 60 ? 3 : 0 }, style: "", ally: true }; }).slice(0, 1);
+  c.squad = [...crewFighters, ...allyFighters].map((m) => ({ ...m, hp: 30 + m.power, maxHp: 30 + m.power }));
   // Arc villains get back up: 2 phases, 3 for the truly strong.
   if (s.arc && name === s.arc.villain) { c.phase = 1; c.phases = pw >= 60 ? 3 : 2; c.log.push(`📜 This is the arc's climax — ${name} won't go down easily.`); }
   const t = TACTICS.find((x) => x.id === tacticId && (!x.needsCrew || s.crew.length)) || TACTICS[0];
@@ -122,7 +126,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     const ok = d20(rng) + statMod(pl.stats.speed) + pl.level / 2 >= d20(rng) + c.oppPower / 8;
     log.push(ok ? "You break away and escape!" : "You try to run, but they cut you off!");
     if (ok) c.over = "fled";
-  } else if (moveId === "conqueror" && pPow >= c.oppPower + 20) {
+  } else if (moveId === "conqueror" && pPow >= c.oppPower + (pl.haki.conqueror >= 3 ? 10 : 20)) {
     log.push(`Your will crashes over ${c.opponent} — they collapse, foaming at the mouth!`);
     c.oppHp = 0;
   } else if (moveId === "defend") {
@@ -162,12 +166,13 @@ export function combatRound(state, moveId, rng = Math.random) {
   // Crewmates take their swing.
   for (const m of c.squad || []) {
     if (c.over || c.oppHp <= 0 || m.hp <= 0) continue;
-    if (c.logia && m.power < 50) { log.push(`${m.name}'s attack passes through ${c.opponent}.`); continue; }
+    if (c.logia && !(m.haki?.armament >= 1)) { log.push(`${m.name}'s attack passes through ${c.opponent} — no Armament Haki.`); continue; }
     if (d20(rng) + m.power / 5 >= d20(rng) + c.oppPower / 5) {
-      const d = Math.round(3 + m.power / 5);
+      const d = Math.round((3 + m.power / 5) * (1 + 0.1 * (m.haki?.armament || 0)));
       c.oppHp = Math.max(0, c.oppHp - d);
-      log.push(`${m.name} hits for ${d}!`);
-    }
+      const move = STYLE_TECHNIQUES[m.style]?.[0]?.[0];
+      log.push(`${m.name} ${move ? `uses ${move}` : "hits"} for ${d}!`);
+    } else log.push(`${m.name}'s attack misses.`);
   }
 
   // A villain with phases left gets back up, enraged.
@@ -203,7 +208,8 @@ export function combatRound(state, moveId, rng = Math.random) {
     // Observation Haki is passive: much weaker foes can't touch you; near your level it adds +2 dodge
     // per Haki level; only someone stronger lands hits often.
     const obs = pl.haki.observation;
-    const untouchable = obs >= 1 && c.oppPower <= pPow - 10;
+    const futureSight = obs >= 4;
+    const untouchable = (obs >= 1 && c.oppPower <= pPow - 10) || (futureSight && c.oppPower <= pPow);
     const dodge = c.foresight > 0 ? 6 : 0;
     const guard = moveId === "defend";
     const diff = difficultyOf(s);
@@ -214,20 +220,20 @@ export function combatRound(state, moveId, rng = Math.random) {
     const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0) + rage * 2;
     const squadUp = (c.squad || []).filter((m) => m.hp > 0);
     const target = intent !== "charge" && intent !== "guard" && squadUp.length && rng() < 0.3 ? squadUp[Math.floor(rng() * squadUp.length)] : null;
-    const def = d20(rng) + pPow / 5 + dodge + obs * 2 + (guard ? 3 : 0);
+    const def = d20(rng) + pPow / 5 + dodge + obs * 2 + (futureSight ? 4 : 0) + (guard ? 3 : 0);
     if (intent === "charge") {
       log.push(`${c.opponent} gathers power for ${c.signature}…`);
     } else if (intent === "guard") {
       log.push(`${c.opponent} keeps their guard up.`);
     } else if (target) {
-      if (d20(rng) + c.oppPower / 5 >= d20(rng) + target.power / 5) {
+      if (d20(rng) + c.oppPower / 5 >= d20(rng) + target.power / 5 + (target.haki?.observation || 0) * 2) {
         const d = Math.round((6 + c.oppPower / 4) * diff.enemyDmg * (heavy ? 2 : 1) * (1 + 0.2 * rage));
         target.hp = Math.max(0, target.hp - d);
         log.push(`${c.opponent} hits ${target.name} for ${d}!${target.hp === 0 ? ` ${target.name} is knocked out!` : ""}`);
         if (target.hp === 0) { const m = s.crew.find((x) => x.name === target.name); if (m) m.morale = clamp(m.morale - 5, 0, 100); }
       } else log.push(`${target.name} dodges ${c.opponent}'s attack.`);
     } else if (untouchable) {
-      log.push(`Your Observation Haki reads every move — ${c.opponent} can't touch you.`);
+      log.push(futureSight ? `You see the future — ${c.opponent} can't touch you.` : `Your Observation Haki reads every move — ${c.opponent} can't touch you.`);
     } else if (roll !== 1 && (roll === 20 || atk >= def)) {
       let dmg = (6 + c.oppPower / 4) * diff.enemyDmg * (heavy ? 2 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage);
       if (guard) dmg *= heavy ? 0.25 : 0.5;

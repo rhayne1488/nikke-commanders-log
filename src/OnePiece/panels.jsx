@@ -1,8 +1,8 @@
 // Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
 import { useState } from "react";
-import { CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP } from "./data/world.js";
+import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { FATES, MOVES, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, buyShip, buyUpgrade, canShop, completeQuest, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -86,7 +86,16 @@ export function Quests({ state, setState, act, busy }) {
       <ul className="op-checklist">
         {ROAD_PONEGLYPHS.map((r) => (
           <li key={r.id} className={state.poneglyphs[r.id] ? "op-good" : ""}>
-            {state.poneglyphs[r.id] ? "✓" : "○"} <b>{r.name}</b> — {r.loc ? LOCATIONS[r.loc].name : "?"}<br /><small className="op-muted">{r.note}</small>
+            {state.poneglyphs[r.id] ? "✓" : state.poneglyphRubbings?.[r.id] ? "📜" : "○"} <b>{r.name}</b>{state.poneglyphRubbings?.[r.id] && <small className="op-muted"> (rubbing — needs a reader)</small>} — {r.loc ? LOCATIONS[r.loc].name : "?"}<br /><small className="op-muted">{r.note}</small>
+          </li>
+        ))}
+      </ul>
+      {!hasPoneglyphReader(state) && <p className="op-muted"><small>Nobody aboard can read Poneglyphs. Find someone who can — Nico Robin, a Kozuki — or someone who hears the Voice of All Things.</small></p>}
+      <h3>Ancient Weapons</h3>
+      <ul className="op-checklist">
+        {ANCIENT_WEAPONS.map((w) => (
+          <li key={w.id} className={state.ancientWeapons?.[w.id] === "claimed" ? "op-good" : ""}>
+            <b>{w.name}</b> — <span className="op-muted">{state.ancientWeapons?.[w.id] || "unknown"}</span><br /><small className="op-muted">{w.note}</small>
           </li>
         ))}
       </ul>
@@ -169,6 +178,20 @@ export function CrewShip({ state, setState, act, busy }) {
             </select>
           </div>
           {m.bounty > 0 && <p className="op-muted op-num"><small>Bounty {berries(m.bounty)}</small></p>}
+          <p className="op-muted op-num"><small>Power {m.power} · Haki A{m.haki?.armament || 0} / O{m.haki?.observation || 0}{m.haki?.conqueror ? ` / C${m.haki.conqueror}` : ""}</small></p>
+          <div className="op-row op-wrap">
+            {[["strength", "Train Strength"], ["armament", "Teach Armament"], ["observation", "Teach Observation"]].map(([f, label]) => {
+              const why = crewTrainBlock(state, m.name, f);
+              return <button key={f} className="op-mini" title={why || "One session per day"} disabled={busy || !!why} onClick={() => {
+                const { state: trained, result } = trainCrew(state, m.name, f);
+                act(`[CREW TRAINING — resolved by the game] I trained ${m.name}: ${result} Narrate a short training scene true to their personality (day_advance at most 1).`, trained);
+              }}>{label}</button>;
+            })}
+            <select aria-label={`Fighting style for ${m.name}`} value={m.style || ""} onChange={(e) => setState(setCrewStyle(state, m.name, e.target.value))}>
+              <option value="">Own style</option>
+              {STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </div>
           <Bar label="Morale" value={m.morale} max={100} color="#ffd166" />
           <Bar label="Loyalty" value={m.loyalty} max={100} color={m.loyalty < 20 ? "#ef476f" : "#2a9d8f"} />
           <p className="op-muted"><small>{m.story === "told" ? "📖 Shared their past and dream" : m.morale >= 60 && m.loyalty >= 50 ? "Might open up soon…" : "Hasn't opened up yet — raise morale and loyalty"}</small></p>
@@ -232,6 +255,7 @@ export function Training({ state }) {
       {HAKI_KEYS.map((k) => (
         <Bar key={k} label={`${k[0].toUpperCase()}${k.slice(1)} Lv${p.haki[k]}`} value={p.haki[k] >= 5 ? 100 : state.training[k]} max={100} color="#7b2cbf" />
       ))}
+      {(p.haki.observation >= 4 || p.haki.conqueror >= 3) && <p className="op-muted"><small>{[p.haki.observation >= 4 && "👁 Future Sight", p.haki.conqueror >= 3 && "👑 Overwhelming Conqueror's"].filter(Boolean).join(" · ")}</small></p>}
       {p.fruit && <Bar label={state.training.awakened ? "Fruit AWAKENED" : "Fruit mastery"} value={state.training.fruit} max={100} color="#f77f00" />}
     </>
   );
