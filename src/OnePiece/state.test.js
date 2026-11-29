@@ -357,3 +357,21 @@ test("AI JSON with bare keys (notoriety: 1) is repaired, strings untouched", asy
   assert.equal(quoteBareKeys('{"a": "x\\\\", b: 2}'), '{"a": "x\\\\", "b": 2}', "escaped backslash before a closing quote");
   assert.equal(quoteBareKeys('{"url": "http://x"}'), '{"url": "http://x"}');
 });
+
+test("quest completion matches reworded titles; manual complete pays out once", async () => {
+  const { completeQuest, findActiveQuest } = await import("./state.js");
+  let s = applyResult(newGame(randomCharacter()), { narration: "x", quests_new: [
+    { giver: "Bram Marlow", title: "Bram's Stolen Stash", goal: "x", reward: "y" },
+    { giver: "Paulie", title: "Fix the Docks", goal: "x", reward: "y" },
+  ] }, "a");
+  assert.equal(findActiveQuest(s, "bram's stolen stash!")?.title, "Bram's Stolen Stash");
+  assert.equal(findActiveQuest(s, "Recover Bram's Stolen Stash")?.title, "Bram's Stolen Stash");
+  assert.equal(findActiveQuest(s, "Something else"), null);
+  const done = applyResult(s, { narration: "x", quests_update: [{ title: "BRAMS STOLEN STASH", status: "completed" }] }, "a");
+  assert.equal(done.quests[0].status, "completed");
+  assert.equal(done.quests[1].status, "active", "other quests untouched");
+  const manual = completeQuest(s, "Fix the Docks");
+  assert.equal(manual.quests[1].status, "completed");
+  assert.equal(manual.relations.Paulie.attitude, 15);
+  assert.equal(completeQuest(manual, "Fix the Docks").relations.Paulie.attitude, 15, "no double reward");
+});

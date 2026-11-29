@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS } from "./data/world.js";
 import { MOVES, combatRound } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyShip, buyUpgrade, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyShip, buyUpgrade, completeQuest, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -44,7 +44,7 @@ export function Combat({ state, setState, onFinish, busy }) {
   );
 }
 
-export function Quests({ state, act, busy }) {
+export function Quests({ state, setState, act, busy }) {
   const groups = ["active", "completed", "failed"].map((st) => [st, state.quests.filter((q) => q.status === st)]);
   return (
     <>
@@ -77,6 +77,9 @@ export function Quests({ state, act, busy }) {
                 <div className="op-row">
                   <button disabled={busy} onClick={() => act(`I work on ${q.giver}'s request "${q.title}": ${q.goal}`)}>Work on It</button>
                   <button disabled={busy} onClick={() => act(`I report back to ${q.giver} about "${q.title}".`)}>Report Back</button>
+                  <button disabled={busy} title="Use this if the story already finished it" onClick={() => {
+                    if (window.confirm(`Mark "${q.title}" as completed? Use this when the story already finished it.`)) setState(completeQuest(state, q.title));
+                  }}>Mark Complete</button>
                   <button className="op-danger" disabled={busy} onClick={() => {
                     if (window.confirm(`Give up on "${q.title}"? ${q.giver} will remember.`)) act(`I give up on ${q.giver}'s request "${q.title}" and tell them so.`);
                   }}>Abandon</button>

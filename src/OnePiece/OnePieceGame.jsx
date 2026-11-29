@@ -525,7 +525,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             {selCard}
           </>
         )}
-        {tab === "quests" && <Quests state={state} act={act} busy={busy} />}
+        {tab === "quests" && <Quests state={state} setState={setState} act={act} busy={busy} />}
         {tab === "crew" && <CrewShip state={state} setState={setState} act={act} busy={busy} />}
         {tab === "people" && <People state={state} />}
         {tab === "news" && <News state={state} />}

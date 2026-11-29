@@ -357,22 +357,8 @@ export function applyResult(state, result, actionText) {
     s.quests.push({ title, giver: str(q.giver, 60), goal: str(q.goal, 240), reward: str(q.reward, 120), status: "active", day: s.day });
   }
   for (const u of Array.isArray(result.quests_update) ? result.quests_update : []) {
-    const q = s.quests.find((x) => x.title === str(u?.title, 80) && x.status === "active");
-    if (!q || !QUEST_STATUSES.includes(u.status) || u.status === "active") continue;
-    q.status = u.status;
-    if (q.giver) {
-      const done = u.status === "completed";
-      const prev = s.relations[q.giver] || { attitude: 0, note: "", bond: "" };
-      s.relations[q.giver] = { ...prev, attitude: clamp(prev.attitude + (done ? 15 : -10), -100, 100), note: `${done ? "Completed" : "Failed"} "${q.title}"` };
-      s.deeds.push({ day: s.day, text: `${done ? "Completed" : "Failed"} ${q.giver}'s request: ${q.title}`, kind: done ? "helped" : "other", targets: [q.giver], notoriety: done ? 1 : 0, location: s.location });
-      // A crewmate's personal quest is the strongest bond there is.
-      const mate = s.crew.find((m) => m.name === q.giver);
-      if (mate) {
-        changeLoyalty(mate, done ? 25 : -15);
-        if (done) bond(s, mate);
-        mate.morale = clamp(mate.morale + (done ? 15 : -10), 0, 100);
-      }
-    }
+    const q = findActiveQuest(s, u?.title);
+    if (q && (u.status === "completed" || u.status === "failed")) settleQuest(s, q, u.status);
   }
   s.quests = s.quests.slice(-MAX_QUESTS);
 
@@ -582,4 +568,43 @@ function bond(s, member) {
   member.bonded = true;
   member.loyalty = 100;
   s.deeds.push({ day: s.day, text: `${member.name} swore lifelong loyalty`, kind: "other", targets: [member.name], notoriety: 1, location: s.location });
+}
+
+// Models often reword quest titles ("Bram's Stolen Stash" → "Recover Bram's stolen stash"),
+// so match loosely: exact, then ignoring case/punctuation, then one title containing the other.
+const normTitle = (t) => String(t || "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+export function findActiveQuest(state, title) {
+  const want = normTitle(title);
+  if (!want) return null;
+  const active = state.quests.filter((q) => q.status === "active");
+  return active.find((q) => q.title === title)
+    || active.find((q) => normTitle(q.title) === want)
+    || active.filter((q) => normTitle(q.title).includes(want) || want.includes(normTitle(q.title)))
+      .sort((a, b) => b.title.length - a.title.length)[0]
+    || null;
+}
+
+// Marks a quest completed/failed and pays out the trust, deed and crew effects. Mutates s.
+function settleQuest(s, q, status) {
+  q.status = status;
+  if (!q.giver) return;
+  const done = status === "completed";
+  const prev = s.relations[q.giver] || { attitude: 0, note: "", bond: "" };
+  s.relations[q.giver] = { ...prev, attitude: clamp(prev.attitude + (done ? 15 : -10), -100, 100), note: `${done ? "Completed" : "Failed"} "${q.title}"` };
+  s.deeds.push({ day: s.day, text: `${done ? "Completed" : "Failed"} ${q.giver}'s request: ${q.title}`, kind: done ? "helped" : "other", targets: [q.giver], notoriety: done ? 1 : 0, location: s.location });
+  // A crewmate's personal quest is the strongest bond there is.
+  const mate = s.crew.find((m) => m.name === q.giver);
+  if (mate) {
+    changeLoyalty(mate, done ? 25 : -15);
+    if (done) bond(s, mate);
+    mate.morale = clamp(mate.morale + (done ? 15 : -10), 0, 100);
+  }
+}
+
+// For when the story finished a quest but the AI forgot to mark it.
+export function completeQuest(state, title) {
+  const s = structuredClone(state);
+  const q = s.quests.find((x) => x.title === title && x.status === "active");
+  if (q) settleQuest(s, q, "completed");
+  return s;
 }
