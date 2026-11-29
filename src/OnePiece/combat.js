@@ -3,7 +3,7 @@
 import { FRUIT_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
 import { CANON_FRUITS, FACTIONS } from "./data/world.js";
-import { awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
+import { HAKI_KEYS, addHakiXp, awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(60 + power * 1.5);
@@ -208,7 +208,14 @@ export function combatRound(state, moveId, rng = Math.random) {
       c.seats = claimSeats(s, c.opponent);
       for (const seat of c.seats) log.push(`👑 You take ${c.opponent}'s place: ${{ emperor: "Emperor of the Sea", admiral: "Admiral", fleetAdmiral: "Fleet Admiral" }[seat]}!`);
     }
-    c.xp = c.trial ? 20 : clamp(Math.round(50 + (c.oppPower - (c.startPower ?? pPow)) * 5), 5, 400);
+    const gap = c.oppPower - (c.startPower ?? pPow);
+    // Strong foes teach a lot: XP scales with their power, and every awakened Haki sharpens.
+    c.xp = c.trial ? 20 : clamp(Math.round(c.oppPower * 2 + gap * 8), 5, 600);
+    if (!c.trial && gap >= -10) {
+      const hx = clamp(15 + gap * 2, 5, 40);
+      for (const k of HAKI_KEYS) addHakiXp(s, k, hx);
+      log.push(`🌀 The fight sharpens your Haki (+${hx} training).`);
+    }
     const levels = gainXp(s, c.xp);
     log.push(`+${c.xp} XP${levels ? ` — LEVEL UP! You are now level ${pl.level}.` : ""}`);
   }

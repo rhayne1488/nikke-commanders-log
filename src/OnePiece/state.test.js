@@ -1207,3 +1207,20 @@ test("big events end on their own and killed foes never come back", async () => 
   assert.equal(whereOf(dead, findCharacter("Arlong")), "deceased");
   assert.ok(!applyResult(dead, { narration: "x", present_characters: ["Arlong", "Nami"] }).present.includes("Arlong"));
 });
+
+test("winning fights against strong foes trains every awakened Haki and gives big XP", async () => {
+  const { startCombat, combatRound } = await import("./combat.js");
+  const base = newGame({ ...randomCharacter(), affiliation: "Pirate" });
+  const s = { ...base, player: { ...base.player, level: 12, haki: { armament: 2, observation: 3, conqueror: 1 } }, training: { ...base.training, armament: 0, observation: 99, conqueror: 0 } };
+  const f = startCombat(s, { name: "X", power: 70 }, undefined, () => 0.99);
+  const won = combatRound({ ...f, combat: { ...f.combat, oppHp: 1 } }, "strike", () => 0.99);
+  assert.equal(won.combat.over, "won");
+  assert.ok(won.training.conqueror > 0, "Conqueror's trains in fights");
+  assert.ok(won.training.armament > 0);
+  assert.equal(won.hakiTrial, "observation", "a lifted cap opens the trial");
+  assert.ok(won.combat.xp >= 150, `big XP for a stronger foe (${won.combat.xp})`);
+  // At the level cap Haki holds at 99.
+  const capped = { ...won, player: { ...won.player, level: 8 }, hakiTrial: null, training: { ...won.training, observation: 50 } };
+  const g = startCombat(capped, { name: "Y", power: 70 }, undefined, () => 0.99);
+  assert.equal(combatRound({ ...g, combat: { ...g.combat, oppHp: 1 } }, "strike", () => 0.99).training.observation <= 99, true);
+});

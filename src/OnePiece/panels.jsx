@@ -280,7 +280,7 @@ export function Training({ state }) {
   return (
     <>
       {HAKI_KEYS.map((k) => (
-        <Bar key={k} label={`${k[0].toUpperCase()}${k.slice(1)} Lv${p.haki[k]}`} value={p.haki[k] >= 5 ? 100 : state.training[k]} max={100} color="#7b2cbf" />
+        <Bar key={k} label={`${k[0].toUpperCase()}${k.slice(1)} Lv${p.haki[k]}${p.haki[k] < 5 && p.haki[k] >= hakiCap(p.level) && (k !== "conqueror" || p.haki[k] >= 1) ? ` · needs player level ${4 * p.haki[k]}` : ""}`} value={p.haki[k] >= 5 ? 100 : state.training[k]} max={100} color="#7b2cbf" />
       ))}
       {(p.haki.armament >= 2 || p.haki.observation >= 4 || p.haki.conqueror >= 3) && <p className="op-muted"><small>{[p.haki.armament >= 2 && `🛡 Armament coats all attacks (+${Math.round((armamentCoat(p) - 1) * 100)}%)`, p.haki.observation >= 4 && "👁 Future Sight", p.haki.conqueror >= 3 && "👑 Overwhelming Conqueror's"].filter(Boolean).join(" · ")}</small></p>}
       {p.fruit && <Bar label={state.training.awakened ? "Fruit AWAKENED" : "Fruit mastery"} value={state.training.fruit} max={100} color="#f77f00" />}

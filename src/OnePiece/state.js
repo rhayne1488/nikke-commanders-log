@@ -116,6 +116,15 @@ export const xpToNext = (level) => 100 * level;
 // A level-1 rookie can only reach Haki 1; Haki 5 needs level 16.
 export const hakiCap = (level) => Math.min(5, 1 + Math.floor((level || 1) / 4));
 
+// Adds Haki training XP; 100 opens a trial. At the level cap it holds at 99 until you level up. Mutates s.
+export function addHakiXp(s, k, xp) {
+  const p = s.player;
+  if (p.haki[k] >= 5 || (k === "conqueror" && p.haki.conqueror < 1)) return;
+  const open = p.haki[k] < hakiCap(p.level);
+  s.training[k] = Math.min(open ? 100 : 99, s.training[k] + xp);
+  if (open && s.training[k] >= 100 && !s.hakiTrial) s.hakiTrial = k;
+}
+
 // Adds XP and levels up as needed (+10 max HP and one stat point per level). Mutates s.
 export function gainXp(s, amount) {
   const p = s.player;
