@@ -7,8 +7,9 @@ import {
 } from "./data/world.js";
 import {
   DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, fameOf, findCanonFruit, findCharacter, isWorldGov, memoryOf, powerOf,
-  pursuitEvent, whereOf, worldTickDue,
+  whereOf,
 } from "./state.js";
+import { ARC_STAGES, applyEventResult, rollEvents } from "./events.js";
 
 const describeChar = (c) =>
   `- ${c.name}${c.epithet ? ` "${c.epithet}"` : ""} [${FACTIONS[c.faction]?.name || c.faction}; power ${c.power}/100; bounty ${c.bounty ? c.bounty.toLocaleString() : "none/unknown"}] Personality: ${c.personality}. Abilities: ${c.abilities || "none notable"}.`;
@@ -98,6 +99,12 @@ ${state.rival ? `RIVAL: ${state.rival.name} "${state.rival.epithet}" (an origina
 ACTIVE QUESTS (requests from characters):
 ${quests.map((q) => `- "${q.title}" for ${q.giver}: ${q.goal} (reward: ${q.reward})`).join("\n") || "- none"}
 
+ISLAND ARC: ${state.arc ? `"${state.arc.title}" — stage ${state.arc.stage + 1}/4 (${ARC_STAGES[state.arc.stage]}). Villain: ${state.arc.villain} (power ${state.arc.villainPower}). ${state.arc.hook}` : "none active"}
+Arcs finished: ${state.arcs.slice(-6).map((a) => `"${a.title}" at ${LOCATIONS[a.location]?.name} (${a.outcome})`).join("; ") || "none"}
+${state.bigEvent ? `BIG EVENT IN PROGRESS: ${state.bigEvent.title} — ${state.bigEvent.desc}` : ""}
+DEVIL FRUIT RUMORS: ${state.fruitRumors.map((r) => `${r.fruit} at ${LOCATIONS[r.location]?.name}${r.seeker ? ` (${r.seeker} is hunting it too)` : ""}`).join("; ") || "none"}
+Crew who haven't shared their backstory yet: ${state.crew.filter((m) => m.story !== "told").map((m) => m.name).join(", ") || "none"}
+
 MAIN QUEST — Road Poneglyphs (all four reveal Laugh Tale): ${ROAD_PONEGLYPHS.map((r) => `${r.name}: ${state.poneglyphs[r.id] ? "OBTAINED" : r.note}`).join(" | ")}
 
 REPUTATION — fame: ${fame.label} (${fame.score}). ${fame.desc}
@@ -127,7 +134,10 @@ RULES:
 9. Growth is gradual: use "training" XP (0-40 per Haki per turn) for Haki practice and "fruit_mastery" (0-20) for Devil Fruit practice; the game levels them up. Conqueror's Haki can only be awakened through a dramatic, story-earned moment (haki_changes conqueror 1). Bounties rise only for notable crimes or famous victories.
 10. THE WORLD REMEMBERS. Characters react to the player's fame, strength, bounty, allegiance and deeds: those hurt hold grudges and their comrades seek payback; those helped are grateful; strong fighters get curious; the weak are intimidated. Low-fame players are not recognized unless people saw them.
 11. Record every meaningful act toward someone in "deeds" (notoriety 0 private, 1 local rumor, 2 newspaper, 3 world-shaking). Add "news" headlines for big events. Use faction_changes when acts affect a whole faction. Canon characters move around the world over time: record it in character_moves.
-12. Never decide the player's actions, words or feelings beyond what they wrote. End the scene at a decision point. Keep narration to 2-5 short paragraphs in Markdown; put NPC speech in quotes with their name.
+12. ISLAND ARCS follow One Piece structure: Setup (meet locals, learn the problem) → Rising Tension (the villain shows their cruelty, allies form) → Climax (the big fight) → Resolution (party, farewell, consequences). Advance with arc_advance true when a stage is done (usually 1-3 scenes each). End with arc_end "won" or "lost" after the climax.
+13. DEVIL FRUITS: rumored fruits are real but the seeker races the player; if the seeker gets there first, set fruit_lost. When the player obtains one, set fruit_found (it goes to their items uneaten). Eating a second Devil Fruit kills the eater (canon) unless they are a special case like Blackbeard.
+14. BIG EVENTS last several scenes. Show their scale through news and famous characters. When it ends, set big_event_end to a one-sentence outcome shaped by the player's choices.
+15. Never decide the player's actions, words or feelings beyond what they wrote. End the scene at a decision point. Keep narration to 2-5 short paragraphs in Markdown; put NPC speech in quotes with their name.
 
 Reply with ONLY one JSON object, no other text. Omit any field that didn't change:
 {
@@ -150,6 +160,9 @@ Reply with ONLY one JSON object, no other text. Omit any field that didn't chang
   "character_moves": [{ "name": "canon name", "location": "location id | unknown | deceased" }],
   "character_deaths": ["name"], "rival_seen": false,
   "combat_start": { "name": "opponent", "power": 0 },
+  "arc_start": { "title": "arc title", "villain": "name", "villain_power": 0, "hook": "the island's problem" },
+  "arc_advance": false, "arc_end": "won | lost",
+  "fruit_found": "fruit name", "fruit_lost": "fruit name", "big_event_end": "outcome",
   "deeds": [{ "text": "what the player did", "kind": "one of: ${DEED_KINDS.join(", ")}", "targets": ["names"], "notoriety": 0 }],
   "news": ["World Economy News headline"],
   "present_characters": ["names of notable characters in the scene now"],
@@ -164,20 +177,17 @@ export async function runTurn(state, actionText, { signal, rng = Math.random } =
     role: e.role === "gm" ? "model" : "user",
     parts: [{ text: e.text }],
   }));
-  // Game-side events the GM must weave in: pursuers/rival and the weekly world tick.
-  const events = [];
-  const pursuit = actionText ? pursuitEvent(state, rng) : "";
-  if (pursuit) events.push(`EVENT: ${pursuit}`);
-  const tick = worldTickDue(state);
-  if (tick) events.push("WORLD TICK: a week or more has passed. Add 1-2 news headlines about canon world events and move 1-3 canon characters (character_moves) as fits the story.");
+  // Game-side events (pursuers, arcs, fruit rumors, crew moments, big events) rolled by code.
+  const { state: pre, hints, tick } = actionText ? rollEvents(state, rng) : { state, hints: [], tick: false };
   const message = actionText || "Begin the adventure. Describe the opening scene where my character starts.";
-  history.push({ role: "user", parts: [{ text: events.length ? `${message}\n\n[${events.join(" | ")}]` : message }] });
+  history.push({ role: "user", parts: [{ text: hints.length ? `${message}\n\n[${hints.join(" | ")}]` : message }] });
 
-  const raw = await callAI(buildSystemPrompt(state), history, { maxTokens: 5000, signal });
+  const raw = await callAI(buildSystemPrompt(pre), history, { maxTokens: 5000, signal });
   const text = typeof raw === "string" ? raw : raw?.rawText || "";
   const result = extractJsonPayload(text);
   // If the model ignored the JSON format, keep the prose as narration rather than losing the turn.
-  const next = applyResult(state, result && typeof result === "object" ? result : { narration: text }, actionText);
+  const parsed = result && typeof result === "object" ? result : { narration: text };
+  const next = applyEventResult(applyResult(pre, parsed, actionText), parsed);
   if (tick) next.lastWorldTick = next.day;
   return next;
 }

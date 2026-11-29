@@ -122,3 +122,16 @@
 .op-chart-big { width: min(1400px, 96vw); max-height: 94vh; font-family: Georgia, serif; }
 .op-chart-big h2 { margin: 0 0 8px; color: var(--op-gold); }
 .op-chart-name { fill: #fff; font-size: 11px; text-anchor: middle; paint-order: stroke; stroke: #07192e; stroke-width: 3px; pointer-events: none; }
+
+.op-banner { margin: 6px 0; padding: 0.45rem 0.6rem; border: 1px solid var(--op-line); border-left: 4px solid var(--op-gold); border-radius: 8px; background: #102f50; font-size: 0.92rem; }
+.op-banner-event { border-left-color: var(--op-red); background: #3a0d16; }
+.op-stages { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0.35rem 0 0; padding: 0; }
+.op-stages li { font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 99px; background: #133a60; color: var(--op-muted); }
+.op-stages .op-done { background: #2a9d8f; color: #fff; }
+.op-stages .op-now { background: var(--op-gold); color: #07192e; font-weight: bold; }
+.op-root .op-mini { margin-left: 0.4rem; padding: 0.05rem 0.45rem; font-size: 0.8rem; }
+.op-bounty { width: min(360px, 100%); text-align: center; font-family: Georgia, serif; }
+.op-poster-big { display: flex; flex-direction: column; gap: 0.3rem; padding: 1rem; border-radius: 4px; }
+.op-poster-big > span { font-size: 2.6rem; font-weight: bold; letter-spacing: 0.15em; }
+.op-poster-big s { opacity: 0.6; }
+.op-bounty-new { font-size: 1.6rem; color: #8c2f39; }

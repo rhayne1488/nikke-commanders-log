@@ -9,6 +9,7 @@ import {
 import { runTurn } from "./engine.js";
 import { combatSummary, startCombat } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
+import { ARC_STAGES } from "./events.js";
 import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, deleteSlot, fameOf, findCanonFruit, findCharacter, importSave,
@@ -427,7 +428,15 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         <h3>Crew ({state.crew.length})</h3>
         <ul>{state.crew.map((m) => <li key={m.name}>{m.name} — {m.role}</li>)}{state.crew.length === 0 && <li className="op-muted">Sailing solo</li>}</ul>
         <h3>Items</h3>
-        <ul>{p.items.map((i, n) => <li key={n}>{i}</li>)}</ul>
+        <ul>{p.items.map((i, n) => (
+          <li key={n}>{i}{i.startsWith("Devil Fruit: ") && (
+            <button className="op-mini" disabled={busy} onClick={() => {
+              const fruit = i.slice("Devil Fruit: ".length);
+              if (p.fruit && !window.confirm(`You already ate the ${p.fruit}. A second Devil Fruit kills its eater. Eat it anyway?`)) return;
+              act(`I eat the ${fruit}.`);
+            }}>Eat</button>
+          )}</li>
+        ))}</ul>
         <p className={saveError ? "op-error" : "op-muted"} aria-live="polite">{saveError || `Autosaved · Day ${state.day}`}</p>
         <div className="op-col">
           <button onClick={() => exportSave(state)}>Export Save</button>
@@ -438,6 +447,17 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
 
       <main className="op-panel op-story">
         <div className="op-location"><span aria-hidden="true">📍 </span>{loc?.name} <span className="op-muted">· {SEAS[loc?.sea]?.name}</span></div>
+        {state.bigEvent && (
+          <div className="op-banner op-banner-event" role="status"><b>⚠ {state.bigEvent.title}</b> — {state.bigEvent.desc}</div>
+        )}
+        {state.arc && (
+          <div className="op-banner" role="status">
+            <b>📜 {state.arc.title}</b> <span className="op-muted">vs {state.arc.villain}</span>
+            <ol className="op-stages" aria-label="Arc progress">
+              {ARC_STAGES.map((st, i) => <li key={st} className={i < state.arc.stage ? "op-done" : i === state.arc.stage ? "op-now" : ""}>{st}</li>)}
+            </ol>
+          </div>
+        )}
         <div className="op-log" aria-live="polite" aria-busy={busy}>
           {state.log.map((e, i) => (
             <div key={i} className={e.role === "gm" ? "op-gm" : "op-you"}>
@@ -505,9 +525,44 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         {tab === "news" && <News state={state} />}
         {tab === "codex" && <Codex state={state} act={act} busy={busy} onFight={fight} />}
         {tab === "journal" && (
-          <ul className="op-journal">{[...state.journal].reverse().map((j, i) => <li key={i}><b>Day {j.day}</b> {j.text}</li>)}</ul>
+          <>
+            {state.arcs.length > 0 && (
+              <>
+                <h3>Story Arcs</h3>
+                <ul className="op-journal">{[...state.arcs].reverse().map((a, i) => (
+                  <li key={i}><b>{a.title}</b> <span className="op-muted">· {LOCATIONS[a.location]?.name} · vs {a.villain} · {{ won: "Victory", lost: "Defeat", left: "Left unfinished" }[a.outcome]}</span></li>
+                ))}</ul>
+              </>
+            )}
+            {state.majorEvents.length > 0 && (
+              <>
+                <h3>World Events You Lived Through</h3>
+                <ul className="op-journal">{[...state.majorEvents].reverse().map((e, i) => <li key={i}><b>Day {e.day}: {e.title}</b> — {e.outcome}</li>)}</ul>
+              </>
+            )}
+            <h3>Journal</h3>
+            <ul className="op-journal">{[...state.journal].reverse().map((j, i) => <li key={i}><b>Day {j.day}</b> {j.text}</li>)}</ul>
+          </>
         )}
       </aside>
+      {state.bountyJump && !state.bountyJump.seen && !state.combat && (
+        <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-bounty-title">
+          <div className="op-modal-body op-bounty">
+            <div className="op-poster op-poster-big">
+              <span id="op-bounty-title">WANTED</span>
+              <small>DEAD OR ALIVE</small>
+              <b className="op-num">{p.name}</b>
+              <s className="op-num">{berries(state.bountyJump.from)}</s>
+              <b className="op-num op-bounty-new">{berries(state.bountyJump.to)}</b>
+            </div>
+            <p>Your new wanted poster is all over the seas!</p>
+            <div className="op-row">
+              <button onClick={() => downloadPoster(state)}>Download Poster</button>
+              <button className="op-primary" autoFocus onClick={() => setState({ ...state, bountyJump: { ...state.bountyJump, seen: true } })}>Nice!</button>
+            </div>
+          </div>
+        </div>
+      )}
       {chartBig && (
         <div className="op-modal" role="dialog" aria-modal="true" aria-label="Sea chart" onKeyDown={(e) => e.key === "Escape" && setChartBig(false)}>
           <div className="op-modal-body op-chart-big">

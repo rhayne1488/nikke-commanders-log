@@ -48,6 +48,14 @@ export function Quests({ state, act, busy }) {
   const groups = ["active", "completed", "failed"].map((st) => [st, state.quests.filter((q) => q.status === st)]);
   return (
     <>
+      <h3>Devil Fruit Rumors</h3>
+      {state.fruitRumors.length ? state.fruitRumors.map((r) => (
+        <div key={r.fruit} className="op-card">
+          <b>🍇 {r.fruit}</b>
+          <p className="op-muted">Rumored at {LOCATIONS[r.location]?.name} · heard on day {r.day}{r.seeker && ` · ${r.seeker} is hunting it too`}</p>
+          <button disabled={busy} onClick={() => act(`I go after the rumored ${r.fruit} at ${LOCATIONS[r.location]?.name}${r.seeker ? `, before ${r.seeker} gets it` : ""}.`)}>Hunt It</button>
+        </div>
+      )) : <p className="op-muted">No rumors yet. Rumors spread as weeks pass — keep an ear out.</p>}
       <h3>Main Quest: The Road to Laugh Tale</h3>
       <ul className="op-checklist">
         {ROAD_PONEGLYPHS.map((r) => (
@@ -133,6 +141,7 @@ export function CrewShip({ state, setState, act, busy }) {
           </div>
           <Bar label="Morale" value={m.morale} max={100} color="#ffd166" />
           <Bar label="Loyalty" value={m.loyalty} max={100} color={m.loyalty < 20 ? "#ef476f" : "#2a9d8f"} />
+          <p className="op-muted"><small>{m.story === "told" ? "📖 Shared their past and dream" : m.morale >= 60 && m.loyalty >= 50 ? "Might open up soon…" : "Hasn't opened up yet — raise morale and loyalty"}</small></p>
           {m.loyalty < 20 && <p className="op-error">{m.name} is close to leaving — or worse.</p>}
           <div className="op-row op-wrap">
             {CREW_ACTIONS.map(([label, text]) => <button key={label} disabled={busy} onClick={() => act(text(m.name))}>{label}</button>)}

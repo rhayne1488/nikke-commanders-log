@@ -167,13 +167,18 @@ export function migrate(raw) {
   if (!s.whereabouts || typeof s.whereabouts !== "object") s.whereabouts = {};
   s.lastWorldTick = num(s.lastWorldTick) || num(s.day) || 1;
   s.combat = s.combat && !s.combat.over ? s.combat : null;
+  // Story arcs, fruit hunt, big events (see events.js).
+  s.arc = s.arc && typeof s.arc.title === "string" ? s.arc : null;
+  s.bigEvent = s.bigEvent && typeof s.bigEvent.title === "string" ? s.bigEvent : null;
+  s.lastBigEventDay = num(s.lastBigEventDay);
+  s.bountyJump = s.bountyJump && typeof s.bountyJump.to === "number" ? s.bountyJump : null;
   if (!LOCATIONS[s.location]) s.location = "dawn";
   s.day = Math.max(1, num(s.day) || 1);
   s.era = s.era || "present";
-  for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests"]) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "majorEvents"]) if (!Array.isArray(s[k])) s[k] = [];
   s.crew = s.crew.filter((m) => m && typeof m.name === "string").map((m) => ({
     name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
-    morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100),
+    morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold",
   }));
   for (const k of ["relations", "factions"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
@@ -243,7 +248,13 @@ export function applyResult(state, result, actionText) {
   s.day += clamp(Math.round(num(result.day_advance)), 0, 60);
   p.hp = clamp(p.hp + Math.round(num(result.hp_change)), 0, p.maxHp);
   p.berries = Math.max(0, p.berries + Math.round(num(result.berries_change)));
-  if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "") p.bounty = Math.round(num(result.bounty));
+  // A bounty rise pops a new wanted poster; the next turn tells the GM so people react.
+  if (s.bountyJump?.told) s.bountyJump = null;
+  if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "") {
+    const next = Math.round(num(result.bounty));
+    if (next > p.bounty) s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
+    p.bounty = next;
+  }
   if (str(result.epithet, 60)) p.epithet = str(result.epithet, 60);
   if (str(result.devil_fruit, 80) && !p.fruit) p.fruit = str(result.devil_fruit, 80);
   if (str(result.ship, 120)) s.ship.note = str(result.ship, 120);
@@ -267,7 +278,7 @@ export function applyResult(state, result, actionText) {
   for (const m of Array.isArray(result.crew_join) ? result.crew_join : []) {
     const name = str(m?.name, 60);
     if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
-      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: 50 });
+      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: 50, story: "untold" });
     }
   }
   for (const m of Array.isArray(result.crew_changes) ? result.crew_changes : []) {
@@ -333,6 +344,12 @@ export function applyResult(state, result, actionText) {
       const prev = s.relations[q.giver] || { attitude: 0, note: "", bond: "" };
       s.relations[q.giver] = { ...prev, attitude: clamp(prev.attitude + (done ? 15 : -10), -100, 100), note: `${done ? "Completed" : "Failed"} "${q.title}"` };
       s.deeds.push({ day: s.day, text: `${done ? "Completed" : "Failed"} ${q.giver}'s request: ${q.title}`, kind: done ? "helped" : "other", targets: [q.giver], notoriety: done ? 1 : 0, location: s.location });
+      // A crewmate's personal quest is the strongest bond there is.
+      const mate = s.crew.find((m) => m.name === q.giver);
+      if (mate) {
+        mate.loyalty = clamp(mate.loyalty + (done ? 25 : -15), 0, 100);
+        mate.morale = clamp(mate.morale + (done ? 15 : -10), 0, 100);
+      }
     }
   }
   s.quests = s.quests.slice(-MAX_QUESTS);

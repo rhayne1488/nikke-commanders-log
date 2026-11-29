@@ -218,3 +218,74 @@ test("sea chart labels never overlap each other, dots or the edge", async () => 
   const locs = Object.values(LOCATIONS);
   assert.deepEqual(overlaps(locs, placeLabels(locs)), []);
 });
+
+test("island arcs: start, advance, climax hint, win, and leaving abandons", async () => {
+  const { rollEvents, applyEventResult } = await import("./events.js");
+  const s = { ...newGame(randomCharacter()), rival: null };
+  assert.ok(rollEvents(s, () => 0.99).hints.some((h) => h.startsWith("ISLAND ARC")));
+  let a = applyEventResult(s, { arc_start: { title: "Snow Tyrant", villain: "Wapol", villain_power: 15, hook: "a cruel king returns" } });
+  assert.equal(a.arc.stage, 0);
+  a = applyEventResult(applyEventResult(a, { arc_advance: true }), { arc_advance: true });
+  assert.equal(a.arc.stage, 2);
+  assert.ok(rollEvents(a, () => 0.99).hints.some((h) => h.includes("ARC CLIMAX") && h.includes("Wapol")));
+  const won = applyEventResult(a, { arc_end: "won" });
+  assert.equal(won.arc, null);
+  assert.equal(won.arcs[0].outcome, "won");
+  assert.equal(won.deeds.at(-1).notoriety, 2);
+  assert.ok(!rollEvents(won, () => 0.99).hints.some((h) => h.startsWith("ISLAND ARC")), "one arc per island");
+  const left = applyEventResult({ ...a, location: "dawn" }, {});
+  assert.equal(left.arcs[0].outcome, "left");
+});
+
+test("devil fruit rumors spawn on a world tick and can be found or lost", async () => {
+  const { rollEvents, applyEventResult } = await import("./events.js");
+  const s = { ...newGame(randomCharacter()), rival: null, day: 20, lastWorldTick: 1 };
+  const { state: r, hints } = rollEvents(s, () => 0.3);
+  assert.equal(r.fruitRumors.length, 1);
+  assert.ok(hints.some((h) => h.startsWith("DEVIL FRUIT RUMOR")));
+  const fruit = r.fruitRumors[0].fruit;
+  const got = applyEventResult(r, { fruit_found: fruit });
+  assert.ok(got.player.items.includes(`Devil Fruit: ${fruit}`));
+  assert.equal(got.fruitRumors.length, 0);
+  const lost = applyEventResult(r, { fruit_lost: fruit });
+  assert.equal(lost.fruitRumors.length, 0);
+  assert.match(lost.news.at(-1).text, /claimed/);
+});
+
+test("bounty jump pops once and is told to the GM on the next turn", async () => {
+  const { rollEvents } = await import("./events.js");
+  const s = { ...newGame(randomCharacter()), rival: null };
+  const up = applyResult(s, { narration: "x", bounty: 30000000 }, "a");
+  assert.deepEqual([up.bountyJump.from, up.bountyJump.to], [0, 30000000]);
+  const { state: pre, hints } = rollEvents(up, () => 0.99);
+  assert.ok(hints.some((h) => h.startsWith("NEW WANTED POSTER")));
+  assert.equal(applyResult(pre, { narration: "y" }, "b").bountyJump, null);
+  assert.equal(applyResult(s, { narration: "x", bounty: 0 }, "a").bountyJump, null, "no pop-up without a rise");
+});
+
+test("crew moment once per crewmate; personal quest boosts loyalty", async () => {
+  const { rollEvents } = await import("./events.js");
+  let s = { ...newGame(randomCharacter()), rival: null };
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Gin", role: "Fighter" }], crew_changes: [{ name: "Gin", loyalty: 10 }] }, "a");
+  const { state: told, hints } = rollEvents(s, () => 0.1);
+  assert.ok(hints.some((h) => h.startsWith("CREW MOMENT") && h.includes("Gin")));
+  assert.equal(told.crew[0].story, "told");
+  assert.ok(!rollEvents(told, () => 0.1).hints.some((h) => h.startsWith("CREW MOMENT")));
+  const q = applyResult(told, { narration: "x", quests_new: [{ giver: "Gin", title: "Repay Krieg's debt", goal: "x", reward: "y" }] }, "a");
+  const done = applyResult(q, { narration: "x", quests_update: [{ title: "Repay Krieg's debt", status: "completed" }] }, "a");
+  assert.equal(done.crew[0].loyalty, 85);
+});
+
+test("big events: rare, one at a time, end with an outcome", async () => {
+  const { rollEvents, applyEventResult } = await import("./events.js");
+  const s = { ...newGame(randomCharacter()), rival: null, day: 30 };
+  assert.equal(rollEvents({ ...s, day: 5 }, () => 0.01).state.bigEvent, null, "not in the first days");
+  const { state: e } = rollEvents(s, () => 0.01);
+  assert.ok(e.bigEvent?.title);
+  assert.equal(rollEvents(e, () => 0.01).state.bigEvent.title, e.bigEvent.title, "only one at a time");
+  const over = applyEventResult(e, { big_event_end: "The player held the line." });
+  assert.equal(over.bigEvent, null);
+  assert.equal(over.majorEvents.length, 1);
+  assert.equal(over.deeds.at(-1).notoriety, 3);
+  assert.equal(rollEvents(over, () => 0.01).state.bigEvent, null, "cooldown");
+});
