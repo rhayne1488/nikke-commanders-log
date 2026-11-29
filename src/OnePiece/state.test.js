@@ -1015,16 +1015,16 @@ test("crew growth: train strength and teach Haki you have, never past your own",
   assert.equal(nami().haki.armament, 0, "canon 1522 Nami has no Haki");
   assert.match(crewTrainBlock(s, "Nami", "armament"), /Nobody aboard has armament Haki/);
   s = { ...s, player: { ...s.player, haki: { armament: 2, observation: 0, conqueror: 1 } } };
-  for (let d = 0; d < 4; d++) s = trainCrew({ ...s, day: s.day + 1 }, "Nami", "armament").state;
-  assert.equal(nami().haki.armament, 1, "four sessions = one Haki level");
+  for (let d = 0; d < 3; d++) s = trainCrew({ ...s, day: s.day + 1 }, "Nami", "armament").state;
+  assert.equal(nami().haki.armament, 1, "below 75% of the teacher: three easy sessions = one Haki level");
   assert.match(crewTrainBlock({ ...s, day: s.day }, "Nami", "strength"), /Already trained today/);
   assert.match(crewTrainBlock({ ...s, day: s.day + 1 }, "Nami", "conqueror"), /can't be taught/);
-  for (let d = 0; d < 4; d++) s = trainCrew({ ...s, day: s.day + 1 }, "Nami", "armament").state;
+  for (let d = 0; d < 3; d++) s = trainCrew({ ...s, day: s.day + 1 }, "Nami", "armament").state;
   assert.equal(nami().haki.armament, 2);
   assert.match(crewTrainBlock({ ...s, day: s.day + 1 }, "Nami", "armament"), /caught up/, "never past the captain");
   const before = nami().power;
   s = trainCrew({ ...s, day: s.day + 1 }, "Nami", "strength").state;
-  assert.equal(nami().power, before + 2);
+  assert.equal(nami().power, before + 4, "far below the captain: big gains");
   s = setCrewStyle(s, "Nami", "brawler");
   assert.equal(nami().style, "brawler");
   // In a fight: trained power and style move; her Haki now lets her hit a Logia.
@@ -1149,4 +1149,27 @@ test("training: multi-day Haki with a mentor, crewmates teach each other, train 
   const all = trainAllCrew({ ...s, day: s.day + 1 }, "strength");
   assert.ok(all.state.crew.every((m) => m.trainedDay === s.day + 1 || crewTrainBlock({ ...s, day: s.day + 1 }, m.name, "strength")));
   assert.match(all.summary, /CREW TRAINING DAY/);
+});
+
+test("training bands: easy below 75% of the teacher, focused-only above, slow near the top", async () => {
+  const { trainCrew, trainAllCrew, trainingBand, crewTrainBlock } = await import("./state.js");
+  let s = { ...newGame(randomCharacter()), location: "dawn" };
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Makino" }, { name: "Curly Dadan" }] }, "a");
+  const me = powerOf(s.player);
+  const set = (name, power) => { s = { ...s, crew: s.crew.map((m) => (m.name === name ? { ...m, power } : m)) }; };
+  set("Makino", Math.floor(me * 0.5));
+  set("Curly Dadan", Math.ceil(me * 0.8));
+  assert.equal(trainingBand(s, "Makino", "strength"), "easy");
+  assert.equal(trainingBand(s, "Curly Dadan", "strength"), "hard");
+  // Group training: Makino gains, Dadan needs focused sessions.
+  const g = trainAllCrew({ ...s, day: s.day + 1 }, "strength");
+  assert.equal(g.state.crew.find((m) => m.name === "Makino").power, Math.floor(me * 0.5) + 4);
+  assert.equal(g.state.crew.find((m) => m.name === "Curly Dadan").power, Math.ceil(me * 0.8));
+  assert.match(g.summary, /Curly Dadan is too close .* focused training/);
+  assert.match(crewTrainBlock({ ...s, day: s.day + 1 }, "Curly Dadan", "strength", true), /focused/);
+  // Focused: +2 in the hard band, +1 at the peak.
+  assert.equal(trainCrew({ ...s, day: s.day + 1 }, "Curly Dadan", "strength").state.crew.find((m) => m.name === "Curly Dadan").power, Math.ceil(me * 0.8) + 2);
+  set("Curly Dadan", me);
+  assert.equal(trainingBand(s, "Curly Dadan", "strength"), "peak");
+  assert.equal(trainCrew({ ...s, day: s.day + 1 }, "Curly Dadan", "strength").state.crew.find((m) => m.name === "Curly Dadan").power, me + 1);
 });

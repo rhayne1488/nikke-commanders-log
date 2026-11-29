@@ -1075,10 +1075,20 @@ export function teacherFor(state, name, focus) {
   const best = bestMentor(state, focus, name);
   return best && (best.haki?.[focus] || 0) > p.haki[focus] ? { name: best.name, level: best.haki[focus] } : { name: "you", level: p.haki[focus] };
 }
-export function crewTrainBlock(state, name, focus) {
+// How far along a crewmate is compared with their teacher: below 75% training is easy (group
+// sessions work); above it only focused one-on-one sessions help, and gains shrink near the top.
+export function trainingBand(state, name, focus) {
+  const m = state.crew.find((x) => x.name === name);
+  const t = teacherFor(state, name, focus);
+  const mine = focus === "strength" ? m.power : m.haki[focus];
+  const ratio = t.level > 0 ? mine / t.level : 1;
+  return ratio < 0.75 ? "easy" : ratio < 0.95 ? "hard" : "peak";
+}
+export function crewTrainBlock(state, name, focus, group = false) {
   const m = state.crew.find((x) => x.name === name);
   if (!m) return "Not in your crew.";
   if (m.trainedDay === state.day) return "Already trained today.";
+  if (group && TRAINABLE.has(focus) && trainingBand(state, name, focus) !== "easy" && !crewTrainBlock(state, name, focus)) return "Past 75% of their teacher: needs focused one-on-one training.";
   if (focus === "strength") return m.power >= teacherFor(state, name, focus).level + 10 ? "Nobody aboard can push them further yet." : "";
   if (!["armament", "observation"].includes(focus)) return "That can't be taught.";
   const t = teacherFor(state, name, focus);
@@ -1096,11 +1106,12 @@ export function trainCrew(state, name, focus) {
   let result;
   const teacher = teacherFor(state, name, focus);
   const by = teacher.name === "you" ? "" : ` (taught by ${teacher.name})`;
+  const band = trainingBand(state, name, focus);
   if (focus === "strength") {
-    m.power = Math.min(teacher.level + 10, m.power + 2 + (m.bonded ? 1 : 0));
-    result = `${name} grows stronger${by} (power ${m.power}).`;
+    m.power = Math.min(teacher.level + 10, m.power + { easy: 4, hard: 2, peak: 1 }[band] + (m.bonded ? 1 : 0));
+    result = `${name} grows stronger${by} (power ${m.power}${band === "peak" ? " — progress is slow at this level" : ""}).`;
   } else {
-    m.training[focus] += 25;
+    m.training[focus] += band === "easy" ? 40 : 20;
     if (m.training[focus] >= 100) { m.training[focus] = 0; m.haki[focus] += 1; result = `${name}'s ${focus} Haki reaches level ${m.haki[focus]}${by}!`; }
     else result = `${name} makes progress in ${focus} Haki${by} (${m.training[focus]}/100).`;
   }
@@ -1225,8 +1236,11 @@ export function trainHakiDays(state, k, days) {
 export function trainAllCrew(state, focus) {
   let s = state;
   const results = [];
+  const focused = [];
   for (const m of state.crew) {
-    if (crewTrainBlock(s, m.name, focus)) continue;
+    const why = crewTrainBlock(s, m.name, focus, true);
+    if (why.startsWith("Past 75%")) focused.push(m.name);
+    if (why) continue;
     const r = trainCrew(s, m.name, focus);
     s = r.state;
     results.push(r.result);
@@ -1238,5 +1252,7 @@ export function trainAllCrew(state, focus) {
     s.training[k] = Math.min(100, s.training[k] + 10);
     if (s.training[k] >= 100) s.hakiTrial = k;
   }
-  return { state: s, summary: `[CREW TRAINING DAY — resolved by the game] The whole crew trained ${focus === "strength" ? "their bodies" : `${focus} Haki`} together. ${results.join(" ") || "Everyone is already at their limit for now."}${k ? ` I sharpened my own ${k} Haki too.` : ""} Narrate a lively group training scene, each crewmate true to their personality (day_advance at most 1).` };
+  return { state: s, summary: `[CREW TRAINING DAY — resolved by the game] The whole crew trained ${focus === "strength" ? "their bodies" : `${focus} Haki`} together. ${results.join(" ") || "Nobody could gain anything from a group session."}${focused.length ? ` ${focused.join(", ")} ${focused.length > 1 ? "are" : "is"} too close to their teacher's level for group drills — they need focused training.` : ""}${k ? ` I sharpened my own ${k} Haki too.` : ""} Narrate a lively group training scene, each crewmate true to their personality (day_advance at most 1).` };
 }
+
+const TRAINABLE = new Set(["strength", "armament", "observation"]);

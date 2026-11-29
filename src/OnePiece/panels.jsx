@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { FATES, MOVES, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -208,7 +208,8 @@ export function CrewShip({ state, setState, act, busy }) {
           <div className="op-row op-wrap">
             {[["strength", "Train Strength"], ["armament", "Teach Armament"], ["observation", "Teach Observation"]].map(([f, label]) => {
               const why = crewTrainBlock(state, m.name, f);
-              return <button key={f} className="op-mini" title={why || "One session per day"} disabled={busy || !!why} onClick={() => {
+              const band = why ? "" : { easy: "Easy gains (below 75% of their teacher)", hard: "Past 75%: focused sessions only, smaller gains", peak: "Near the top: slow gains" }[trainingBand(state, m.name, f)];
+              return <button key={f} className="op-mini" title={why || `${band}. One session per day.`} disabled={busy || !!why} onClick={() => {
                 const { state: trained, result } = trainCrew(state, m.name, f);
                 act(`[CREW TRAINING — resolved by the game] I trained ${m.name}: ${result} Narrate a short training scene true to their personality (day_advance at most 1).`, trained);
               }}>{label}</button>;
