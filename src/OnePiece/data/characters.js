@@ -123,6 +123,11 @@ const C = [
   ["Saint Shepherd Ju Peter", "Elder of Agriculture", "worldgov", "maryGeoise", 0, 90, "Arrogant", "Sandworm Yokai form"],
   ["Saint Figarland Garling", "Supreme Commander of God's Knights", "knights", "maryGeoise", 0, 88, "Merciless; the 'Hero of God Valley'; Shanks's biological father", "Master swordsman; Haki"],
   ["Saint Shamrock", "Head of God's Knights", "knights", "elbaf", 0, 88, "Arrogant, cunning twin brother of Shanks", "Swordsman; pet dog-like Cerberus transformation"],
+  ["Saint Manmayer Gunko", "Father-Killing Princess", "knights", "elbaf", 0, 85, "Cold, efficient Knight of God devoted to the World Nobles; calls commoners 'insolent'; loves music; once Princess Shuri of Esperia, Brook's student — Imu buried her memories, which sometimes flicker back around Brook", "Aro Aro no Mi (arrow marks that redirect anything); Depths Covenant; Haki"],
+  ["Saint Shepherd Sommers", "", "knights", "elbaf", 0, 82, "Sadist who laughs 'Gi ha ha ha' and loves making victims suffer; mocks Gunko's taste in music", "Ira Ira no Mi (thorns that feed on pain); Depths Covenant; Haki"],
+  ["Saint Rimoshifu Killingham", "", "knights", "elbaf", 0, 84, "Lethargic, narcoleptic, matter-of-fact; affable to fellow Knights; confident he controls everything he summons", "Ryu Ryu no Mi, Model: Kirin (summons creatures from dreams); Depths Covenant"],
+  ["Saint Satchels Maffey", "", "knights", "unknown", 0, 80, "Mocking, flirtatious, cares nothing for others' lives; happy to do allies a favor", "Fires lasers from her mouth; Depths Covenant"],
+  ["Harald", "King of Elbaph", "knights", "deceased", 0, 88, "A brutal scoundrel in youth who became a pacifist king for love of Ida; dreamed of Elbaph joining the world; Knight of God", "Blood of the ancient giants; immense strength; Depths Covenant"],
   ["Saint Charlos", "Celestial Dragon", "celestial", "maryGeoise", 0, 2, "Spoiled, cruel slave owner who was punched by Luffy", "Pistol; guards"],
   ["Saint Mjosgard", "Celestial Dragon", "celestial", "maryGeoise", 0, 2, "Reformed, kind noble saved by Otohime", ""],
   ["Kong", "Commander-in-Chief", "worldgov", "maryGeoise", 0, 80, "Former Fleet Admiral, gruff", "Haki"],
@@ -266,7 +271,7 @@ const C = [
   ["Kurozumi Orochi", "", "wano", "deceased", 0, 15, "Paranoid cowardly shogun", "Hebi Hebi no Mi, Model: Yamata no Orochi"],
   ["Dorry", "", "elbaf", "elbaf", 0, 60, "Proud giant warrior of honor 'Gegyagyagya'", "Giant sword"],
   ["Brogy", "", "elbaf", "elbaf", 0, 60, "Proud giant warrior of honor 'Gababababa'", "Giant axe"],
-  ["Loki", "Cursed Prince of Elbaf", "elbaf", "elbaf", 0, 85, "Chained, mocking prince hated by his own people", "Legendary giant strength"],
+  ["Loki", "Accursed Prince", "elbaf", "elbaf", 2600000000, 87, "Proud, impetuous, fearless giant prince who hates being called kind; reviled in Elbaph as his father's killer; idolized Rocks; as self-proclaimed 'Sun God' means to end the world; refuses to join anyone's crew", "Ryu Ryu no Mi, Model: Nidhoggr; the hammer Ragnir; giant strength"],
   ["Jaguar D. Saul", "", "elbaf", "elbaf", 0, 65, "Jovial 'Dereshishishi' giant who saved Robin", "Giant strength"],
   ["Vinsmoke Judge", "", "germa", "germa", 0, 50, "Cold, proud ruler of Germa", "Science weapons"],
   ["Vinsmoke Reiju", "Poison Pink", "germa", "germa", 0, 50, "Kind older sister of Sanji", "Poison"],
@@ -287,7 +292,7 @@ const C = [
 
 // Gender for the Codex filter. Everyone not listed is male. "Other" covers characters whose canon
 // gender is fluid or self-defined (Ivankov, Inazuma, Yamato).
-export const FEMALE = new Set([
+export const FEMALE = new Set(["Saint Manmayer Gunko", "Saint Satchels Maffey", 
   "Nami", "Nico Robin", "Charlotte Linlin", "Charlotte Smoothie", "Charlotte Pudding", "Charlotte Brûlée", "Charlotte Chiffon",
   "Black Maria", "Ulti", "Kalifa", "Stussy", "Lilith", "Atlas", "York", "Jewelry Bonney", "Boa Hancock", "Boa Sandersonia",
   "Boa Marigold", "Gloriosa", "Marguerite", "Shakuyaku", "Koala", "Belo Betty", "Baby 5", "Sugar", "Monet", "Viola", "Rebecca",

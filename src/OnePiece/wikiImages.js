@@ -8,7 +8,7 @@ const KEY = "op_wiki_img_v1";
 
 // Our names that differ from the wiki's page titles.
 const WIKI_TITLE = {
-  "Dr. Vegapunk (Stella)": "Vegapunk", "Saint Shamrock": "Figarland Shamrock", "Saint Mjosgard": "Donquixote Mjosgard", "Alabasta Kingdom": "Arabasta Kingdom", "New Marine HQ": "Marine Headquarters",
+  "Dr. Vegapunk (Stella)": "Vegapunk", "Saint Shamrock": "Figarland Shamrock", "Saint Manmayer Gunko": "Manmayer Gunko", "Saint Shepherd Sommers": "Shepherd Sommers", "Saint Rimoshifu Killingham": "Rimoshifu Killingham", "Saint Satchels Maffey": "Satchels Maffey", "Saint Mjosgard": "Donquixote Mjosgard", "Alabasta Kingdom": "Arabasta Kingdom", "New Marine HQ": "Marine Headquarters",
 };
 export const wikiTitle = (name) => WIKI_TITLE[name] || name;
 

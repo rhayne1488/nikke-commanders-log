@@ -7,6 +7,9 @@ const UNBORN = { loc: "unborn" };
 export const ERA_CHANGES = {
   // ── Year 1522: Luffy has just set sail; the crew isn't together yet. ──
   romance: {
+    "Saint Manmayer Gunko": { loc: "maryGeoise" },
+    "Saint Shepherd Sommers": { loc: "maryGeoise" },
+    "Saint Rimoshifu Killingham": { loc: "maryGeoise" },
     "Monkey D. Luffy": { epithet: "Straw Hat", loc: "dawn", bounty: 0, power: 22, abilities: "Gomu Gomu no Mi (rubber body); no Haki yet" },
     "Roronoa Zoro": { faction: "eastblue", loc: "shells", bounty: 0, power: 24, epithet: "Pirate Hunter", abilities: "Three Sword Style; no Haki yet" },
     "Nami": { faction: "arlong", loc: "orange", bounty: 0, power: 6, abilities: "Bo staff, navigation, thievery" },
@@ -83,6 +86,9 @@ export const ERA_CHANGES = {
 
   // ── Year 1523: after Marineford, the two-year timeskip. ──
   timeskip: {
+    "Saint Manmayer Gunko": { loc: "maryGeoise" },
+    "Saint Shepherd Sommers": { loc: "maryGeoise" },
+    "Saint Rimoshifu Killingham": { loc: "maryGeoise" },
     "Monkey D. Luffy": { loc: "amazonlily", bounty: 400000000, power: 70, abilities: "Gomu Gomu no Mi (Gear 2 and 3); training Haki with Rayleigh" },
     "Roronoa Zoro": { loc: "kuraigana", bounty: 120000000, power: 66 },
     "Nami": { loc: "skypiea", bounty: 16000000, power: 30 },
@@ -126,6 +132,10 @@ export const ERA_CHANGES = {
 
   // ── Year 1497: the Age of Roger. Today's heroes are children or not yet born. ──
   roger: {
+    "Saint Manmayer Gunko": { loc: "maryGeoise" },
+    "Saint Shepherd Sommers": { loc: "maryGeoise" },
+    "Saint Rimoshifu Killingham": { loc: "maryGeoise" },
+    "Harald": { faction: "elbaf", loc: "elbaf", epithet: "King of Elbaph" },
     "Gol D. Roger": { loc: "unknown", power: 98, epithet: "Gold Roger" },
     "Silvers Rayleigh": { loc: "unknown", power: 90, epithet: "Dark King / First Mate" },
     "Scopper Gaban": { loc: "unknown" },
