@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyResult, newGame, powerOf, randomCharacter } from "./state.js";
+import { STAT_KEYS, applyResult, newGame, powerOf, randomCharacter } from "./state.js";
 import { CHARACTERS } from "./data/characters.js";
 import { FACTIONS, LOCATIONS } from "./data/world.js";
 
@@ -221,7 +221,7 @@ test("sea chart labels never overlap each other, dots or the edge", async () => 
 
 test("island arcs: start, advance, climax hint, win, and leaving abandons", async () => {
   const { rollEvents, applyEventResult } = await import("./events.js");
-  const s = { ...newGame(randomCharacter()), rival: null };
+  const s = { ...newGame(randomCharacter()), rival: null, location: "drum" };
   assert.ok(rollEvents(s, () => 0.99).hints.some((h) => h.startsWith("ISLAND ARC")));
   let a = applyEventResult(s, { arc_start: { title: "Snow Tyrant", villain: "Wapol", villain_power: 15, hook: "a cruel king returns" } });
   assert.equal(a.arc.stage, 0);
@@ -414,4 +414,46 @@ test("a described ship ('Sturdy Caravel') becomes that ship type", () => {
   assert.equal(applyResult(s, { narration: "x", ship: "Sturdy Caravel (hull 80/80)" }, "a").ship.type, "caravel");
   assert.equal(applyResult(s, { narration: "x", ship: "a gleaming Adam Wood Brig" }, "a").ship.type, "adam");
   assert.equal(applyResult(s, { narration: "x", ship: "battered but afloat" }, "a").ship.type, "rowboat");
+});
+
+test("island-bound big events end when the player leaves; world events don't", async () => {
+  const { applyEventResult } = await import("./events.js");
+  const s = { ...newGame(randomCharacter()), location: "water7" };
+  const buster = { ...s, bigEvent: { id: "bustercall", title: "Buster Call", desc: "x", day: 1, location: "water7" } };
+  assert.ok(applyEventResult(buster, {}).bigEvent, "still on the island");
+  const fled = applyEventResult({ ...buster, location: "jaya" }, {});
+  assert.equal(fled.bigEvent, null);
+  assert.match(fled.majorEvents[0].outcome, /Escaped Water 7/);
+  const war = { ...s, location: "jaya", bigEvent: { id: "war", title: "War of the Best", desc: "x", day: 1, location: "water7" } };
+  assert.ok(applyEventResult(war, {}).bigEvent, "a world war follows you");
+});
+
+test("growth per turn is capped: +2 stats, Haki only via training, one level-up", () => {
+  const s = newGame(randomCharacter());
+  const before = powerOf(s.player);
+  const greedy = applyResult(s, { narration: "x",
+    stat_changes: { strength: 1, speed: 1, durability: 1, intellect: 1, charisma: 1 },
+    haki_changes: { armament: 1, observation: 1 },
+    training: { armament: 40, observation: 40 } }, "a");
+  const statGain = STAT_KEYS.reduce((t, k) => t + greedy.player.stats[k] - s.player.stats[k], 0);
+  assert.equal(statGain, 2);
+  assert.equal(greedy.player.haki.armament + greedy.player.haki.observation, 0, "no direct Haki levels");
+  assert.equal(greedy.training.armament + greedy.training.observation, 40, "40 XP per turn total");
+  assert.ok(powerOf(greedy.player) - before <= 2);
+  const awaken = applyResult(s, { narration: "x", haki_changes: { conqueror: 1 } }, "a");
+  assert.equal(awaken.player.haki.conqueror, 1, "story awakening of Conqueror's still works");
+  let t = { ...s, training: { ...s.training, armament: 90, observation: 90 } };
+  t = applyResult(t, { narration: "x", training: { armament: 20, observation: 20 } }, "a");
+  assert.equal(t.player.haki.armament + t.player.haki.observation, 1, "only one level-up per turn");
+});
+
+test("fame follows bounty and rank, not just headlines", async () => {
+  const { fameOf } = await import("./state.js");
+  const s = newGame({ ...randomCharacter(), affiliation: "Rookie Pirate (own crew)" });
+  const deeds = Array.from({ length: 20 }, () => ({ day: 1, text: "x", kind: "other", targets: [], notoriety: 3 }));
+  assert.equal(fameOf({ ...s, deeds, player: { ...s.player, bounty: 8e6 } }).label, "Rising rookie", "8M can't be a legend");
+  assert.equal(fameOf({ ...s, deeds, player: { ...s.player, bounty: 500e6 } }).label, "Supernova");
+  assert.equal(fameOf({ ...s, deeds, player: { ...s.player, bounty: 3e9 } }).label, "Legend");
+  const admiral = { ...s, deeds, allegiance: { faction: "marines", rank: "Admiral", captain: "", merit: 0 } };
+  assert.equal(fameOf(admiral).label, "Legend");
 });

@@ -3,7 +3,7 @@
 import { CHARACTERS } from "./data/characters.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  CHARACTER_LOYALTY, LOYALTY_RULES, RANDOM_FRUITS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+  CHARACTER_LOYALTY, LOYALTY_RULES, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -57,11 +57,15 @@ export function powerOf(player) {
 }
 
 // Fame: public deeds (notoriety 2-3 reach the newspapers) plus bounty.
+// Fame comes mostly from your bounty (or rank, on the Government/Revolutionary side). Public deeds
+// add at most 30, so headlines alone can't make an 8M rookie a legend.
 export function renownOf(state) {
-  const deeds = state.deeds.reduce((s, d) => s + (d.notoriety >= 2 ? d.notoriety * 5 : 0), 0);
-  // 10M ≈ 25, 100M ≈ 50, 1B ≈ 75, 4B ≈ 90.
+  const deeds = Math.min(30, state.deeds.reduce((s, d) => s + (d.notoriety >= 2 ? d.notoriety * 5 : 0), 0));
+  // 10M ≈ 25, 100M ≈ 50, 400M ≈ 65, 1B ≈ 75, 4B ≈ 90.
   const bounty = state.player.bounty > 1e6 ? (Math.log10(state.player.bounty) - 6) * 25 : 0;
-  return Math.round(deeds + bounty);
+  const ladder = RANKS[state.allegiance?.faction];
+  const rank = ladder ? Math.max(0, ladder.indexOf(state.allegiance.rank)) * 7 : 0;
+  return Math.round(deeds + Math.max(bounty, rank));
 }
 const FAME_TIERS = [
   [0, "Unknown", "Nobody has heard of you."],
@@ -69,7 +73,7 @@ const FAME_TIERS = [
   [45, "Rising rookie", "Your name and face have appeared in the World Economy News Paper."],
   [70, "Infamous", "Sailors in every sea know your name. Marines take you seriously."],
   [95, "Supernova", "Considered one of the most dangerous people of your generation."],
-  [130, "Legend", "Your name is spoken alongside the Emperors and Admirals."],
+  [110, "Legend", "Your name is spoken alongside the Emperors and Admirals."],
 ];
 export function fameOf(state) {
   const r = renownOf(state);
@@ -283,11 +287,19 @@ export function applyResult(state, result, actionText) {
   if (str(result.crew_name, 60)) s.crewName = str(result.crew_name, 60);
   s.ship.hull = clamp(s.ship.hull - clamp(Math.round(num(result.ship_damage)), -s.ship.maxHull, s.ship.maxHull), 0, s.ship.maxHull);
 
+  // Growth is slow on purpose: at most +2 stat points per turn in total.
+  let statBudget = 2;
   for (const [k, v] of Object.entries(result.stat_changes || {})) {
-    if (STAT_KEYS.includes(k)) p.stats[k] = clamp(p.stats[k] + clamp(Math.round(num(v)), -2, 1), 0, 20);
+    if (!STAT_KEYS.includes(k)) continue;
+    let d = clamp(Math.round(num(v)), -2, 1);
+    if (d > 0) { d = Math.min(d, statBudget); statBudget -= d; }
+    p.stats[k] = clamp(p.stats[k] + d, 0, 20);
   }
+  // Haki levels come from training XP. The only direct gain is a story-earned Conqueror's awakening.
   for (const [k, v] of Object.entries(result.haki_changes || {})) {
-    if (HAKI_KEYS.includes(k)) p.haki[k] = clamp(p.haki[k] + clamp(Math.round(num(v)), -1, 1), 0, 5);
+    if (!HAKI_KEYS.includes(k)) continue;
+    const d = clamp(Math.round(num(v)), -1, 1);
+    if (d < 0 || (k === "conqueror" && p.haki.conqueror === 0)) p.haki[k] = clamp(p.haki[k] + d, 0, 5);
   }
 
   p.items.push(...strList(result.items_gained).map((x) => x.slice(0, 80)));
@@ -332,11 +344,16 @@ export function applyResult(state, result, actionText) {
   s.allegiance.merit = Math.max(0, s.allegiance.merit + clamp(Math.round(num(result.merit_change)), -50, 50));
 
   // Training XP: every 100 points is one Haki level. Conqueror's can't be trained until it has awakened.
+  // 40 XP per turn across all Haki, and at most one level-up per turn.
+  let xpBudget = 40;
+  let levelled = false;
   for (const [k, v] of Object.entries(result.training || {})) {
     if (!HAKI_KEYS.includes(k) || (k === "conqueror" && p.haki.conqueror < 1)) continue;
-    s.training[k] += clamp(Math.round(num(v)), 0, 40);
-    while (s.training[k] >= 100 && p.haki[k] < 5) { s.training[k] -= 100; p.haki[k] += 1; }
-    if (p.haki[k] >= 5) s.training[k] = 0;
+    const xp = Math.min(clamp(Math.round(num(v)), 0, 40), xpBudget);
+    xpBudget -= xp;
+    s.training[k] += xp;
+    if (s.training[k] >= 100 && p.haki[k] < 5 && !levelled) { s.training[k] -= 100; p.haki[k] += 1; levelled = true; }
+    s.training[k] = p.haki[k] >= 5 ? 0 : Math.min(s.training[k], 99);
   }
   if (p.fruit) {
     s.training.fruit = clamp(s.training.fruit + clamp(Math.round(num(result.fruit_mastery)), 0, 20), 0, 100);

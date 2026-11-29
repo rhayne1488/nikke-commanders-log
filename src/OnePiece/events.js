@@ -9,13 +9,13 @@ export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
 
 export const BIG_EVENTS = [
-  { id: "bustercall", title: "Buster Call", desc: "Five Vice Admirals and ten battleships are ordered to wipe the player's current island off the map.", when: (s) => fameOf(s).score >= 45 && !isWorldGov(s) },
+  { id: "bustercall", local: true, title: "Buster Call", desc: "Five Vice Admirals and ten battleships are ordered to wipe the player's current island off the map.", when: (s) => fameOf(s).score >= 45 && !isWorldGov(s) },
   { id: "war", title: "War of the Best", desc: "The Marines and an Emperor's fleet clash in an all-out war. Everyone must choose a side.", when: () => true },
   { id: "emperors", title: "Clash of Emperors", desc: "Two Emperors' crews collide. The seas shake and territories change hands.", when: (s) => LOCATIONS[s.location]?.sea === "newworld" },
   { id: "reverie", title: "The Reverie", desc: "The world's kings gather at Mary Geoise. Plots, assassinations and revelations spread across the seas.", when: () => true },
   { id: "breakout", title: "Impel Down Breakout", desc: "A mass escape from Impel Down floods the seas with legendary criminals.", when: () => true },
-  { id: "celestial", title: "A Celestial Dragon Visits", desc: "A Celestial Dragon arrives on the player's island with an Admiral escort, enslaving anyone who displeases them.", when: (s) => s.location !== "maryGeoise" },
-  { id: "festival", title: "Pirates Festival", desc: "A grand pirate festival: crews from every sea race for a legendary treasure while the Marines close in.", when: (s) => !isWorldGov(s) },
+  { id: "celestial", local: true, title: "A Celestial Dragon Visits", desc: "A Celestial Dragon arrives on the player's island with an Admiral escort, enslaving anyone who displeases them.", when: (s) => s.location !== "maryGeoise" },
+  { id: "festival", local: true, title: "Pirates Festival", desc: "A grand pirate festival: crews from every sea race for a legendary treasure while the Marines close in.", when: (s) => !isWorldGov(s) },
 ];
 
 const pickWith = (arr, rng) => arr[Math.floor(rng() * arr.length)];
@@ -88,6 +88,16 @@ export function applyEventResult(state, result) {
   if (s.arc && s.location !== s.arc.location) {
     s.arcs.push({ title: s.arc.title, location: s.arc.location, villain: s.arc.villain, outcome: "left", day: s.day });
     s.arc = null;
+  }
+  // Island-bound events (Buster Call…) end when the player sails away from that island.
+  const local = s.bigEvent && BIG_EVENTS.find((e) => e.id === s.bigEvent.id)?.local;
+  if (local && s.location !== s.bigEvent.location) {
+    const where = LOCATIONS[s.bigEvent.location]?.name || "the island";
+    const outcome = `Escaped ${where} before it was over.`;
+    s.majorEvents.push({ title: s.bigEvent.title, outcome, day: s.day });
+    s.news.push({ day: s.day, text: `${s.bigEvent.title.toUpperCase()} AT ${where.toUpperCase()}: ${s.player.name} slipped away.` });
+    s.lastBigEventDay = s.day;
+    s.bigEvent = null;
   }
   const start = result?.arc_start;
   if (start && !s.arc && str(start.title, 80) && !s.arcs.some((a) => a.location === s.location)) {
