@@ -340,7 +340,7 @@ test("game-decided notes appear after the turn's narration", () => {
 });
 
 test("AI JSON with bare keys (notoriety: 1) is repaired, strings untouched", async () => {
-  const { quoteBareKeys } = await import("../Game/AI/jsonRepair.js");
+  const { repairLooseJson } = await import("../Game/AI/jsonRepair.js");
   // Shape of a real broken reply from a player's game.
   const broken = `{
   "narration": "Stelle strides through District 4. Note: thieves, beware: she hits hard {really}, ok?",
@@ -350,12 +350,12 @@ test("AI JSON with bare keys (notoriety: 1) is repaired, strings untouched", asy
   game_over: false
 }`;
   assert.throws(() => JSON.parse(broken));
-  const fixed = JSON.parse(quoteBareKeys(broken));
+  const fixed = JSON.parse(repairLooseJson(broken));
   assert.equal(fixed.deeds[0].notoriety, 1);
   assert.equal(fixed.game_over, false);
   assert.equal(fixed.narration, "Stelle strides through District 4. Note: thieves, beware: she hits hard {really}, ok?");
-  assert.equal(quoteBareKeys('{"a": "x\\\\", b: 2}'), '{"a": "x\\\\", "b": 2}', "escaped backslash before a closing quote");
-  assert.equal(quoteBareKeys('{"url": "http://x"}'), '{"url": "http://x"}');
+  assert.equal(repairLooseJson('{"a": "x\\\\", b: 2}'), '{"a": "x\\\\", "b": 2}', "escaped backslash before a closing quote");
+  assert.equal(repairLooseJson('{"url": "http://x"}'), '{"url": "http://x"}');
 });
 
 test("quest completion matches reworded titles; manual complete pays out once", async () => {
@@ -374,4 +374,44 @@ test("quest completion matches reworded titles; manual complete pays out once", 
   assert.equal(manual.quests[1].status, "completed");
   assert.equal(manual.relations.Paulie.attitude, 15);
   assert.equal(completeQuest(manual, "Fix the Docks").relations.Paulie.attitude, 15, "no double reward");
+});
+
+test("AI JSON with thousands separators (-50,000) is repaired; arrays and strings untouched", async () => {
+  const { repairLooseJson } = await import("../Game/AI/jsonRepair.js");
+  // Shape of a real broken reply from a player's game.
+  const broken = '{ "narration": "Paulie wants 1,000,000 berries, -50,000 off.", "berries_change": -50,000, "bounty": 8,000,000, "list": [1,234], "day_advance": 5 }';
+  assert.throws(() => JSON.parse(broken));
+  const fixed = JSON.parse(repairLooseJson(broken));
+  assert.equal(fixed.berries_change, -50000);
+  assert.equal(fixed.bounty, 8000000);
+  assert.deepEqual(fixed.list, [1, 234], "arrays of numbers are valid JSON already");
+  assert.equal(fixed.narration, "Paulie wants 1,000,000 berries, -50,000 off.");
+  assert.equal(fixed.day_advance, 5);
+});
+
+test("AI can change the ship type; unknown types are ignored", () => {
+  const s = newGame(randomCharacter());
+  const c = applyResult(s, { narration: "x", ship_type: "caravel", ship_damage: 20 }, "a");
+  assert.equal(c.ship.type, "caravel");
+  assert.equal(c.ship.maxHull, 180);
+  assert.equal(c.ship.hull, 160, "damage applies after the upgrade");
+  assert.equal(applyResult(s, { narration: "x", ship_type: "flying dutchman" }, "a").ship.type, "rowboat");
+});
+
+test("a turn that failed to parse can be applied later, in place", async () => {
+  const { applyMissedTurn } = await import("./events.js");
+  let s = newGame(randomCharacter());
+  s = { ...s, log: [{ role: "gm", text: "Start." }, { role: "player", text: "Buy a ship" }, { role: "gm", text: "{ raw json }" }, { role: "player", text: "Look around" }, { role: "gm", text: "Later." }] };
+  const fixed = applyMissedTurn(s, 2, { narration: "Paulie sells you a caravel.", ship_type: "caravel", location: "shells", berries_change: -50 });
+  assert.deepEqual(fixed.log.map((e) => e.text), ["Start.", "Buy a ship", "Paulie sells you a caravel.", "Look around", "Later."]);
+  assert.equal(fixed.ship.type, "caravel");
+  assert.equal(fixed.location, "shells");
+  assert.equal(fixed.player.berries, s.player.berries - 50);
+});
+
+test("a described ship ('Sturdy Caravel') becomes that ship type", () => {
+  const s = newGame(randomCharacter());
+  assert.equal(applyResult(s, { narration: "x", ship: "Sturdy Caravel (hull 80/80)" }, "a").ship.type, "caravel");
+  assert.equal(applyResult(s, { narration: "x", ship: "a gleaming Adam Wood Brig" }, "a").ship.type, "adam");
+  assert.equal(applyResult(s, { narration: "x", ship: "battered but afloat" }, "a").ship.type, "rowboat");
 });

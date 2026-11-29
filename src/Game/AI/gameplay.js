@@ -44,7 +44,7 @@ import {
 import { dedupeGeneratedEvents } from "../../runtime/eventDedup.js";
 import { difficultyDirective } from "../../runtime/difficulty.js";
 import { MAP_SETTING_KEYS, getMapSetting } from "../../runtime/mapSettings.js";
-import { quoteBareKeys } from "./jsonRepair.js";
+import { repairLooseJson } from "./jsonRepair.js";
 
 const CHAT_HINT_PATTERNS = [
   /\bchat\b/i,
@@ -236,8 +236,8 @@ const lenientJsonParse = (value) => {
   const repaired = value
     .replace(/[“”]/g, '"')
     .replace(/,\s*([}\]])/g, "$1");
-  // Last resort: models sometimes write JS-style bare keys (`notoriety: 1`).
-  return maybeJsonParse(repaired) || maybeJsonParse(quoteBareKeys(repaired));
+  // Last resort: models sometimes write JS-isms (bare keys, `-50,000`).
+  return maybeJsonParse(repaired) || maybeJsonParse(repairLooseJson(repaired));
 };
 
 // Every balanced top-level {...} or [...] block in the text, string-aware, in

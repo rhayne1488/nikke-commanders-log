@@ -275,6 +275,11 @@ export function applyResult(state, result, actionText) {
   }
   if (str(result.ship, 120)) s.ship.note = str(result.ship, 120);
   if (str(result.ship_name, 60)) s.ship.name = str(result.ship_name, 60);
+  // Models often just describe the ship ("Sturdy Caravel"); recognise the type from that too.
+  const described = String(result.ship || "");
+  const newShip = SHIPS.find((x) => x.id === result.ship_type)
+    || [...SHIPS].sort((a, b) => b.name.length - a.name.length).find((x) => x.id !== "rowboat" && new RegExp(`\\b${x.name}\\b`, "i").test(described));
+  if (newShip && newShip.id !== s.ship.type) s.ship = { ...s.ship, type: newShip.id, hull: newShip.hull, maxHull: newShip.hull };
   if (str(result.crew_name, 60)) s.crewName = str(result.crew_name, 60);
   s.ship.hull = clamp(s.ship.hull - clamp(Math.round(num(result.ship_damage)), -s.ship.maxHull, s.ship.maxHull), 0, s.ship.maxHull);
 

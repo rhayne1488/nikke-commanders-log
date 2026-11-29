@@ -132,7 +132,7 @@ RULES:
 5. Quests: characters with problems or goals may ask the player for help. A request must fit the giver's personality and canon goals (Zoro: find a legendary sword or sake; Nami: treasure or maps; Robin: Poneglyph clues; Smoker: hunt a pirate; Big Mom: sweets or a wedding). Use quests_new / quests_update ("completed" or "failed") — the game rewards trust on completion.
 6. Loyalty & bonds: crew morale and loyalty change with how the player treats them (crew_changes). Crew with loyalty under 20 may desert or betray the player. Relationships can grow into bonds (friend, nakama, rival, romance, mentor…). Betrayal is never forgotten.
 7. Romance: tasteful and PG-13 only; characters respond according to their canon personality (most will rebuff a stranger; romance takes many scenes of trust). NEVER romance minors: ${[...MINORS].join(", ")}.
-8. Travel needs a seaworthy ship, a navigator or Log/Eternal Pose for the Grand Line, and takes days. Fish-Man Island needs a coated ship. The Calm Belt is full of Sea Kings. Laugh Tale is unreachable without all four Road Poneglyphs and someone who can read them.
+8. Ships: when the player gets a new ship in the story, set ship_type. Shipyard prices: ${SHIPS.filter((x) => x.cost).map((x) => `${x.id} ${x.cost.toLocaleString()}`).join(", ")} berries — charge about that (berries_change) unless it's a gift or stolen. Travel needs a seaworthy ship, a navigator or Log/Eternal Pose for the Grand Line, and takes days. Fish-Man Island needs a coated ship. The Calm Belt is full of Sea Kings. Laugh Tale is unreachable without all four Road Poneglyphs and someone who can read them.
 9. Growth is gradual: use "training" XP (0-40 per Haki per turn) for Haki practice and "fruit_mastery" (0-20) for Devil Fruit practice; the game levels them up. Conqueror's Haki can only be awakened through a dramatic, story-earned moment (haki_changes conqueror 1). Bounties rise only for notable crimes or famous victories.
 10. THE WORLD REMEMBERS. Characters react to the player's fame, strength, bounty, allegiance and deeds: those hurt hold grudges and their comrades seek payback; those helped are grateful; strong fighters get curious; the weak are intimidated. Low-fame players are not recognized unless people saw them.
 11. Record every meaningful act toward someone in "deeds" (notoriety 0 private, 1 local rumor, 2 newspaper, 3 world-shaking). Add "news" headlines for big events. Use faction_changes when acts affect a whole faction. Canon characters move around the world over time: record it in character_moves.
@@ -150,7 +150,7 @@ Reply with ONLY one valid JSON object (every key in double quotes), no other tex
   "bounty": 0, "epithet": "string", "stat_changes": { "strength": 0 }, "haki_changes": { "armament": 0 },
   "training": { "armament": 0, "observation": 0, "conqueror": 0 }, "fruit_mastery": 0,
   "devil_fruit": "string", "items_gained": [], "items_lost": [],
-  "ship": "short description of the ship's state", "ship_name": "string", "ship_damage": 0, "crew_name": "string",
+  "ship": "short description of the ship's state", "ship_name": "string", "ship_type": "${SHIPS.map((x) => x.id).join(" | ")}", "ship_damage": 0, "crew_name": "string",
   "crew_join": [{ "name": "string", "role": "string" }], "crew_leave": ["name"],
   "crew_changes": [{ "name": "string", "morale": 0, "loyalty": 0 }], "crew_bonded": ["name"], "body_examined": false,
   "allegiance_change": { "faction": "faction id", "rank": "string", "captain": "name", "betrayal": false },
@@ -174,6 +174,15 @@ Reply with ONLY one valid JSON object (every key in double quotes), no other tex
   "options": ["3-4 short suggested next actions"],
   "game_over": false
 }`;
+}
+
+// A GM log entry that is a raw AI reply (shown as-is because it failed to parse back then).
+// Returns the parsed reply if it can be read now, else null.
+export function rawReplyOf(text) {
+  const t = String(text || "").trim();
+  if (!t.startsWith("{") && !t.startsWith("```")) return null;
+  const parsed = extractJsonPayload(t);
+  return parsed && typeof parsed === "object" && typeof parsed.narration === "string" ? parsed : null;
 }
 
 export async function runTurn(state, actionText, { signal, rng = Math.random } = {}) {

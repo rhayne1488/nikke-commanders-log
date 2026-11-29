@@ -3,7 +3,7 @@
 // tests); the AI only narrates. Pure JS.
 import { CHARACTERS } from "./data/characters.js";
 import { LOCATIONS, RANDOM_FRUITS } from "./data/world.js";
-import { clamp, fameOf, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
+import { applyResult, clamp, fameOf, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -127,4 +127,15 @@ export function applyEventResult(state, result) {
     s.bigEvent = null;
   }
   return s;
+}
+
+// Re-applies a turn whose reply was shown raw because it failed to parse at the time (now
+// repairable). Its changes apply to the current state and the raw log entry is replaced in place
+// by the narration.
+export function applyMissedTurn(state, index, parsed) {
+  const before = state.log.length;
+  const next = applyEventResult(applyResult(state, parsed, ""), parsed);
+  const added = next.log.slice(before);
+  next.log = [...next.log.slice(0, index), ...added, ...next.log.slice(index + 1, before)];
+  return next;
 }

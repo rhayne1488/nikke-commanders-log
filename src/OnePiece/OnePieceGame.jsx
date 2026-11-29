@@ -6,10 +6,10 @@ import { CHARACTERS } from "./data/characters.js";
 import {
   AFFILIATIONS, CANON_FRUITS, DREAMS, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES,
 } from "./data/world.js";
-import { runTurn } from "./engine.js";
+import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
-import { ARC_STAGES } from "./events.js";
+import { ARC_STAGES, applyMissedTurn } from "./events.js";
 import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, deleteSlot, eatFruit, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
@@ -177,6 +177,19 @@ function exportSave(state) {
   a.download = `grand-line-${state.player.name.replace(/[^\w-]+/g, "_")}-day${state.day}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// A story entry. Raw AI replies that failed to parse back then get an "apply" button.
+function GmEntry({ text, busy, onApply }) {
+  const raw = rawReplyOf(text);
+  if (!raw) return <ReactMarkdown>{text}</ReactMarkdown>;
+  return (
+    <div className="op-card op-alert">
+      <p className="op-muted"><small>This turn's reply came back garbled, so its changes were never applied.</small></p>
+      <ReactMarkdown>{raw.narration}</ReactMarkdown>
+      <button disabled={busy} onClick={() => onApply(raw)}>Apply Missed Changes</button>
+    </div>
+  );
 }
 
 // Island coordinates are static, so labels are placed once.
@@ -467,7 +480,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         <div className="op-log" aria-live="polite" aria-busy={busy}>
           {state.log.map((e, i) => (
             <div key={i} className={e.role === "gm" ? "op-gm" : "op-you"}>
-              {e.role === "gm" ? <ReactMarkdown>{e.text}</ReactMarkdown> : <p>▶ {e.text}</p>}
+              {e.role === "gm" ? <GmEntry text={e.text} busy={busy} onApply={(parsed) => setState(applyMissedTurn(state, i, parsed))} /> : <p>▶ {e.text}</p>}
             </div>
           ))}
           {busy && <p className="op-muted">The Game Master is writing…</p>}
