@@ -1,7 +1,7 @@
 // Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
 import { useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
-import { FATES, MOVES, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
+import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
 import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
@@ -282,7 +282,7 @@ export function Training({ state }) {
       {HAKI_KEYS.map((k) => (
         <Bar key={k} label={`${k[0].toUpperCase()}${k.slice(1)} Lv${p.haki[k]}`} value={p.haki[k] >= 5 ? 100 : state.training[k]} max={100} color="#7b2cbf" />
       ))}
-      {(p.haki.observation >= 4 || p.haki.conqueror >= 3) && <p className="op-muted"><small>{[p.haki.observation >= 4 && "👁 Future Sight", p.haki.conqueror >= 3 && "👑 Overwhelming Conqueror's"].filter(Boolean).join(" · ")}</small></p>}
+      {(p.haki.armament >= 2 || p.haki.observation >= 4 || p.haki.conqueror >= 3) && <p className="op-muted"><small>{[p.haki.armament >= 2 && `🛡 Armament coats all attacks (+${Math.round((armamentCoat(p) - 1) * 100)}%)`, p.haki.observation >= 4 && "👁 Future Sight", p.haki.conqueror >= 3 && "👑 Overwhelming Conqueror's"].filter(Boolean).join(" · ")}</small></p>}
       {p.fruit && <Bar label={state.training.awakened ? "Fruit AWAKENED" : "Fruit mastery"} value={state.training.fruit} max={100} color="#f77f00" />}
     </>
   );

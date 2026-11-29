@@ -150,7 +150,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
     } else if (crit || atk >= def) {
       let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1)) * (1 + gear.dmg);
-      dmg *= sm.dmg;
+      dmg *= sm.dmg * armamentCoat(pl);
       if (crit) dmg *= 2;
       if (c.intent === "guard") dmg /= 2;
       dmg = Math.round(dmg);
@@ -360,3 +360,6 @@ export function statEffects(player) {
     crewHit: Math.floor(m("charisma") / 2),               // CHA: your crew fights better for you
   };
 }
+
+// Trained Armament Haki coats every attack on its own: +10% damage per level above 1.
+export const armamentCoat = (player) => 1 + 0.1 * Math.max(0, (player.haki?.armament || 0) - 1);

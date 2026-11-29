@@ -1179,3 +1179,16 @@ test("every character has a gender for the Codex filter", () => {
   assert.equal(CHARACTERS.find((c) => c.name === "Nami").gender, "female");
   assert.equal(CHARACTERS.find((c) => c.name === "Emporio Ivankov").gender, "other");
 });
+
+test("trained Armament Haki coats every attack passively", async () => {
+  const { startCombat, combatRound, armamentCoat } = await import("./combat.js");
+  const base = newGame({ ...randomCharacter(), fruit: "" });
+  const at = (lvl) => ({ ...base, player: { ...base.player, haki: { armament: lvl, observation: 0, conqueror: 0 } } });
+  assert.equal(armamentCoat(at(1).player), 1, "level 1: only lets you hit Logia");
+  assert.ok(Math.abs(armamentCoat(at(3).player) - 1.2) < 1e-9);
+  // Same rolls, plain Strike: level 3 hits harder than level 1. (Power differs with Haki, so compare the coat only.)
+  const dmg = (s) => { let i = 0; const r = combatRound(startCombat(s, { name: "Foe", power: 10 }), "strike", () => [0.9, 0.0, 0.5, 0.5, 0.5][i++ % 5]); return r.combat.oppMaxHp - r.combat.oppHp; };
+  const one = dmg(at(1));
+  const three = dmg({ ...at(3), player: { ...at(3).player, level: at(1).player.level } });
+  assert.ok(three > one, `${three} > ${one}`);
+});
