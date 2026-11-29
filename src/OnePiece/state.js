@@ -285,6 +285,8 @@ export function migrate(raw) {
   s.bigEvent = s.bigEvent && typeof s.bigEvent.title === "string" ? s.bigEvent : null;
   s.lastBigEventDay = num(s.lastBigEventDay);
   s.bountyJump = s.bountyJump && typeof s.bountyJump.to === "number" ? s.bountyJump : null;
+  // Repair saves where a stale AI figure overwrote a raise that the poster already announced.
+  if (s.bountyJump && s.bountyJump.to > s.player.bounty) s.player.bounty = s.bountyJump.to;
   if (!s.control || typeof s.control !== "object" || Array.isArray(s.control)) s.control = {};
   if (!Array.isArray(s.cast)) s.cast = [];
   if (typeof s.arrivedDay !== "number") s.arrivedDay = s.day;
@@ -385,9 +387,12 @@ export function applyResult(state, result, actionText) {
   // A bounty rise pops a new wanted poster; the next turn tells the GM so people react.
   if (s.bountyJump?.told && s.bountyJump.seen) s.bountyJump = null; // keep it until the poster was shown
   if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "" && !isWarlord(s)) {
+    // Bounties only go up: the AI sometimes repeats an older figure, which must not undo a raise.
     const next = Math.round(num(result.bounty));
-    if (next > p.bounty) s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
-    p.bounty = next;
+    if (next > p.bounty) {
+      s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
+      p.bounty = next;
+    }
   }
   if (str(result.epithet, 60)) p.epithet = str(result.epithet, 60);
   const notes = []; // game-decided outcomes, shown right after this turn's narration

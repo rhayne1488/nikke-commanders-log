@@ -1097,3 +1097,14 @@ test("victories raise the bounty by the foe's strength and fame; stats matter in
   assert.ok(a.dmg > b.dmg && a.hit > b.hit && a.taken < b.taken && a.critOn < b.critOn && a.crewHit > b.crewHit);
   assert.equal(a.critOn, 18, "INT 18 (+4) crits on 18+");
 });
+
+test("a stale bounty from the AI can't undo a raise", async () => {
+  const { migrate } = await import("./state.js");
+  let s = newGame({ ...randomCharacter(), affiliation: "Rookie Pirate (own crew)" });
+  s = applyResult(s, { narration: "x", bounty: 200000000 }, "a");
+  assert.equal(s.player.bounty, 200000000);
+  s = applyResult(s, { narration: "y", bounty: 120000000 }, "b");
+  assert.equal(s.player.bounty, 200000000, "the AI repeated an old number");
+  const broken = { ...s, player: { ...s.player, bounty: 120000000 }, bountyJump: { from: 120000000, to: 200000000, day: 1, told: true, seen: false } };
+  assert.equal(migrate(broken).player.bounty, 200000000, "old saves are repaired on load");
+});
