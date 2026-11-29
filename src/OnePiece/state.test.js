@@ -691,3 +691,23 @@ test("recruiting is dice: crews aren't an automatic no, but loyal crews are hard
   assert.equal(recruitChance({ ...s, era: "roger" }, "Nico Robin"), 0);
   assert.equal(recruitChance(s, "Portgas D. Ace"), 0);
 });
+
+test("loose AI names map to the roster; crewmates follow you", async () => {
+  const { canonName, whereOf, findCharacter, migrate } = await import("./state.js");
+  assert.equal(canonName("Nami (Cat Burglar)"), "Nami");
+  assert.equal(canonName("nami"), "Nami");
+  assert.equal(canonName("Cat Burglar Nami"), "Nami");
+  assert.equal(canonName("Black Leg Sanji"), "Vinsmoke Sanji");
+  assert.equal(canonName("Trafalgar Law"), "Trafalgar D. Water Law");
+  assert.equal(canonName("Charlotte"), "Charlotte", "ambiguous: left alone");
+  assert.equal(canonName("Some Random Pirate"), "Some Random Pirate");
+  let s = { ...newGame({ ...randomCharacter(), era: "romance" }), location: "cocoyasi" };
+  s = applyResult(s, { narration: "x", present_characters: ["Nami (Cat Burglar)", "Nami"], crew_join: [{ name: "Cat Burglar Nami", role: "Navigator" }], relationship_changes: [{ name: "nami", change: 30 }] }, "a");
+  assert.deepEqual(s.present, ["Nami"], "one Nami, not two");
+  assert.deepEqual(s.crew.map((m) => m.name), ["Nami"]);
+  assert.equal(s.relations.Nami.attitude, 30);
+  const moved = { ...s, location: "loguetown" };
+  assert.equal(whereOf(moved, findCharacter("Nami", "romance")), "loguetown", "crewmates sail with you");
+  const old = { ...s, present: ["Nami (Cat Burglar)", "Nami"] };
+  assert.deepEqual(migrate(old).present, ["Nami"], "old saves are cleaned up on load");
+});

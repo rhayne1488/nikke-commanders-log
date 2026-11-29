@@ -261,7 +261,7 @@ function CharacterCard({ c, state, act, busy, onFight }) {
   return (
     <div className="op-card">
       <div className="op-row-between"><b>{c.name}</b><span className="op-muted op-num">power {c.power}</span></div>
-      <div className="op-muted">{c.epithet && `“${c.epithet}” · `}{FACTIONS[c.faction]?.name} · {loc === "deceased" ? "deceased" : LOCATIONS[loc]?.name || "whereabouts unknown"}{c.bounty ? ` · ${berries(c.bounty)}` : ""}</div>
+      <div className="op-muted">{c.epithet && `“${c.epithet}” · `}{isCrew ? `Your crew · ${state.crew.find((m) => m.name === c.name).role} (formerly ${FACTIONS[c.faction]?.name})` : FACTIONS[c.faction]?.name} · {loc === "deceased" ? "deceased" : LOCATIONS[loc]?.name || "whereabouts unknown"}{c.bounty ? ` · ${berries(c.bounty)}` : ""}</div>
       <p>{c.personality}</p>
       {c.abilities && <p className="op-muted"><span aria-hidden="true">⚔ </span>{c.abilities}</p>}
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
@@ -443,7 +443,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
     });
     inputRef.current?.focus();
   };
-  const nearby = rosterFor(state.era).filter((c) => whereOf(state, c) === state.location && !state.present.includes(c.name));
+  const nearby = rosterFor(state.era).filter((c) => whereOf(state, c) === state.location && !state.present.includes(c.name) && !state.crew.some((m) => m.name === c.name));
   const present = state.present.map((n) => findCharacter(n, state.era) || { name: n, epithet: "", faction: "independent", loc: state.location, bounty: 0, power: 0, personality: "Not in the codex.", abilities: "" });
   const sel = LOCATIONS[selectedLoc];
   const selCard = sel && (

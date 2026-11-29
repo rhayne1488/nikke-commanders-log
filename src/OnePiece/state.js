@@ -32,6 +32,32 @@ export function rosterFor(era = "present") {
   }
   return ROSTERS.get(era).list;
 }
+// The AI often writes names loosely ("Nami (Cat Burglar)", "Black Leg Sanji"). Map them to the roster
+// name when exactly one character clearly matches; otherwise keep what it wrote.
+const nameKey = (n) => String(n || "").toLowerCase().replace(/\(.*?\)|["“”]/g, " ").replace(/[^a-z0-9.' -]+/g, " ").replace(/\s+/g, " ").trim();
+export function canonName(name, era = "present") {
+  const raw = String(name || "").trim();
+  if (!raw) return raw;
+  const direct = findCharacter(raw, era);
+  if (direct) return direct.name;
+  const key = nameKey(raw);
+  if (key.length < 3) return raw;
+  const roster = rosterFor(era);
+  const exact = roster.find((c) => nameKey(c.name) === key);
+  if (exact) return exact.name;
+  const words = new Set(key.split(" "));
+  // Every word of a roster name appears in what the AI wrote ("Black Leg Sanji" ⊇ "Sanji" fails on
+  // "Vinsmoke", so also accept the roster name's last word when it's distinctive).
+  const hits = roster.filter((c) => {
+    const parts = nameKey(c.name).split(" ");
+    const roster = new Set(parts);
+    return parts.every((w) => words.has(w))
+      || (words.size >= 2 && [...words].every((w) => roster.has(w))) // "Trafalgar Law" ⊆ "Trafalgar D. Water Law"
+      || (parts.length > 1 && parts.at(-1).length > 3 && words.has(parts.at(-1)) && key.split(" ").length <= 4);
+  });
+  return hits.length === 1 ? hits[0].name : raw;
+}
+
 export const findCharacter = (name, era = "present") => {
   rosterFor(era);
   return ROSTERS.get(era).byName.get(String(name || "").toLowerCase()) || null;
@@ -257,6 +283,8 @@ export function migrate(raw) {
   s.bountyJump = s.bountyJump && typeof s.bountyJump.to === "number" ? s.bountyJump : null;
   if (!s.control || typeof s.control !== "object" || Array.isArray(s.control)) s.control = {};
   if (!Array.isArray(s.cast)) s.cast = [];
+  // Older saves may hold loose AI names ("Nami (Cat Burglar)") that showed up as duplicates.
+  s.present = [...new Set((Array.isArray(s.present) ? s.present : []).map((n) => canonName(n, s.era || "present")))];
   p.techniques = Array.isArray(p.techniques) ? p.techniques.filter((t) => t && typeof t.name === "string") : [];
   // Scene cards: older saves count what they already know as seen, so nothing floods in.
   if (!Array.isArray(s.visited)) s.visited = (raw.log?.length ? [s.location] : []);
@@ -382,23 +410,23 @@ export function applyResult(state, result, actionText) {
   const lost = new Set(strList(result.items_lost).map((x) => x.toLowerCase()));
   p.items = p.items.filter((i) => !lost.has(i.toLowerCase()));
 
-  const leaving = new Set(strList(result.crew_leave).map((x) => x.toLowerCase()));
+  const leaving = new Set(strList(result.crew_leave).map((x) => canonName(x, s.era).toLowerCase()));
   s.crew = s.crew.filter((m) => !leaving.has(m.name.toLowerCase()));
   for (const m of Array.isArray(result.crew_join) ? result.crew_join : []) {
-    const name = str(m?.name, 60);
+    const name = canonName(str(m?.name, 60), s.era);
     if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
       s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false });
     }
   }
   for (const m of Array.isArray(result.crew_changes) ? result.crew_changes : []) {
-    const member = s.crew.find((c) => c.name.toLowerCase() === str(m?.name, 60).toLowerCase());
+    const member = s.crew.find((c) => c.name.toLowerCase() === canonName(str(m?.name, 60), s.era).toLowerCase());
     if (!member) continue;
     member.morale = clamp(member.morale + clamp(Math.round(num(m.morale)), -30, 30), 0, 100);
     changeLoyalty(member, clamp(Math.round(num(m.loyalty)), -30, 30), s.era);
   }
   // Something big done for a crewmate (saving their life, freeing their home…) bonds them for life.
   for (const name of strList(result.crew_bonded)) {
-    const member = s.crew.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    const member = s.crew.find((c) => c.name.toLowerCase() === canonName(name, s.era).toLowerCase());
     if (member) bond(s, member);
   }
 
@@ -452,7 +480,7 @@ export function applyResult(state, result, actionText) {
   for (const q of Array.isArray(result.quests_new) ? result.quests_new : []) {
     const title = str(q?.title, 80);
     if (!title || s.quests.some((x) => x.title === title)) continue;
-    s.quests.push({ title, giver: str(q.giver, 60), goal: str(q.goal, 240), reward: str(q.reward, 120), status: "active", day: s.day });
+    s.quests.push({ title, giver: canonName(str(q.giver, 60), s.era), goal: str(q.goal, 240), reward: str(q.reward, 120), status: "active", day: s.day });
   }
   for (const u of Array.isArray(result.quests_update) ? result.quests_update : []) {
     const q = findActiveQuest(s, u?.title);
@@ -467,7 +495,7 @@ export function applyResult(state, result, actionText) {
     if (FACTIONS[id]) s.factions[id] = clamp((s.factions[id] || 0) + change, -100, 100);
   };
   for (const r of Array.isArray(result.relationship_changes) ? result.relationship_changes : []) {
-    const name = str(r?.name, 60);
+    const name = canonName(str(r?.name, 60), s.era);
     if (!name) continue;
     const change = clamp(Math.round(num(r.change)), -100, 100);
     const prev = s.relations[name] || { attitude: 0, note: "" };
@@ -488,7 +516,7 @@ export function applyResult(state, result, actionText) {
       day: s.day,
       text,
       kind: DEED_KINDS.includes(d.kind) ? d.kind : "other",
-      targets: strList(d.targets).slice(0, 6),
+      targets: strList(d.targets).slice(0, 6).map((t) => canonName(t, s.era)),
       notoriety: clamp(Math.round(num(d.notoriety)), 0, 3),
       location: s.location,
     });
@@ -497,7 +525,7 @@ export function applyResult(state, result, actionText) {
   for (const n of strList(result.news)) s.news.push({ day: s.day, text: n.slice(0, 240) });
   s.news = s.news.slice(-MAX_NEWS);
 
-  if (Array.isArray(result.present_characters)) s.present = strList(result.present_characters).slice(0, 12);
+  if (Array.isArray(result.present_characters)) s.present = [...new Set(strList(result.present_characters).map((n) => canonName(n, s.era)))].slice(0, 12);
   // Who's been on screen lately, so the GM can be told to vary the cast.
   s.cast = [...s.cast, ...s.present].slice(-40);
   for (const c of Array.isArray(result.control_changes) ? result.control_changes : []) {
@@ -562,7 +590,7 @@ export function memoryOf(state, name) {
 export const allPoneglyphs = (state) => Object.values(state.poneglyphs).every(Boolean);
 
 // Where a canon character is now: moves recorded during play override the roster.
-export const whereOf = (state, c) => state.whereabouts[c.name] || c.loc;
+export const whereOf = (state, c) => (state.crew?.some((m) => m.name === c.name) ? state.location : state.whereabouts[c.name] || c.loc);
 
 export const isWorldGov = (state) => WG_SIDE.has(state.allegiance.faction);
 

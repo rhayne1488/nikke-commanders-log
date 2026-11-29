@@ -33,7 +33,9 @@ function buildSystemPrompt(state) {
   const loc = LOCATIONS[state.location];
   const era = ERAS.find((e) => e.id === state.era) || ERAS[0];
   const locals = rosterFor(state.era).filter((c) => whereOf(state, c) === state.location).slice(0, 30);
-  const present = state.present.map((n) => findCharacter(n, state.era)).filter(Boolean);
+  // Crewmates are shown as the player's crew, not their old faction.
+  const present = state.present.map((n) => findCharacter(n, state.era)).filter(Boolean)
+    .map((c) => (state.crew.some((m) => m.name === c.name) ? { ...c, faction: "independent", epithet: `${c.epithet ? `${c.epithet}; ` : ""}now in the player's crew` } : c));
   const crew = state.crew.map((m) => {
     const c = findCharacter(m.name, state.era);
     const rule = loyaltyRule(m.name, state.era);
