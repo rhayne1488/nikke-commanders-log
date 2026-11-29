@@ -139,7 +139,7 @@ ${standings.join("\n") || "- neutral with everyone"}
 What characters here remember about the player:
 ${memories.join("\n") || "- nobody here knows the player personally"}
 
-${Object.keys(state.fates).length ? `FATES OF DEFEATED FOES (permanent — the dead stay dead): ${Object.entries(state.fates).slice(-15).map(([n, f]) => `${n}: ${f.status} (day ${f.day})`).join("; ")}
+${Object.keys(state.fates).length ? `FATES OF DEFEATED FOES (permanent — the dead stay dead): ${Object.entries(state.fates).filter(([, f], i, all) => f.status === "dead" || i >= all.length - 15).map(([n, f]) => `${n}: ${f.status} (day ${f.day})`).join("; ")}
 
 ` : ""}${overusedCast(state).length ? `CAST VARIETY: these characters have appeared a lot lately — bring in different people unless the story truly needs them: ${overusedCast(state).join(", ")}.
 

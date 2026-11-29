@@ -1192,3 +1192,18 @@ test("trained Armament Haki coats every attack passively", async () => {
   const three = dmg({ ...at(3), player: { ...at(3).player, level: at(1).player.level } });
   assert.ok(three > one, `${three} > ${one}`);
 });
+
+test("big events end on their own and killed foes never come back", async () => {
+  const { rollEvents } = await import("./events.js");
+  const { migrate, whereOf, findCharacter } = await import("./state.js");
+  const s = { ...newGame(randomCharacter()), day: 30, location: "water7" };
+  const reverie = { ...s, bigEvent: { id: "reverie", title: "The Reverie", desc: "x", day: 20, phase: "active", startsDay: 22 } };
+  assert.ok(rollEvents({ ...reverie, day: 27 }, () => 0.99).hints.some((h) => h.startsWith("WRAP UP")));
+  assert.equal(rollEvents({ ...reverie, day: 29 }, () => 0.99).state.bigEvent, null, "ends after 7 days");
+  const old = migrate({ ...s, bigEvent: { id: "reverie", title: "The Reverie", desc: "x", day: 3 } });
+  assert.equal(rollEvents(old, () => 0.99).state.bigEvent, null, "stuck events from old saves end too");
+
+  const dead = { ...s, fates: { Arlong: { status: "dead", day: 10 } } };
+  assert.equal(whereOf(dead, findCharacter("Arlong")), "deceased");
+  assert.ok(!applyResult(dead, { narration: "x", present_characters: ["Arlong", "Nami"] }).present.includes("Arlong"));
+});

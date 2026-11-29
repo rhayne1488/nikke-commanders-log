@@ -283,6 +283,7 @@ export function migrate(raw) {
   // Story arcs, fruit hunt, big events (see events.js).
   s.arc = s.arc && typeof s.arc.title === "string" ? s.arc : null;
   s.bigEvent = s.bigEvent && typeof s.bigEvent.title === "string" ? s.bigEvent : null;
+  if (s.bigEvent) { s.bigEvent.phase ||= "active"; s.bigEvent.startsDay = num(s.bigEvent.startsDay ?? s.bigEvent.day); } // older saves lacked these
   s.lastBigEventDay = num(s.lastBigEventDay);
   s.bountyJump = s.bountyJump && typeof s.bountyJump.to === "number" ? s.bountyJump : null;
   // Repair saves where a stale AI figure overwrote a raise that the poster already announced.
@@ -572,6 +573,7 @@ export function applyResult(state, result, actionText) {
   if (Array.isArray(result.present_characters)) {
     const wanted = [...new Set(strList(result.present_characters).map((n) => canonName(n, s.era)))];
     s.present = wanted.filter((name) => {
+      if (s.fates[name]?.status === "dead") return false; // killed foes stay dead
       const c = findCharacter(name, s.era);
       if (!c || s.crew.some((m) => m.name === name)) return true;
       if (state.present.includes(name) && state.location !== s.location) { s.whereabouts[name] = s.location; return true; } // travelling with you
@@ -656,7 +658,7 @@ export function memoryOf(state, name) {
 export const allPoneglyphs = (state) => Object.values(state.poneglyphs).every(Boolean);
 
 // Where a canon character is now: moves recorded during play override the roster.
-export const whereOf = (state, c) => (state.crew?.some((m) => m.name === c.name) ? state.location : state.whereabouts[c.name] || c.loc);
+export const whereOf = (state, c) => (state.fates?.[c.name]?.status === "dead" ? "deceased" : state.crew?.some((m) => m.name === c.name) ? state.location : state.whereabouts[c.name] || c.loc);
 
 export const isWorldGov = (state) => WG_SIDE.has(state.allegiance.faction);
 

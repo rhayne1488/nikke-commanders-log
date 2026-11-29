@@ -6,6 +6,7 @@ import { applyResult, clamp, controlOf, difficultyOf, isWarlord, powerOf, runFle
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
+const EVENT_DAYS = 7; // an active big event ends on its own after this many days
 
 // Big events brew for a few days (omens, rumors) before they begin, and only happen where they
 // make sense for whoever rules the island.
@@ -136,6 +137,15 @@ export function rollEvents(state, rng = Math.random) {
   if (s.bigEvent?.phase === "brewing" && s.day >= s.bigEvent.startsDay) {
     s.bigEvent.phase = "active";
     hints.push(`BIG EVENT BEGINS: ${s.bigEvent.title} — ${s.bigEvent.desc} Make it dramatic and let the player's choices shape how it ends.`);
+  } else if (s.bigEvent?.phase === "active" && s.day - s.bigEvent.startsDay >= EVENT_DAYS) {
+    // The GM forgot to close it: the event runs its course without the player.
+    s.majorEvents.push({ title: s.bigEvent.title, outcome: "It ran its course.", day: s.day });
+    s.news.push({ day: s.day, text: `${s.bigEvent.title.toUpperCase()} IS OVER.` });
+    hints.push(`BIG EVENT OVER: ${s.bigEvent.title} has ended. Mention its aftermath briefly; don't continue it.`);
+    s.lastBigEventDay = s.day;
+    s.bigEvent = null;
+  } else if (s.bigEvent?.phase === "active" && s.day - s.bigEvent.startsDay >= EVENT_DAYS - 2) {
+    hints.push(`WRAP UP: ${s.bigEvent.title} must end now. Resolve it this turn and set big_event_end.`);
   } else if (s.bigEvent?.phase === "brewing") {
     hints.push(`BREWING (starts in about ${s.bigEvent.startsDay - s.day} days): ${s.bigEvent.omen} Drop small signs of it; don't start it yet.`);
   } else if (!s.bigEvent && s.day >= 10 && s.day - num(s.lastBigEventDay) >= 20 && rng() < 0.04) {
