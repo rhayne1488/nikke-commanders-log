@@ -5,7 +5,7 @@ import {
   BONDS, CREW_ROLES, ERAS, FACTIONS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, rollEvents } from "./events.js";
@@ -72,6 +72,7 @@ function buildSystemPrompt(state) {
   return `You are the Game Master of an open-world role-playing game set in the world of the anime/manga ONE PIECE. Narrate vividly in the spirit of the series: adventure, humor, friendship, loyalty, betrayal, love, dreams, and real danger.
 
 ERA: ${era.label}. ${era.note}
+DIFFICULTY: ${difficultyOf(state).label} — ${difficultyOf(state).desc} Tune danger, enemy competence and luck to match.
 The character lists below are already adjusted to this era (who is alive, a child, on which crew, where). Follow canon for this era for anyone else too: nobody may appear who is dead or not yet born in it, and crews only contain members who had joined by then.
 
 THE PLAYER CHARACTER (the player controls ONLY this person):

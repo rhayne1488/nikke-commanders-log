@@ -410,3 +410,11 @@ export const TACTICS = [
   { id: "study", label: "Study their fighting style", stat: "intellect", desc: "Success: you read their moves for 3 rounds. Failure: nothing learned." },
   { id: "taunt", label: "Taunt them into a mistake", stat: "charisma", desc: "Success: they attack wildly (−3 to hit) for 3 rounds. Failure: they get focused (+2 to hit)." },
 ];
+
+// ── Difficulty (chosen at character creation). ──
+export const DIFFICULTIES = [
+  { id: "easy", label: "Easy — Calm Seas", xp: 1.5, enemyDmg: 0.7, enemyHit: -2, heat: 0.5, odds: 10, deathOnLoss: 0, desc: "More XP, softer enemies, fewer Marines. For enjoying the story." },
+  { id: "normal", label: "Normal — Grand Line", xp: 1, enemyDmg: 1, enemyHit: 0, heat: 1, odds: 0, deathOnLoss: 0, desc: "The intended balance." },
+  { id: "hard", label: "Hard — New World", xp: 0.8, enemyDmg: 1.25, enemyHit: 1, heat: 1.4, odds: -10, deathOnLoss: 0, desc: "Slower growth, tougher enemies, a watchful Navy." },
+  { id: "legendary", label: "Legendary — Pirate King's Road", xp: 0.6, enemyDmg: 1.5, enemyHit: 2, heat: 1.8, odds: -15, deathOnLoss: 0.35, desc: "Brutal. Losing a fight can kill you." },
+];

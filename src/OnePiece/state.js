@@ -4,7 +4,7 @@ import { CHARACTERS } from "./data/characters.js";
 import { ERA_CHANGES } from "./data/eras.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  CHARACTER_LOYALTY, CONTROL, LOYALTY_RULES, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+  CHARACTER_LOYALTY, CONTROL, DIFFICULTIES, LOYALTY_RULES, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -119,7 +119,7 @@ export const hakiCap = (level) => Math.min(5, 1 + Math.floor((level || 1) / 4));
 export function gainXp(s, amount) {
   const p = s.player;
   if (amount <= 0 || p.level >= MAX_LEVEL) return 0;
-  p.xp += Math.round(amount);
+  p.xp += Math.round(amount * difficultyOf(s).xp);
   let gained = 0;
   while (p.level < MAX_LEVEL && p.xp >= xpToNext(p.level)) {
     p.xp -= xpToNext(p.level);
@@ -199,6 +199,7 @@ export function newGame(form) {
     rival: { name: `${pick(FIRST)} ${pick(LAST)}`, epithet: pick(EPITHETS), attitude: "rival", seen: false },
     version: SAVE_VERSION,
     era: form.era || "present",
+    difficulty: DIFFICULTIES.some((d) => d.id === form.difficulty) ? form.difficulty : "normal",
     day: 1,
     location: islandsFor(form.origin).includes(form.start) ? form.start : ORIGIN_START[form.origin] || "dawn",
     player: {
@@ -284,6 +285,7 @@ export function migrate(raw) {
   if (!s.control || typeof s.control !== "object" || Array.isArray(s.control)) s.control = {};
   if (!Array.isArray(s.cast)) s.cast = [];
   if (typeof s.arrivedDay !== "number") s.arrivedDay = s.day;
+  if (!DIFFICULTIES.some((d) => d.id === s.difficulty)) s.difficulty = "normal";
   // Older saves may hold loose AI names ("Nami (Cat Burglar)") that showed up as duplicates.
   s.present = [...new Set((Array.isArray(s.present) ? s.present : []).map((n) => canonName(n, s.era || "present")))];
   p.techniques = Array.isArray(p.techniques) ? p.techniques.filter((t) => t && typeof t.name === "string") : [];
@@ -839,7 +841,7 @@ export function recruitChance(state, name) {
   const rel = state.relations[name] || { attitude: 0, bond: "" };
   const cohesion = c ? COHESION[c.faction] ?? 30 : 0;
   const gap = c ? Math.max(0, c.power - powerOf(state.player)) : 0;
-  return clamp(Math.round(20 + rel.attitude * 0.6 + (BOND_PULL[rel.bond] || 0) + fameOf(state).score / 4 - cohesion - gap), 0, 95);
+  return clamp(Math.round(20 + rel.attitude * 0.6 + (BOND_PULL[rel.bond] || 0) + fameOf(state).score / 4 - cohesion - gap + difficultyOf(state).odds), 0, 95);
 }
 
 export const recruitWait = (state, name) => Math.max(0, (state.recruitTries[name] ?? -99) + RECRUIT_COOLDOWN - state.day);
@@ -901,3 +903,5 @@ export function crewShare(s, m) {
   const deeds = s.deeds.filter((d) => d.notoriety >= 2 && d.text.includes(m.name)).length;
   return clamp(0.05 + power / 200 + deeds * 0.05, 0.05, 0.9);
 }
+
+export const difficultyOf = (s) => DIFFICULTIES.find((d) => d.id === s?.difficulty) || DIFFICULTIES[1];

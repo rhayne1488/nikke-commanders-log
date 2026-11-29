@@ -210,3 +210,7 @@
 .op-card-head { display: flex; gap: 8px; align-items: flex-start; }
 .op-card-head > .op-row-between { flex: 1; min-width: 0; }
 .op-thumb, .op-card-head > .op-portrait { width: 44px; height: 55px; flex-shrink: 0; border-radius: 6px; object-fit: cover; object-position: top; }
+.op-intent { margin: 0; padding: 0.3rem 0.5rem; border-radius: 6px; background: #133a60; font-size: 0.9rem; }
+.op-intent-charge { background: #4a3a12; color: #ffd166; }
+.op-intent-unleash { background: #5a1620; color: #ffb3c1; font-weight: bold; }
+.op-intent-guard { background: #1d3b5a; }

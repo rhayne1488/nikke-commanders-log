@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import {
-  AFFILIATIONS, CANON_FRUITS, CONTROL_COLOR, DREAMS, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
+  AFFILIATIONS, CANON_FRUITS, CONTROL_COLOR, DIFFICULTIES, DREAMS, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat } from "./combat.js";
@@ -149,6 +149,8 @@ function Creator({ onStart, onBack }) {
         </label>
         {form.fruit && !canon && <label>Fruit Name<input name="op-fruit" autoComplete="off" value={form.fruit} onChange={set("fruit")} /></label>}
         <label className="op-wide">Era<select value={form.era} onChange={set("era")}>{ERAS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select></label>
+        <label className="op-wide">Difficulty<select value={form.difficulty || "normal"} onChange={set("difficulty")}>{DIFFICULTIES.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</select>
+          <small className="op-muted">{DIFFICULTIES.find((d) => d.id === (form.difficulty || "normal")).desc}</small></label>
       </div>
       {canon && <p className="op-muted">🍇 {canon[1]} — {canon[3]}. In your story, {canon[2]} never ate it.</p>}
       {RACES.find((r) => r.id === form.race)?.note && <p className="op-muted">{RACES.find((r) => r.id === form.race).note}</p>}
@@ -160,7 +162,7 @@ function Creator({ onStart, onBack }) {
       </div>
       <div className="op-row">
         <button onClick={onBack}>Back</button>
-        <button onClick={() => setForm(randomCharacter())}><span aria-hidden="true">🎲</span> Randomize</button>
+        <button onClick={() => setForm((f) => ({ ...randomCharacter(), difficulty: f.difficulty }))}><span aria-hidden="true">🎲</span> Randomize</button>
         <button className="op-primary" onClick={() => onStart(newGame({ ...form, name: form.name || randomCharacter().name }))}>Set Sail!</button>
       </div>
     </div>

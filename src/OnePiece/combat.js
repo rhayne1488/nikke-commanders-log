@@ -2,8 +2,8 @@
 // The AI only narrates the aftermath. rng is injectable for tests.
 import { FRUIT_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
-import { FACTIONS } from "./data/world.js";
-import { clamp, findCharacter, gainXp, isWorldGov, powerOf, statMod } from "./state.js";
+import { CANON_FRUITS, FACTIONS } from "./data/world.js";
+import { clamp, difficultyOf, findCharacter, gainXp, isWorldGov, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(60 + power * 1.5);
@@ -36,6 +36,37 @@ export function knownTechniques(state) {
   return out;
 }
 
+// What an enemy fights with: their signature move, and whether they have a Logia body (attacks pass
+// through unless you use Armament Haki). Canon fruit owners use their canon moves; if the player ate
+// that fruit in this timeline, the owner doesn't have it.
+export function enemyProfile(state, name) {
+  const c = findCharacter(name, state.era);
+  const row = CANON_FRUITS.find(([fruit, , owner]) => owner.split(" / ").includes(name)
+    && fruit !== state.player.fruit && !(state.player.extraFruits || []).includes(fruit));
+  const moves = row && FRUIT_TECHNIQUES[row[0]];
+  const head = (c?.abilities || "").split(/[;(]/)[0].trim();
+  // Their listed fruit is the one the player ate: they fight without it.
+  const lostFruit = [state.player.fruit, ...(state.player.extraFruits || [])].some((f) => f && head.startsWith(f));
+  const signature = moves ? moves.at(-1)[0] : head && !lostFruit ? `${head} — full power` : "Heavy Blow";
+  const logia = row ? /Logia/.test(row[1]) : !lostFruit && /Logia/.test(c?.abilities || "");
+  return { signature, logia };
+}
+
+const INTENT_TEXT = {
+  attack: () => "⚔ Getting ready to attack",
+  charge: (sig) => `⚡ Gathering power for ${sig}…`,
+  unleash: (sig) => `💥 About to unleash ${sig}! Defend to brace for it.`,
+  guard: () => "🛡 On guard — your hits will do half damage",
+};
+export const intentText = (c) => INTENT_TEXT[c.intent]?.(c.signature) || "";
+
+// What the enemy does next round. A charge is always followed by its release.
+function nextIntent(c, rng) {
+  if (c.intent === "charge") return "unleash";
+  const r = rng();
+  return r < 0.6 ? "attack" : r < 0.8 && c.intent !== "unleash" ? "charge" : "guard";
+}
+
 // Starts a fight. The chosen battle preparation is rolled first: d20 + stat modifier + half level
 // against 10 + foe power / 8. It helps on success and hurts on failure; the foe's power never changes.
 export function startCombat(state, { name, power }, tacticId = "headon", rng = Math.random) {
@@ -43,7 +74,10 @@ export function startCombat(state, { name, power }, tacticId = "headon", rng = M
   const pw = clamp(Math.round(Number(power) || 20), 1, 100);
   const pl = s.player;
   const pPow = powerOf(pl);
-  const c = { opponent: name, oppPower: pw, startPower: pPow, oppHp: oppMaxHp(pw), oppMaxHp: oppMaxHp(pw), round: 1, foresight: 0, used: {}, oppHit: 0, oppHitRounds: 0, ally: null, log: [`⚔ ${name} (power ${pw}) squares off against you!`], over: null };
+  const profile = enemyProfile(s, name);
+  const c = { opponent: name, oppPower: pw, startPower: pPow, oppHp: oppMaxHp(pw), oppMaxHp: oppMaxHp(pw), round: 1, foresight: 0, used: {}, oppHit: 0, oppHitRounds: 0, ally: null,
+    signature: profile.signature, logia: profile.logia, intent: "attack",
+    log: [`⚔ ${name} (power ${pw}) squares off against you!`, ...(profile.logia && pl.haki.armament < 1 ? [`⚠ ${name} has a Logia body — your attacks will pass right through without Armament Haki.`] : [])], over: null };
   const t = TACTICS.find((x) => x.id === tacticId && (!x.needsCrew || s.crew.length)) || TACTICS[0];
   if (t.stat) {
     const roll = d20(rng) + statMod(pl.stats[t.stat]) + Math.floor(pl.level / 2);
@@ -91,12 +125,21 @@ export function combatRound(state, moveId, rng = Math.random) {
     log.push("You brace yourself and catch your breath.");
   } else {
     if (tech) c.used[tech.name] = (c.used[tech.name] || 0) + 1;
-    const atk = d20(rng) + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0);
+    const roll = d20(rng);
+    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0);
     const def = d20(rng) + c.oppPower / 5;
-    if (atk >= def) {
-      const dmg = Math.round(baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1)));
+    const hakiHit = pl.haki.armament >= 1 || tech?.source === "haki" || moveId === "conqueror";
+    if (roll === 1) {
+      log.push(`🎲 Fumble! ${move.label} goes wide.`);
+    } else if (c.logia && !hakiHit) {
+      log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
+    } else if (roll === 20 || atk >= def) {
+      let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1));
+      if (roll === 20) dmg *= 2;
+      if (c.intent === "guard") dmg /= 2;
+      dmg = Math.round(dmg);
       c.oppHp = Math.max(0, c.oppHp - dmg);
-      log.push(`${move.label} lands for ${dmg} damage!`);
+      log.push(`${roll === 20 ? "🎲 CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!`);
     } else {
       log.push(`${move.label} misses — ${c.opponent} is too quick.`);
     }
@@ -127,21 +170,35 @@ export function combatRound(state, moveId, rng = Math.random) {
     const untouchable = obs >= 1 && c.oppPower <= pPow - 10;
     const dodge = c.foresight > 0 ? 6 : 0;
     const guard = moveId === "defend";
-    const atk = d20(rng) + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0);
+    const diff = difficultyOf(s);
+    const intent = c.intent || "attack";
+    const heavy = intent === "unleash";
+    const roll = d20(rng);
+    const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0);
     const def = d20(rng) + pPow / 5 + dodge + obs * 2 + (guard ? 3 : 0);
-    if (untouchable) {
+    if (intent === "charge") {
+      log.push(`${c.opponent} gathers power for ${c.signature}…`);
+    } else if (intent === "guard") {
+      log.push(`${c.opponent} keeps their guard up.`);
+    } else if (untouchable) {
       log.push(`Your Observation Haki reads every move — ${c.opponent} can't touch you.`);
-    } else if (atk >= def) {
-      let dmg = Math.round(6 + c.oppPower / 4);
-      if (guard) dmg = Math.round(dmg / 2);
+    } else if (roll !== 1 && (roll === 20 || atk >= def)) {
+      let dmg = (6 + c.oppPower / 4) * diff.enemyDmg * (heavy ? 2 : 1) * (roll === 20 ? 1.5 : 1);
+      if (guard) dmg *= heavy ? 0.25 : 0.5;
+      dmg = Math.round(dmg);
       pl.hp = Math.max(0, pl.hp - dmg);
-      log.push(`${c.opponent} hits you for ${dmg}!`);
+      log.push(`${roll === 20 ? "🎲 CRITICAL! " : ""}${heavy ? `${c.opponent} unleashes ${c.signature}` : `${c.opponent} hits you`} for ${dmg}${guard && heavy ? " (you braced for it)" : ""}!`);
     } else {
-      log.push(dodge || obs ? `You see it coming and slip past ${c.opponent}'s attack.` : `You dodge ${c.opponent}'s attack.`);
+      log.push(heavy ? `${c.signature} misses you by a hair!` : dodge || obs ? `You see it coming and slip past ${c.opponent}'s attack.` : `You dodge ${c.opponent}'s attack.`);
     }
+    c.intent = nextIntent(c, rng);
     if (c.foresight > 0) c.foresight -= 1;
     if (c.oppHitRounds > 0) c.oppHitRounds -= 1;
-    if (pl.hp <= 0) { c.over = "lost"; log.push("Everything goes black…"); }
+    if (pl.hp <= 0) {
+      c.over = "lost";
+      log.push("Everything goes black…");
+      if (rng() < difficultyOf(s).deathOnLoss) { c.died = true; s.pendingDeath = true; }
+    }
   }
 
   c.round += 1;
@@ -162,7 +219,7 @@ export function fateChance(state, fateId) {
   const gap = Math.max(0, c.oppPower - (c.startPower ?? powerOf(state.player)));
   const legend = Math.max(0, c.oppPower - 60);
   const help = fateId === "capture" && state.crew.length ? 10 : 0;
-  return clamp(Math.round((fateId === "capture" ? 75 : 85) - gap * 2 - legend * 1.5 + help), 5, 95);
+  return clamp(Math.round((fateId === "capture" ? 75 : 85) - gap * 2 - legend * 1.5 + help + difficultyOf(state).odds), 5, 95);
 }
 
 // Rolls the chosen fate; failure means they escape. Records it and applies the consequences.
@@ -198,7 +255,8 @@ export function decideFate(state, fateId, rng = Math.random) {
 // Text handed to the Game Master after the fight so it narrates consequences.
 export function combatSummary(state) {
   const c = state.combat;
-  const outcome = { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
+  const outcome = c.died ? `I was KILLED by ${c.opponent} — narrate my death and set game_over true`
+    : { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
   const used = Object.keys(c.used || {});
   return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
 }

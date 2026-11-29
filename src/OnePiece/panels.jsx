@@ -1,7 +1,7 @@
 // Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
 import { useState } from "react";
 import { CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS } from "./data/world.js";
-import { FATES, MOVES, combatRound, decideFate, fateChance, knownTechniques } from "./combat.js";
+import { FATES, MOVES, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
 import { HAKI_KEYS, assignRole, buyShip, buyUpgrade, completeQuest, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
@@ -24,6 +24,7 @@ export function Combat({ state, setState, onFinish, busy }) {
         <div className="op-row-between op-muted op-num"><span>Your power {powerOf(p)}</span><span>Round {c.round}</span><span>Their power {c.oppPower}</span></div>
         <Bar label="You" value={p.hp} max={p.maxHp} />
         <Bar label={c.opponent} value={c.oppHp} max={c.oppMaxHp} color="#ef476f" />
+        {!c.over && <p className={`op-intent op-intent-${c.intent}`} role="status"><b>{c.opponent}:</b> {intentText(c)}</p>}
         <ol className="op-combat-log" aria-live="polite">{c.log.slice(-8).map((l, i) => <li key={i}>{l}</li>)}</ol>
         {c.over === "won" && !c.fate ? (
           <div className="op-fates">

@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, RANDOM_FRUITS, WG_MEMBERS } from "./data/world.js";
-import { applyResult, clamp, controlOf, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
+import { applyResult, clamp, controlOf, difficultyOf, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -229,7 +229,7 @@ export function marineHeat(s) {
   const since = s.day - Math.min(...acts.map((d) => d.day));
   const prior = s.heatResponses?.loc === s.location ? s.heatResponses : null;
   if (since < 1 || (prior && s.day - prior.day < 5)) return { ...none, level: "low" };
-  const chance = clamp(((acts.length * 25 + since * 5) * marinePresence(s, s.location)) / 200, 0, 0.4);
+  const chance = clamp(((acts.length * 25 + since * 5) * marinePresence(s, s.location) * difficultyOf(s).heat) / 200, 0, 0.5);
   const tierIndex = Math.min(RESPONSE_TIERS.length - 1, prior?.count || 0);
   const level = chance < 0.12 ? "low" : chance < 0.25 ? "rising" : "high";
   return { chance, level, tier: RESPONSE_TIERS[tierIndex], tierIndex, days: since };

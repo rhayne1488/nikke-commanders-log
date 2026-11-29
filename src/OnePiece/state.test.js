@@ -826,3 +826,57 @@ test("Observation Haki is passive: weak foes can't hit, near-level foes rarely, 
   assert.ok(near < blind, `Haki makes near-level foes miss more (${near} vs ${blind})`);
   assert.ok(hits(seer, pPow + 30) > near, "a much stronger foe hits more often");
 });
+
+test("combat: crits, fumbles, enemy intents, Logia bodies, signature moves", async () => {
+  const { startCombat, combatRound, enemyProfile, intentText } = await import("./combat.js");
+  const s = newGame({ ...randomCharacter(), fruit: "" });
+  // Signature moves and Logia from canon data.
+  assert.deepEqual(enemyProfile(s, "Monkey D. Luffy"), { signature: "Gear Fourth: Kong Gun", logia: false });
+  assert.equal(enemyProfile(s, "Smoker").logia, true);
+  assert.equal(enemyProfile({ ...s, player: { ...s.player, fruit: "Moku Moku no Mi" } }, "Smoker").logia, false, "you ate his fruit");
+  // Logia: attacks pass through without Armament Haki.
+  let c = startCombat(s, { name: "Smoker", power: 20 });
+  c = combatRound(c, "strike", () => 0.99);
+  assert.equal(c.combat.oppHp, c.combat.oppMaxHp);
+  assert.ok(c.combat.log.some((l) => /passes straight through/.test(l)));
+  const armed = { ...s, player: { ...s.player, haki: { armament: 1, observation: 0, conqueror: 0 } } };
+  assert.ok(combatRound(startCombat(armed, { name: "Smoker", power: 20 }), "strike", () => 0.99).combat.oppHp < c.combat.oppMaxHp);
+  // Natural 20 = critical double damage; natural 1 = fumble.
+  const crit = combatRound(startCombat(s, { name: "Foe", power: 90 }), "strike", () => 0.99);
+  assert.ok(crit.combat.log.some((l) => /CRITICAL/.test(l)), "a 20 always hits");
+  const fumble = combatRound(startCombat(s, { name: "Foe", power: 5 }), "strike", () => 0);
+  assert.ok(fumble.combat.log.some((l) => /Fumble/.test(l)));
+  // A charge is telegraphed, then released; bracing takes a quarter.
+  const charged = { ...startCombat(s, { name: "Foe", power: 30 }) };
+  charged.combat = { ...charged.combat, intent: "charge" };
+  const r1 = combatRound(charged, "defend", () => 0.5);
+  assert.equal(r1.combat.intent, "unleash");
+  assert.match(intentText(r1.combat), /About to unleash/);
+  const hp = r1.player.hp;
+  let i = 0;
+  const r2 = combatRound(r1, "defend", () => [0.5, 0.95, 0.0, 0.5][i++ % 4]);
+  const braced = hp - r2.player.hp;
+  i = 0;
+  const r3 = combatRound(r1, "strike", () => [0.5, 0.0, 0.95, 0.0, 0.5][i++ % 5]);
+  assert.ok(braced < hp - r3.player.hp, `bracing (${braced}) beats taking it head-on (${hp - r3.player.hp})`);
+});
+
+test("difficulty changes XP, enemy damage, odds and can be lethal", async () => {
+  const { gainXp, recruitChance } = await import("./state.js");
+  const { startCombat, combatRound } = await import("./combat.js");
+  const easy = newGame({ ...randomCharacter(), difficulty: "easy" });
+  const legend = newGame({ ...randomCharacter(), difficulty: "legendary" });
+  assert.equal(newGame(randomCharacter()).difficulty, "normal");
+  const e = structuredClone(easy); gainXp(e, 100);
+  const l = structuredClone(legend); gainXp(l, 100);
+  assert.ok(e.player.level > l.player.level, "easy levels faster");
+  const rel = (s) => ({ ...s, relations: { Makino: { attitude: 40, note: "", bond: "" } } });
+  assert.ok(recruitChance(rel(easy), "Makino") > recruitChance(rel(legend), "Makino"));
+  // Legendary: a lost fight can kill.
+  let c = startCombat({ ...legend, player: { ...legend.player, hp: 1 } }, { name: "Foe", power: 60 });
+  let k = 0; // player fumbles, enemy rolls a 20, then the death roll comes up
+  c = combatRound(c, "strike", () => [0.01, 0.01, 0.99, 0.01, 0.5, 0.01][k++]);
+  assert.equal(c.combat.over, "lost");
+  assert.equal(c.pendingDeath, true);
+  assert.equal(applyResult(c, { narration: "x" }, "a").gameOver, true);
+});
