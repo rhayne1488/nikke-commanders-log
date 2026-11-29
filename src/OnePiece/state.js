@@ -4,7 +4,7 @@ import { CHARACTERS } from "./data/characters.js";
 import { ERA_CHANGES } from "./data/eras.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  CHARACTER_LOYALTY, CONTROL, DIFFICULTIES, LOYALTY_RULES, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+  CHARACTER_LOYALTY, CONTROL, DIFFICULTIES, LOYALTY_RULES, SHOP, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -286,6 +286,9 @@ export function migrate(raw) {
   if (!Array.isArray(s.cast)) s.cast = [];
   if (typeof s.arrivedDay !== "number") s.arrivedDay = s.day;
   if (!DIFFICULTIES.some((d) => d.id === s.difficulty)) s.difficulty = "normal";
+  p.gear = p.gear && typeof p.gear === "object" ? p.gear : {};
+  if (!s.calls || typeof s.calls !== "object") s.calls = {};
+  s.hakiTrial = typeof s.hakiTrial === "string" ? s.hakiTrial : null;
   // Older saves may hold loose AI names ("Nami (Cat Burglar)") that showed up as duplicates.
   s.present = [...new Set((Array.isArray(s.present) ? s.present : []).map((n) => canonName(n, s.era || "present")))];
   p.techniques = Array.isArray(p.techniques) ? p.techniques.filter((t) => t && typeof t.name === "string") : [];
@@ -459,8 +462,9 @@ export function applyResult(state, result, actionText) {
     const xp = Math.min(clamp(Math.round(num(v)), 0, 40), xpBudget);
     xpBudget -= xp;
     s.training[k] += xp;
-    if (s.training[k] >= 100 && p.haki[k] < hakiCap(p.level) && !levelled) { s.training[k] -= 100; p.haki[k] += 1; levelled = true; }
-    s.training[k] = p.haki[k] >= 5 ? 0 : Math.min(s.training[k], 99);
+    // 100 XP doesn't level you: it opens a trial fight you have to win (see combat.js).
+    if (s.training[k] >= 100 && p.haki[k] < hakiCap(p.level) && !levelled && !s.hakiTrial) { s.hakiTrial = k; levelled = true; }
+    s.training[k] = p.haki[k] >= 5 ? 0 : Math.min(s.training[k], p.haki[k] < hakiCap(p.level) ? 100 : 99);
   }
   if (p.fruit) {
     s.training.fruit = clamp(s.training.fruit + clamp(Math.round(num(result.fruit_mastery)), 0, 20), 0, 100);
@@ -905,3 +909,49 @@ export function crewShare(s, m) {
 }
 
 export const difficultyOf = (s) => DIFFICULTIES.find((d) => d.id === s?.difficulty) || DIFFICULTIES[1];
+
+// ── Market ──
+export const canShop = (s) => controlOf(s, s.location) !== null;
+export function buyItem(state, id) {
+  const item = SHOP.find((x) => x.id === id);
+  if (!item) throw new Error("Unknown item.");
+  if (!canShop(state)) throw new Error("There's no market on this island.");
+  if (item.slot && state.player.gear[item.slot] === id) throw new Error("You already have it.");
+  const s = spend(state, item.cost, item.name);
+  if (item.instant) for (const m of s.crew) m.morale = clamp(m.morale + 15, 0, 100);
+  else if (item.slot) s.player.gear[item.slot] = id;
+  else s.player.items.push(item.name);
+  s.log = [...s.log, { role: "gm", text: `_${item.instant ? `You throw a ${item.name.toLowerCase()} — the crew is in high spirits!` : `Bought: **${item.name}**.`}_` }];
+  return s;
+}
+export function applyMedkit(state) {
+  const s = structuredClone(state);
+  const i = s.player.items.indexOf("Medical Kit");
+  if (i < 0) return state;
+  s.player.items.splice(i, 1);
+  s.player.hp = Math.min(s.player.maxHp, s.player.hp + 40);
+  return s;
+}
+// Gear bonuses used in combat.
+export function gearBonus(player) {
+  const items = Object.values(player.gear || {}).map((id) => SHOP.find((x) => x.id === id)).filter(Boolean);
+  return { dmg: items.reduce((t, x) => t + (x.dmg || 0), 0), hit: items.reduce((t, x) => t + (x.hit || 0), 0), cuffs: !!player.gear?.cuffs };
+}
+
+// ── Den Den Mushi: call people who like you. A call for help sends them your way (travel time applies). ──
+export const CALL_COOLDOWN = 7;
+export function contacts(state) {
+  return Object.entries(state.relations)
+    .filter(([n, r]) => (r.attitude >= 40 || state.allies.includes(n)) && !state.crew.some((m) => m.name === n))
+    .filter(([n]) => { const c = findCharacter(n, state.era); return !c || !["deceased", "captured"].includes(whereOf(state, c)); })
+    .map(([n]) => n);
+}
+export const callWait = (state, name) => Math.max(0, (state.calls[name] ?? -99) + CALL_COOLDOWN - state.day);
+export function callForHelp(state, name) {
+  const s = structuredClone(state);
+  s.calls[name] = s.day;
+  const c = findCharacter(name, s.era);
+  const from = c ? whereOf(s, c) : null;
+  const days = LOCATIONS[from] && from !== s.location ? sendOnTheWay(s, name, from, s.location) : 0;
+  return { state: s, days };
+}

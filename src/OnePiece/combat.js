@@ -3,7 +3,7 @@
 import { FRUIT_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
 import { CANON_FRUITS, FACTIONS } from "./data/world.js";
-import { clamp, difficultyOf, findCharacter, gainXp, isWorldGov, powerOf, statMod } from "./state.js";
+import { clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(60 + power * 1.5);
@@ -78,6 +78,11 @@ export function startCombat(state, { name, power }, tacticId = "headon", rng = M
   const c = { opponent: name, oppPower: pw, startPower: pPow, oppHp: oppMaxHp(pw), oppMaxHp: oppMaxHp(pw), round: 1, foresight: 0, used: {}, oppHit: 0, oppHitRounds: 0, ally: null,
     signature: profile.signature, logia: profile.logia, intent: "attack",
     log: [`⚔ ${name} (power ${pw}) squares off against you!`, ...(profile.logia && pl.haki.armament < 1 ? [`⚠ ${name} has a Logia body — your attacks will pass right through without Armament Haki.`] : [])], over: null };
+  // Your two strongest crewmates fight alongside you.
+  c.squad = [...s.crew].map((m) => ({ name: m.name, power: findCharacter(m.name, s.era)?.power ?? 20 }))
+    .sort((a, b) => b.power - a.power).slice(0, 2).map((m) => ({ ...m, hp: 30 + m.power, maxHp: 30 + m.power }));
+  // Arc villains get back up: 2 phases, 3 for the truly strong.
+  if (s.arc && name === s.arc.villain) { c.phase = 1; c.phases = pw >= 60 ? 3 : 2; c.log.push(`📜 This is the arc's climax — ${name} won't go down easily.`); }
   const t = TACTICS.find((x) => x.id === tacticId && (!x.needsCrew || s.crew.length)) || TACTICS[0];
   if (t.stat) {
     const roll = d20(rng) + statMod(pl.stats[t.stat]) + Math.floor(pl.level / 2);
@@ -126,7 +131,8 @@ export function combatRound(state, moveId, rng = Math.random) {
   } else {
     if (tech) c.used[tech.name] = (c.used[tech.name] || 0) + 1;
     const roll = d20(rng);
-    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0);
+    const gear = gearBonus(pl);
+    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0) + gear.hit;
     const def = d20(rng) + c.oppPower / 5;
     const hakiHit = pl.haki.armament >= 1 || tech?.source === "haki" || moveId === "conqueror";
     if (roll === 1) {
@@ -134,7 +140,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     } else if (c.logia && !hakiHit) {
       log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
     } else if (roll === 20 || atk >= def) {
-      let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1));
+      let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1)) * (1 + gear.dmg);
       if (roll === 20) dmg *= 2;
       if (c.intent === "guard") dmg /= 2;
       dmg = Math.round(dmg);
@@ -153,11 +159,37 @@ export function combatRound(state, moveId, rng = Math.random) {
     log.push(`${c.ally.name} strikes from the flank for ${d}!`);
   }
 
+  // Crewmates take their swing.
+  for (const m of c.squad || []) {
+    if (c.over || c.oppHp <= 0 || m.hp <= 0) continue;
+    if (c.logia && m.power < 50) { log.push(`${m.name}'s attack passes through ${c.opponent}.`); continue; }
+    if (d20(rng) + m.power / 5 >= d20(rng) + c.oppPower / 5) {
+      const d = Math.round(3 + m.power / 5);
+      c.oppHp = Math.max(0, c.oppHp - d);
+      log.push(`${m.name} hits for ${d}!`);
+    }
+  }
+
+  // A villain with phases left gets back up, enraged.
+  if (!c.over && c.oppHp <= 0 && c.phase < c.phases) {
+    c.phase += 1;
+    c.oppHp = Math.round(c.oppMaxHp * 0.5);
+    c.enraged = (c.enraged || 0) + 1;
+    log.push(`🔥 ${c.opponent} rises again — Phase ${c.phase}! They're angrier and stronger.`);
+  }
+
   if (!c.over && c.oppHp <= 0) {
     c.over = "won";
     log.push(`${c.opponent} goes down!`);
+    if (c.trial) {
+      pl.haki[c.trial] += 1;
+      s.training[c.trial] = 0;
+      s.hakiTrial = null;
+      c.fate = { choice: "trial", status: "passed", chance: 100 };
+      log.push(`✨ Trial passed! Your ${c.trial} Haki reaches level ${pl.haki[c.trial]}.`);
+    }
     // Beating someone weaker teaches little; beating someone stronger teaches a lot.
-    c.xp = clamp(Math.round(50 + (c.oppPower - (c.startPower ?? pPow)) * 5), 5, 400);
+    c.xp = c.trial ? 20 : clamp(Math.round(50 + (c.oppPower - (c.startPower ?? pPow)) * 5), 5, 400);
     const levels = gainXp(s, c.xp);
     log.push(`+${c.xp} XP${levels ? ` — LEVEL UP! You are now level ${pl.level}.` : ""}`);
   }
@@ -174,16 +206,26 @@ export function combatRound(state, moveId, rng = Math.random) {
     const intent = c.intent || "attack";
     const heavy = intent === "unleash";
     const roll = d20(rng);
-    const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0);
+    const rage = c.enraged || 0;
+    const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0) + rage * 2;
+    const squadUp = (c.squad || []).filter((m) => m.hp > 0);
+    const target = intent !== "charge" && intent !== "guard" && squadUp.length && rng() < 0.3 ? squadUp[Math.floor(rng() * squadUp.length)] : null;
     const def = d20(rng) + pPow / 5 + dodge + obs * 2 + (guard ? 3 : 0);
     if (intent === "charge") {
       log.push(`${c.opponent} gathers power for ${c.signature}…`);
     } else if (intent === "guard") {
       log.push(`${c.opponent} keeps their guard up.`);
+    } else if (target) {
+      if (d20(rng) + c.oppPower / 5 >= d20(rng) + target.power / 5) {
+        const d = Math.round((6 + c.oppPower / 4) * diff.enemyDmg * (heavy ? 2 : 1) * (1 + 0.2 * rage));
+        target.hp = Math.max(0, target.hp - d);
+        log.push(`${c.opponent} hits ${target.name} for ${d}!${target.hp === 0 ? ` ${target.name} is knocked out!` : ""}`);
+        if (target.hp === 0) { const m = s.crew.find((x) => x.name === target.name); if (m) m.morale = clamp(m.morale - 5, 0, 100); }
+      } else log.push(`${target.name} dodges ${c.opponent}'s attack.`);
     } else if (untouchable) {
       log.push(`Your Observation Haki reads every move — ${c.opponent} can't touch you.`);
     } else if (roll !== 1 && (roll === 20 || atk >= def)) {
-      let dmg = (6 + c.oppPower / 4) * diff.enemyDmg * (heavy ? 2 : 1) * (roll === 20 ? 1.5 : 1);
+      let dmg = (6 + c.oppPower / 4) * diff.enemyDmg * (heavy ? 2 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage);
       if (guard) dmg *= heavy ? 0.25 : 0.5;
       dmg = Math.round(dmg);
       pl.hp = Math.max(0, pl.hp - dmg);
@@ -196,8 +238,15 @@ export function combatRound(state, moveId, rng = Math.random) {
     if (c.oppHitRounds > 0) c.oppHitRounds -= 1;
     if (pl.hp <= 0) {
       c.over = "lost";
-      log.push("Everything goes black…");
-      if (rng() < difficultyOf(s).deathOnLoss) { c.died = true; s.pendingDeath = true; }
+      if (c.trial) {
+        pl.hp = Math.max(1, Math.round(pl.maxHp * 0.3));
+        s.training[c.trial] = 50;
+        s.hakiTrial = null;
+        log.push(`You fail the ${c.trial} Haki trial. Back to training (50/100).`);
+      } else {
+        log.push("Everything goes black…");
+        if (rng() < difficultyOf(s).deathOnLoss) { c.died = true; s.pendingDeath = true; }
+      }
     }
   }
 
@@ -218,7 +267,7 @@ export function fateChance(state, fateId) {
   if (fateId === "spare") return 100;
   const gap = Math.max(0, c.oppPower - (c.startPower ?? powerOf(state.player)));
   const legend = Math.max(0, c.oppPower - 60);
-  const help = fateId === "capture" && state.crew.length ? 10 : 0;
+  const help = fateId === "capture" ? (state.crew.length ? 10 : 0) + (gearBonus(state.player).cuffs ? 15 : 0) : 0;
   return clamp(Math.round((fateId === "capture" ? 75 : 85) - gap * 2 - legend * 1.5 + help + difficultyOf(state).odds), 5, 95);
 }
 
@@ -255,8 +304,25 @@ export function decideFate(state, fateId, rng = Math.random) {
 // Text handed to the Game Master after the fight so it narrates consequences.
 export function combatSummary(state) {
   const c = state.combat;
+  if (c.trial) return `[HAKI TRIAL — resolved by the game] I ${c.over === "won" ? `passed my ${c.trial} Haki trial against ${c.opponent}; my ${c.trial} Haki is now level ${state.player.haki[c.trial]}` : `failed my ${c.trial} Haki trial against ${c.opponent} and must train more`}. Narrate it briefly (hp_change 0).`;
   const outcome = c.died ? `I was KILLED by ${c.opponent} — narrate my death and set game_over true`
     : { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
   const used = Object.keys(c.used || {});
-  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
+  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
+}
+
+// ── Haki trials: a fight against someone stronger; winning raises the Haki level. ──
+const TRIALS = {
+  armament: "Trial of Armament — a Haki-clad master",
+  observation: "Trial of Observation — a blindfolded duel",
+  conqueror: "Trial of Conqueror — a clash of wills",
+};
+export function startTrial(state) {
+  const k = state.hakiTrial;
+  if (!k) return state;
+  const s = startCombat(state, { name: TRIALS[k], power: powerOf(state.player) + 8 }, "headon");
+  s.combat.trial = k;
+  s.combat.squad = []; // you face a trial alone
+  s.combat.log.push(`🧘 Pass this trial to reach ${k} Haki level ${state.player.haki[k] + 1}. Losing sends you back to training.`);
+  return s;
 }

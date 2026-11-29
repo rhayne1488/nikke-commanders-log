@@ -1,8 +1,8 @@
 // Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
 import { useState } from "react";
-import { CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS } from "./data/world.js";
+import { CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP } from "./data/world.js";
 import { FATES, MOVES, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyShip, buyUpgrade, completeQuest, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, buyShip, buyUpgrade, canShop, completeQuest, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -23,7 +23,8 @@ export function Combat({ state, setState, onFinish, busy }) {
         <h2 id="op-fight-title">⚔ {p.name} vs {c.opponent}</h2>
         <div className="op-row-between op-muted op-num"><span>Your power {powerOf(p)}</span><span>Round {c.round}</span><span>Their power {c.oppPower}</span></div>
         <Bar label="You" value={p.hp} max={p.maxHp} />
-        <Bar label={c.opponent} value={c.oppHp} max={c.oppMaxHp} color="#ef476f" />
+        <Bar label={c.phases ? `${c.opponent} · phase ${c.phase}/${c.phases}` : c.opponent} value={c.oppHp} max={c.oppMaxHp} color="#ef476f" />
+        {(c.squad || []).map((m) => <Bar key={m.name} label={m.name} value={m.hp} max={m.maxHp} color={m.hp ? "#2a9d8f" : "#555"} />)}
         {!c.over && <p className={`op-intent op-intent-${c.intent}`} role="status"><b>{c.opponent}:</b> {intentText(c)}</p>}
         <ol className="op-combat-log" aria-live="polite">{c.log.slice(-8).map((l, i) => <li key={i}>{l}</li>)}</ol>
         {c.over === "won" && !c.fate ? (
@@ -205,6 +206,20 @@ export function CrewShip({ state, setState, act, busy }) {
             {state.ship.upgrades.includes(u.id) ? <span className="op-good">Installed</span> : <button onClick={() => tryBuy((s) => buyUpgrade(s, u.id))}>{berries(u.cost)}</button>}
           </div>
         ))}
+      </div>
+
+      <h3>Market</h3>
+      <div className="op-card">
+        {canShop(state) ? SHOP.map((x) => {
+          const owned = x.slot && state.player.gear[x.slot] === x.id;
+          return (
+            <div key={x.id} className="op-shop">
+              <span><b>{x.name}</b> <small className="op-muted">{x.desc}</small></span>
+              {owned ? <span className="op-good">Equipped</span> : <button onClick={() => tryBuy((s) => buyItem(s, x.id))}>{berries(x.cost)}</button>}
+            </div>
+          );
+        }) : <p className="op-muted">No market here — nobody runs this place.</p>}
+        <p className="op-error" aria-live="polite">{msg}</p>
       </div>
     </>
   );

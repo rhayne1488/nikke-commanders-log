@@ -2,13 +2,13 @@
 import { callAI } from "../Game/AI/main.jsx";
 import { extractJsonPayload } from "../Game/AI/gameplay.js";
 import {
-  BONDS, CREW_ROLES, ERAS, FACTIONS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
+  BONDS, CREW_ROLES, ERAS, FACTIONS, SHOP, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
 } from "./data/world.js";
 import {
   DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   whereOf,
 } from "./state.js";
-import { ARC_STAGES, applyEventResult, rollEvents } from "./events.js";
+import { ARC_STAGES, applyEventResult, applyVoyage, rollEvents } from "./events.js";
 import { knownTechniques } from "./combat.js";
 
 const describeChar = (c) =>
@@ -84,6 +84,7 @@ Ability scores (D&D style: 10 average, 18 exceptional, 20 peak): ${STAT_KEYS.map
 Training progress (XP to next level /100): ${HAKI_KEYS.map((k) => `${k} ${state.training[k]}`).join(", ")}${p.fruit ? ` | Fruit mastery ${state.training.fruit}/100${state.training.awakened ? " (AWAKENED)" : ""}` : ""}
 Combat power: ${powerOf(p)}/100 | HP ${p.hp}/${p.maxHp} | Bounty ${p.bounty.toLocaleString()} berries | Wallet ${p.berries.toLocaleString()} berries
 Items: ${p.items.join(", ") || "none"}
+Gear: ${Object.values(p.gear || {}).map((id) => SHOP.find((x) => x.id === id)?.name).filter(Boolean).join(", ") || "none"}${state.player.items.includes("Den Den Mushi") ? " | Has a Den Den Mushi (can phone allies)" : ""}
 Named techniques the player knows (use these names when they fight): ${knownTechniques(state).map((t) => t.name).join(", ") || "none yet"}
 Day ${state.day} of the journey.
 
@@ -222,7 +223,7 @@ export async function runTurn(state, actionText, { signal, rng = Math.random } =
   const result = extractJsonPayload(text);
   // If the model ignored the JSON format, keep the prose as narration rather than losing the turn.
   const parsed = result && typeof result === "object" ? result : { narration: text };
-  const next = applyEventResult(applyResult(pre, parsed, actionText), parsed);
+  const next = applyVoyage(applyEventResult(applyResult(pre, parsed, actionText), parsed), pre.location, rng);
   if (tick) next.lastWorldTick = next.day;
   return next;
 }

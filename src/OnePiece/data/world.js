@@ -418,3 +418,15 @@ export const DIFFICULTIES = [
   { id: "hard", label: "Hard — New World", xp: 0.8, enemyDmg: 1.25, enemyHit: 1, heat: 1.4, odds: -10, deathOnLoss: 0, desc: "Slower growth, tougher enemies, a watchful Navy." },
   { id: "legendary", label: "Legendary — Pirate King's Road", xp: 0.6, enemyDmg: 1.5, enemyHit: 2, heat: 1.8, odds: -15, deathOnLoss: 0.35, desc: "Brutal. Losing a fight can kill you." },
 ];
+
+// ── Market (any island someone rules). ──
+export const SHOP = [
+  { id: "dendenmushi", name: "Den Den Mushi", cost: 500000, desc: "A snail phone. Call friends and allies you've met." },
+  { id: "medkit", name: "Medical Kit", cost: 200000, desc: "Heals 40 HP. One use." },
+  { id: "feast", name: "Crew Feast", cost: 1000000, desc: "A party on deck: +15 morale for the whole crew.", instant: true },
+  { id: "cutlass", name: "Fine Cutlass", cost: 1000000, desc: "Weapon: +5% damage.", slot: "weapon", dmg: 0.05 },
+  { id: "wazamono", name: "Wazamono-grade Sword", cost: 30000000, desc: "Weapon: +15% damage. A named blade.", slot: "weapon", dmg: 0.15 },
+  { id: "owazamono", name: "O Wazamono-grade Sword", cost: 150000000, desc: "Weapon: +25% damage. One of the great blades.", slot: "weapon", dmg: 0.25 },
+  { id: "impactdial", name: "Impact Dial", cost: 3000000, desc: "Skypiean shell: +2 to hit, +10% damage.", slot: "dial", dmg: 0.1, hit: 2 },
+  { id: "cuffs", name: "Seastone Cuffs", cost: 5000000, desc: "+15% to capture defeated foes.", slot: "cuffs" },
+];

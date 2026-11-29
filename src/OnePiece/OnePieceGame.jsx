@@ -3,10 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import {
-  AFFILIATIONS, CANON_FRUITS, CONTROL_COLOR, DIFFICULTIES, DREAMS, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
+  AFFILIATIONS, CANON_FRUITS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
-import { combatSummary, startCombat } from "./combat.js";
+import { combatSummary, startCombat, startTrial } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { PortraitArt, SceneArt, SceneCard, WikiPhoto } from "./art.jsx";
@@ -14,7 +14,7 @@ import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./p
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  attemptRecruit, isWorldGov, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  attemptRecruit, callForHelp, callWait, contacts, isWorldGov, applyMedkit, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -346,7 +346,7 @@ function Codex({ state, act, busy, onFight }) {
   );
 }
 
-function People({ state }) {
+function People({ state, act, busy }) {
   const rels = Object.entries(state.relations).sort((a, b) => Math.abs(b[1].attitude) - Math.abs(a[1].attitude));
   const standings = Object.entries(state.factions).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
   return (
@@ -358,6 +358,27 @@ function People({ state }) {
           <span className={f.tone === "hated" ? "op-bad" : f.tone === "admired" ? "op-good" : ""}>{f.label} · {f.tone}</span>
         </div>
       )) : <p className="op-muted">Nobody has an opinion of you yet.</p>}
+      {state.player.items.includes("Den Den Mushi") && (
+        <>
+          <h3>📞 Den Den Mushi</h3>
+          {contacts(state).length ? contacts(state).map((n) => (
+            <div key={n} className="op-rel">
+              <span>{n}</span>
+              <span className="op-row">
+                {callWait(state, n) > 0 ? <small className="op-muted">call again in {callWait(state, n)}d</small> : (
+                  <>
+                    <button className="op-mini" disabled={busy} onClick={() => {
+                      const { state: called, days } = callForHelp(state, n);
+                      act(`[DEN DEN MUSHI] I call ${n} and ask for their help.${days ? ` (The game has them on their way: about ${days} days to arrive — don't have them appear before then.)` : " (They're already nearby.)"} Narrate the call in their voice; they may refuse if it doesn't suit them.`, called);
+                    }}>Ask for Help</button>
+                    <button className="op-mini" disabled={busy} onClick={() => act(`[DEN DEN MUSHI] I call ${n} and ask what they know — rumors, enemies, treasure. Narrate the call in their voice.`)}>Ask for Info</button>
+                  </>
+                )}
+              </span>
+            </div>
+          )) : <p className="op-muted">Nobody likes you enough to pick up yet.</p>}
+        </>
+      )}
       <h3>Allies</h3>
       <p>{state.allies.join(", ") || <span className="op-muted">None yet.</span>}</p>
       <h3>Relationships</h3>
@@ -487,6 +508,12 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         <div className="op-bar op-bar-xp" role="meter" aria-label="Experience" aria-valuemin={0} aria-valuemax={xpToNext(p.level)} aria-valuenow={p.xp}>
           <div style={{ width: `${p.level >= 20 ? 100 : (p.xp / xpToNext(p.level)) * 100}%` }} /><span>{p.level >= 20 ? "MAX LEVEL" : `XP ${p.xp}/${xpToNext(p.level)}`}</span>
         </div>
+        {state.hakiTrial && (
+          <div className="op-levelup" role="status">
+            🧘 Your {state.hakiTrial} Haki is ready for its trial.
+            <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(startTrial(state))}>Take the Trial</button>
+          </div>
+        )}
         {p.statPoints > 0 && <p className="op-levelup" role="status">Level up! Pick a stat to raise ({p.statPoints} point{p.statPoints > 1 ? "s" : ""}).</p>}
         <div className="op-chips">
           <span title="Combat power">⚔ <b className="op-num">{powerOf(p)}</b></span>
@@ -510,12 +537,15 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             <dt>Side</dt><dd>{state.allegiance.faction === "own" ? `Captain${state.crewName ? ` · ${state.crewName}` : ""}` : state.allegiance.faction === "independent" ? "No flag" : `${FACTIONS[state.allegiance.faction]?.name}${state.allegiance.rank ? ` · ${state.allegiance.rank}` : ""}`}</dd>
             <dt>Ship</dt><dd>{state.ship.name || state.ship.type} ({state.ship.hull}/{state.ship.maxHull})</dd>
             <dt>Dream</dt><dd>{p.dream}</dd>
+            <dt>Gear</dt><dd>{Object.values(p.gear || {}).map((id) => SHOP.find((x) => x.id === id)?.name).filter(Boolean).join(", ") || "none"}</dd>
           </dl>
         </details>
         <details>
           <summary>Items ({p.items.length})</summary>
           <ul>{p.items.map((i, n) => (
-            <li key={n}>{i}{i.startsWith("Devil Fruit: ") && (
+            <li key={n}>{i}{i === "Medical Kit" && p.hp < p.maxHp && (
+              <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(applyMedkit(state))}>Use (+40 HP)</button>
+            )}{i.startsWith("Devil Fruit: ") && (
               <button className="op-mini" disabled={busy} onClick={() => {
                 const fruit = i.slice("Devil Fruit: ".length);
                 const warning = !p.fruit ? ""
@@ -610,7 +640,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </>
         )}
         {tab === "quests" && <Quests state={state} setState={setState} act={act} busy={busy} />}
-        {tab === "crew" && <><CrewShip state={state} setState={setState} act={act} busy={busy} /><People state={state} /></>}
+        {tab === "crew" && <><CrewShip state={state} setState={setState} act={act} busy={busy} /><People state={state} act={act} busy={busy} /></>}
         {tab === "world" && (
           <div className="op-tabs op-subtabs" role="tablist">{[["news", "News"], ["journal", "Journal"], ["codex", "Codex"]].map(([t, label]) => (
             <button key={t} role="tab" aria-selected={worldTab === t} className={worldTab === t ? "op-active" : ""} onClick={() => setWorldTab(t)}>{label}</button>

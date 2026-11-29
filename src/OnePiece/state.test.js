@@ -149,8 +149,9 @@ test("training XP levels Haki; conqueror needs awakening", () => {
   const s = newGame(randomCharacter());
   let t = s;
   for (let i = 0; i < 3; i++) t = applyResult(t, { narration: "x", training: { armament: 40, conqueror: 40 } }, "a");
-  assert.equal(t.player.haki.armament, 1);
-  assert.equal(t.training.armament, 20);
+  assert.equal(t.player.haki.armament, 0, "100 XP opens a trial instead of levelling");
+  assert.equal(t.hakiTrial, "armament");
+  assert.equal(t.training.armament, 100);
   assert.equal(t.player.haki.conqueror, 0);
   assert.equal(t.training.conqueror, 0);
 });
@@ -449,7 +450,8 @@ test("growth per turn is capped: +2 stats, Haki only via training, one level-up"
   assert.equal(awaken.player.haki.conqueror, 1, "story awakening of Conqueror's still works");
   let t = { ...s, training: { ...s.training, armament: 90, observation: 90 } };
   t = applyResult(t, { narration: "x", training: { armament: 20, observation: 20 } }, "a");
-  assert.equal(t.player.haki.armament + t.player.haki.observation, 1, "only one level-up per turn");
+  assert.equal(t.player.haki.armament + t.player.haki.observation, 0, "levels come from trials");
+  assert.ok(["armament", "observation"].includes(t.hakiTrial), "one trial at a time");
 });
 
 test("fame follows bounty and rank, not just headlines", async () => {
@@ -471,7 +473,8 @@ test("levels: XP only from achievements, stat points on level-up, Haki capped by
   // Training spam: lots of XP but Haki can't pass the level-1 cap, and no level XP at all.
   let t = s;
   for (let i = 0; i < 20; i++) t = applyResult(t, { narration: "x", training: { armament: 40 } }, "train");
-  assert.equal(t.player.haki.armament, hakiCap(1));
+  assert.equal(t.player.haki.armament, 0);
+  assert.equal(t.hakiTrial, "armament", "a trial opens at the cap, not a free level");
   assert.equal(t.player.level, 1);
   // A quest pays XP; enough XP levels you up and grants a stat point to spend.
   const lv = structuredClone(s);
@@ -879,4 +882,81 @@ test("difficulty changes XP, enemy damage, odds and can be lethal", async () => 
   assert.equal(c.combat.over, "lost");
   assert.equal(c.pendingDeath, true);
   assert.equal(applyResult(c, { narration: "x" }, "a").gameOver, true);
+});
+
+test("Haki trials: win to level up, lose to drop back; never deadly", async () => {
+  const { startTrial, combatRound } = await import("./combat.js");
+  const base = { ...newGame({ ...randomCharacter(), difficulty: "legendary" }), hakiTrial: "armament", training: { armament: 100, observation: 0, conqueror: 0, fruit: 0, awakened: false } };
+  const t = startTrial(base);
+  assert.equal(t.combat.trial, "armament");
+  assert.ok(t.combat.oppPower > powerOf(base.player));
+  const won = combatRound({ ...t, combat: { ...t.combat, oppHp: 1 } }, "strike", () => 0.99);
+  assert.equal(won.player.haki.armament, 1);
+  assert.equal(won.hakiTrial, null);
+  assert.equal(won.training.armament, 0);
+  let k = 0;
+  const lost = combatRound({ ...t, player: { ...t.player, hp: 1 } }, "strike", () => [0.01, 0.01, 0.99, 0.01, 0.5, 0.01][k++ % 6]);
+  assert.equal(lost.combat.over, "lost");
+  assert.equal(lost.training.armament, 50);
+  assert.ok(lost.player.hp >= 1 && !lost.pendingDeath, "trials never kill, even on Legendary");
+});
+
+test("crew fight beside you; villains rise again in phases; gear helps", async () => {
+  const { startCombat, combatRound, fateChance } = await import("./combat.js");
+  const { buyItem, gearBonus, applyMedkit } = await import("./state.js");
+  let s = { ...newGame(randomCharacter()), location: "water7" };
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Roronoa Zoro" }, { name: "Usopp" }, { name: "Nami" }] }, "a");
+  const c = startCombat(s, { name: "Foe", power: 40 });
+  assert.deepEqual(c.combat.squad.map((m) => m.name), ["Roronoa Zoro", "Nami"], "the two strongest join");
+  const r = combatRound({ ...c, combat: { ...c.combat, intent: "guard" } }, "defend", () => 0.99);
+  assert.ok(r.combat.log.some((l) => /Roronoa Zoro hits/.test(l)));
+  // Arc villain: knocked to 0, gets back up at half HP.
+  const arc = { ...s, arc: { title: "T", villain: "Lucci", villainPower: 70, hook: "", location: "water7", stage: 2, day: 1 } };
+  const v = startCombat(arc, { name: "Lucci", power: 70 });
+  assert.equal(v.combat.phases, 3);
+  const down = combatRound({ ...v, combat: { ...v.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
+  assert.equal(down.combat.over, null);
+  assert.equal(down.combat.phase, 2);
+  assert.equal(down.combat.oppHp, Math.round(down.combat.oppMaxHp * 0.5));
+  // Market: gear adds damage/hit, cuffs help captures, medkits heal, feasts lift morale.
+  const rich = { ...s, player: { ...s.player, berries: 100e6, hp: 50 } };
+  const geared = buyItem(buyItem(buyItem(rich, "wazamono"), "impactdial"), "cuffs");
+  assert.deepEqual(gearBonus(geared.player), { dmg: 0.25, hit: 2, cuffs: true });
+  const won = startCombat(geared, { name: "Foe", power: 40 });
+  const wonPlain = startCombat(rich, { name: "Foe", power: 40 });
+  const asWon = (x) => ({ ...x, combat: { ...x.combat, over: "won" } });
+  assert.equal(fateChance(asWon(won), "capture") - fateChance(asWon(wonPlain), "capture"), 15);
+  const healed = applyMedkit(buyItem(rich, "medkit"));
+  assert.equal(healed.player.hp, 90);
+  const partied = buyItem(rich, "feast");
+  assert.ok(partied.crew.every((m, i) => m.morale === Math.min(100, rich.crew[i].morale + 15)));
+  assert.throws(() => buyItem({ ...rich, location: "laughtale" }, "medkit"), /no market/);
+});
+
+test("Den Den Mushi: friends can be called for help; they still travel", async () => {
+  const { contacts, callForHelp, callWait } = await import("./state.js");
+  let s = { ...newGame(randomCharacter()), location: "dawn", day: 10 };
+  s = applyResult(s, { narration: "x", relationship_changes: [{ name: "Shanks", change: 60 }, { name: "Buggy", change: 10 }] }, "a");
+  assert.deepEqual(contacts(s), ["Shanks"], "only people who like you");
+  const { state: called, days } = callForHelp(s, "Shanks");
+  assert.ok(days > 1);
+  assert.equal(called.enroute.Shanks.to, "dawn");
+  assert.equal(callWait(called, "Shanks"), 7);
+});
+
+test("voyages: rare sea events, resolved in code", async () => {
+  const { applyVoyage } = await import("./events.js");
+  const s = { ...newGame(randomCharacter()), location: "jaya" };
+  assert.equal(applyVoyage(s, "water7", () => 0.5), s, "most voyages are quiet");
+  assert.equal(applyVoyage(s, "jaya", () => 0), s, "no voyage, no event");
+  let k = 0;
+  const storm = applyVoyage(s, "water7", () => [0.01, 0.1, 0.0, 0.5][k++]); // event, storm, failed check, damage
+  assert.ok(storm.ship.hull < s.ship.hull);
+  assert.match(storm.log.at(-1).text, /storm/);
+  k = 0;
+  const seaKing = applyVoyage(s, "water7", () => [0.01, 0.45, 0.5][k++]);
+  assert.equal(seaKing.pendingCombat.name, "Sea King");
+  k = 0;
+  const easy = { ...s, difficulty: "easy" };
+  assert.equal(applyVoyage(easy, "water7", () => 0.15), easy, "easy seas are calmer");
 });
