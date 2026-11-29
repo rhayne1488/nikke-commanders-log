@@ -202,3 +202,11 @@
 .op-heat-low { background: #1d3b5a; }
 .op-heat-rising { background: #4a3a12; color: #ffd166; }
 .op-heat-high { background: #5a1620; color: #ffb3c1; }
+
+/* Wiki pictures */
+.op-photo { display: block; width: 100%; object-fit: cover; background: #0b2440; }
+.op-scene.op-photo { aspect-ratio: 3 / 1; max-height: 260px; object-position: center 30%; }
+.op-portrait.op-photo { width: 84px; height: 105px; border-radius: 8px; object-position: top; }
+.op-card-head { display: flex; gap: 8px; align-items: flex-start; }
+.op-card-head > .op-row-between { flex: 1; min-width: 0; }
+.op-thumb, .op-card-head > .op-portrait { width: 44px; height: 55px; flex-shrink: 0; border-radius: 6px; object-fit: cover; object-position: top; }

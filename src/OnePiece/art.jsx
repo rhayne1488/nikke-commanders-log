@@ -1,6 +1,8 @@
 // Original, code-drawn scene art (no official One Piece images): an island postcard for the first
 // arrival at each location, and a portrait card for the first meeting with a famous character.
+import { useState } from "react";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
+import { useWikiImage } from "./wikiImages.js";
 
 const BIOME = {
   dawn: "village", shimotsuki: "village", orange: "village", syrup: "village", cocoyasi: "village", ilusia: "town",
@@ -97,30 +99,44 @@ export function PortraitArt({ c }) {
   );
 }
 
+// A wiki picture with the drawn art as fallback (no picture on the wiki, offline, or it fails to load).
+export function WikiPhoto({ name, alt, className, fallback }) {
+  const url = useWikiImage(name);
+  const [broken, setBroken] = useState(false);
+  if (!url || broken) return fallback;
+  return <img className={className} src={url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />;
+}
+
+const placeName = (l) => l.name.split(" (")[0];
+
+function ArrivalCard({ loc }) {
+  const l = LOCATIONS[loc];
+  if (!l) return null;
+  return (
+    <figure className="op-scene-card">
+      <WikiPhoto name={placeName(l)} alt={l.name} className="op-scene op-photo" fallback={<SceneArt loc={loc} />} />
+      <figcaption><b>{l.name}</b> <span className="op-muted">· {SEAS[l.sea]?.name}</span><br /><small>{l.desc}</small></figcaption>
+    </figure>
+  );
+}
+
+function MeetCard({ character }) {
+  return (
+    <figure className="op-meet-card">
+      <WikiPhoto name={character.name} alt={character.name} className="op-portrait op-photo" fallback={<PortraitArt c={character} />} />
+      <figcaption>
+        <small className="op-muted">First meeting</small><br />
+        <b>{character.name}</b>{character.epithet && <i> “{character.epithet}”</i>}<br />
+        <small>{character.personality}</small>
+        {character.bounty > 0 && <><br /><small className="op-num">Bounty ฿{character.bounty.toLocaleString()}</small></>}
+      </figcaption>
+    </figure>
+  );
+}
+
 // A scene entry in the story log.
 export function SceneCard({ entry, character }) {
-  if (entry.kind === "arrival") {
-    const l = LOCATIONS[entry.loc];
-    if (!l) return null;
-    return (
-      <figure className="op-scene-card">
-        <SceneArt loc={entry.loc} />
-        <figcaption><b>{l.name}</b> <span className="op-muted">· {SEAS[l.sea]?.name}</span><br /><small>{l.desc}</small></figcaption>
-      </figure>
-    );
-  }
-  if (entry.kind === "meet" && character) {
-    return (
-      <figure className="op-meet-card">
-        <PortraitArt c={character} />
-        <figcaption>
-          <small className="op-muted">First meeting</small><br />
-          <b>{character.name}</b>{character.epithet && <i> “{character.epithet}”</i>}<br />
-          <small>{character.personality}</small>
-          {character.bounty > 0 && <><br /><small className="op-num">Bounty ฿{character.bounty.toLocaleString()}</small></>}
-        </figcaption>
-      </figure>
-    );
-  }
+  if (entry.kind === "arrival") return <ArrivalCard loc={entry.loc} />;
+  if (entry.kind === "meet" && character) return <MeetCard character={character} />;
   return null;
 }

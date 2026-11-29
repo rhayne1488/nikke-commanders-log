@@ -9,7 +9,7 @@ import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
-import { SceneCard } from "./art.jsx";
+import { PortraitArt, SceneArt, SceneCard, WikiPhoto } from "./art.jsx";
 import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
@@ -261,7 +261,10 @@ function CharacterCard({ c, state, act, busy, onFight }) {
   const groups = MORE_ACTIONS.filter(([g]) => g !== "Romance" || (!MINORS.has(c.name) && c.age !== "child"));
   return (
     <div className="op-card">
-      <div className="op-row-between"><b>{c.name}</b><span className="op-muted op-num">power {c.power}</span></div>
+      <div className="op-card-head">
+        <WikiPhoto name={c.name} alt="" className="op-thumb" fallback={<PortraitArt c={c} />} />
+        <div className="op-row-between"><b>{c.name}</b><span className="op-muted op-num">power {c.power}</span></div>
+      </div>
       <div className="op-muted">{c.epithet && `“${c.epithet}” · `}{isCrew ? `Your crew · ${state.crew.find((m) => m.name === c.name).role} (formerly ${FACTIONS[c.faction]?.name})` : FACTIONS[c.faction]?.name} · {loc === "deceased" ? "deceased" : loc === "captured" ? "captured" : LOCATIONS[loc]?.name || "whereabouts unknown"}{c.bounty ? ` · ${berries(c.bounty)}` : ""}</div>
       <p>{c.personality}</p>
       {c.abilities && <p className="op-muted"><span aria-hidden="true">⚔ </span>{c.abilities}</p>}
@@ -450,6 +453,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   const sel = LOCATIONS[selectedLoc];
   const selCard = sel && (
     <div className="op-card">
+      <WikiPhoto name={sel.name.split(" (")[0]} alt={sel.name} className="op-scene op-photo" fallback={<SceneArt loc={sel.id} />} />
       <b>{sel.name}</b> <span className="op-muted">· {SEAS[sel.sea].name}</span>
       <p>{sel.desc}</p>
       <p className="op-muted"><small>Ruled by {controlOf(state, sel.id) === null ? "nobody" : controlOf(state, sel.id) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, sel.id)]?.name}</small></p>
