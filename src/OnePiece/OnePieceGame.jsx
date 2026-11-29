@@ -83,13 +83,20 @@ function AISettings({ onClose }) {
 }
 
 const STAT_ABBR = { strength: "STR", speed: "SPD", durability: "DUR", intellect: "INT", charisma: "CHA" };
+const STAT_HELP = {
+  strength: "+8% damage per modifier point",
+  speed: "+1 to hit and to dodge per point; helps fleeing and ambushes",
+  durability: "−6% damage taken per point",
+  intellect: "wider critical range (19+ at +2, 18+ at +4); traps, studying foes, navigating storms",
+  charisma: "+3% recruit chance per point; your crew hits more often; flanking and taunts",
+};
 const fmtMod = (n) => `${n >= 0 ? "+" : ""}${n}`;
 
 function AbilityBlocks({ stats, onRaise }) {
   return (
     <div className="op-abilities">
       {STAT_KEYS.map((k) => (
-        <div key={k} className="op-ability" title={k}>
+        <div key={k} className="op-ability" title={`${k[0].toUpperCase()}${k.slice(1)}: ${STAT_HELP[k]}`}>
           <span>{STAT_ABBR[k]}</span>
           <b className="op-num">{stats[k]}</b>
           <small className="op-num">{fmtMod(statMod(stats[k]))}</small>

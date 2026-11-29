@@ -153,7 +153,7 @@ test("Laugh Tale needs all four Road Poneglyphs AND someone who can read them", 
 test("training XP levels Haki; conqueror needs awakening", () => {
   const s = newGame(randomCharacter());
   let t = s;
-  for (let i = 0; i < 3; i++) t = applyResult(t, { narration: "x", training: { armament: 40, conqueror: 40 } }, "a");
+  for (let i = 0; i < 4; i++) t = applyResult(t, { narration: "x", training: { armament: 40, conqueror: 40 } }, "a");
   assert.equal(t.player.haki.armament, 0, "100 XP opens a trial instead of levelling");
   assert.equal(t.hakiTrial, "armament");
   assert.equal(t.training.armament, 100);
@@ -265,7 +265,8 @@ test("bounty jump pops once and is told to the GM on the next turn", async () =>
   assert.deepEqual([up.bountyJump.from, up.bountyJump.to], [0, 30000000]);
   const { state: pre, hints } = rollEvents(up, () => 0.99);
   assert.ok(hints.some((h) => h.startsWith("NEW WANTED POSTER")));
-  assert.equal(applyResult(pre, { narration: "y" }, "b").bountyJump, null);
+  assert.ok(applyResult(pre, { narration: "y" }, "b").bountyJump, "kept until the poster is seen");
+  assert.equal(applyResult({ ...pre, bountyJump: { ...pre.bountyJump, seen: true } }, { narration: "y" }, "b").bountyJump, null);
   assert.equal(applyResult(s, { narration: "x", bounty: 0 }, "a").bountyJump, null, "no pop-up without a rise");
 });
 
@@ -449,7 +450,7 @@ test("growth per turn is capped: +2 stats, Haki only via training, one level-up"
   const statGain = STAT_KEYS.reduce((t, k) => t + greedy.player.stats[k] - s.player.stats[k], 0);
   assert.equal(statGain, 0, "stats only grow by levelling");
   assert.equal(greedy.player.haki.armament + greedy.player.haki.observation, 0, "no direct Haki levels");
-  assert.equal(greedy.training.armament + greedy.training.observation, 40, "40 XP per turn total");
+  assert.equal(greedy.training.armament + greedy.training.observation, 25, "25 XP per turn total");
   assert.equal(powerOf(greedy.player), before);
   const awaken = applyResult(s, { narration: "x", haki_changes: { conqueror: 1 } }, "a");
   assert.equal(awaken.player.haki.conqueror, 1, "story awakening of Conqueror's still works");
@@ -519,7 +520,7 @@ test("a fresh rookie is weak and power 100 needs a high level", async () => {
   assert.ok(powerOf(s.player) < 25, `rookie power ${powerOf(s.player)}`);
   const grinder = { ...s.player, haki: { armament: 1, observation: 1, conqueror: 0 } };
   assert.ok(powerOf(grinder) < 30, "grinding at level 1 stays weak");
-  const veteran = { ...s.player, level: MAX_LEVEL, haki: { armament: 5, observation: 5, conqueror: 5 } };
+  const veteran = { ...s.player, level: MAX_LEVEL, stats: { strength: 20, speed: 20, durability: 18, intellect: 16, charisma: 16 }, haki: { armament: 5, observation: 5, conqueror: 5 } };
   assert.equal(powerOf(veteran), 100);
 });
 
@@ -1065,4 +1066,34 @@ test("Voice of All Things, Celestial Dragons, Ancient Weapons", async () => {
   assert.ok(pos.news.some((n) => /Poseidon/.test(n.text)));
   const pl = applyResult(g, { narration: "x", ancient_weapon_progress: [{ id: "pluton", status: "located" }] }, "a");
   assert.equal(applyResult(pl, { narration: "x", ancient_weapon_progress: [{ id: "pluton", status: "rumored" }] }, "a").ancientWeapons.pluton, "located", "never goes backwards");
+});
+
+test("victories raise the bounty by the foe's strength and fame; stats matter in combat", async () => {
+  const { victoryBounty } = await import("./state.js");
+  const { startCombat, combatRound, statEffects } = await import("./combat.js");
+  const s = newGame({ ...randomCharacter(), affiliation: "Rookie Pirate (own crew)" });
+  const me = 20;
+  assert.equal(victoryBounty(s, "Some Thug", 4, me), 0, "much weaker and unknown: nothing");
+  const weakFamous = victoryBounty(s, "Curly Dadan", 4, me);
+  assert.ok(weakFamous > 0 && weakFamous < 1e6, `weak but known: a little (${weakFamous})`);
+  const near = victoryBounty(s, "Alvida", 18, me);
+  assert.ok(near > 1e6, `near your level: decent (${near})`);
+  const big = victoryBounty(s, "Smoker", 62, me);
+  assert.ok(big > near * 5, `much stronger: big jump (${big})`);
+  assert.ok(victoryBounty(s, "Monkey D. Luffy", 20, me) > 1e9, "very famous: huge");
+  // Winning a fight applies it, pops the poster, and lifts the crew below you.
+  const c = startCombat(s, { name: "Alvida", power: 18 });
+  const won = combatRound({ ...c, combat: { ...c.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
+  assert.ok(won.player.bounty > 0 && won.bountyJump.to === won.player.bounty);
+  const marine = newGame({ ...randomCharacter(), affiliation: "Marine Recruit" });
+  const mc = startCombat(marine, { name: "Alvida", power: 18 });
+  const mwon = combatRound({ ...mc, combat: { ...mc.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
+  assert.equal(mwon.player.bounty, 0);
+  assert.ok(mwon.allegiance.merit > 0, "Marines get merit instead");
+  // Stats: STR adds damage, SPD hit/dodge, DUR cuts damage, INT widens crits, CHA helps the crew.
+  const strong = { ...s.player, stats: { strength: 18, speed: 14, durability: 16, intellect: 18, charisma: 14 } };
+  const weak = { ...s.player, stats: { strength: 8, speed: 8, durability: 8, intellect: 8, charisma: 8 } };
+  const a = statEffects(strong); const b = statEffects(weak);
+  assert.ok(a.dmg > b.dmg && a.hit > b.hit && a.taken < b.taken && a.critOn < b.critOn && a.crewHit > b.crewHit);
+  assert.equal(a.critOn, 18, "INT 18 (+4) crits on 18+");
 });

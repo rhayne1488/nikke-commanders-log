@@ -101,12 +101,13 @@ export function computeStats(raceId, styleId, base = DEFAULT_BASE) {
   return stats;
 }
 
-// Power is mostly your level, which only real achievements raise, so grinding can't reach 100.
+// Power is led by level (which only real achievements raise). Stats count through their D&D
+// modifiers, Haki and fruits add on top. Rookie ≈ 15-20; 100 needs a high level.
 export function powerOf(player) {
-  const statSum = STAT_KEYS.reduce((s, k) => s + num(player.stats?.[k]), 0);
+  const mods = STAT_KEYS.reduce((s, k) => s + statMod(player.stats?.[k] ?? 10), 0);
   const haki = HAKI_KEYS.reduce((s, k) => s + num(player.haki?.[k]), 0);
   const fruits = (player.fruit ? 1 : 0) + (player.extraFruits?.length || 0);
-  return clamp(Math.round((player.level || 1) * 3 + statSum * 0.25 + haki * 2.5 + fruits * 4), 1, 100);
+  return clamp(Math.round(10 + (player.level || 1) * 2.5 + mods * 1.5 + haki * 1.5 + fruits * 3), 1, 100);
 }
 
 // ── Levels (1-20). XP comes only from achievements: fights against strong foes, arcs, quests, events. ──
@@ -382,7 +383,7 @@ export function applyResult(state, result, actionText) {
   p.hp = clamp(p.hp + Math.round(num(result.hp_change)), 0, p.maxHp);
   p.berries = Math.max(0, p.berries + Math.round(num(result.berries_change)));
   // A bounty rise pops a new wanted poster; the next turn tells the GM so people react.
-  if (s.bountyJump?.told) s.bountyJump = null;
+  if (s.bountyJump?.told && s.bountyJump.seen) s.bountyJump = null; // keep it until the poster was shown
   if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "" && !isWarlord(s)) {
     const next = Math.round(num(result.bounty));
     if (next > p.bounty) s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
@@ -464,8 +465,8 @@ export function applyResult(state, result, actionText) {
   s.allegiance.merit = Math.max(0, s.allegiance.merit + clamp(Math.round(num(result.merit_change)), -50, 50));
 
   // Training XP: every 100 points is one Haki level. Conqueror's can't be trained until it has awakened.
-  // 40 XP per turn across all Haki, and at most one level-up per turn.
-  let xpBudget = 40;
+  // 25 XP per turn across all Haki (a trial about every 4 turns of training).
+  let xpBudget = 25;
   let levelled = false;
   for (const [k, v] of Object.entries(result.training || {})) {
     if (!HAKI_KEYS.includes(k) || (k === "conqueror" && p.haki.conqueror < 1)) continue;
@@ -868,7 +869,7 @@ export function recruitChance(state, name) {
   const rel = state.relations[name] || { attitude: 0, bond: "" };
   const cohesion = c ? COHESION[c.faction] ?? 30 : 0;
   const gap = c ? Math.max(0, c.power - powerOf(state.player)) : 0;
-  return clamp(Math.round(20 + rel.attitude * 0.6 + (BOND_PULL[rel.bond] || 0) + fameOf(state).score / 4 - cohesion - gap + difficultyOf(state).odds), 0, 95);
+  return clamp(Math.round(20 + rel.attitude * 0.6 + (BOND_PULL[rel.bond] || 0) + fameOf(state).score / 4 - cohesion - gap + difficultyOf(state).odds + statMod(state.player.stats.charisma) * 3), 0, 95);
 }
 
 export const recruitWait = (state, name) => Math.max(0, (state.recruitTries[name] ?? -99) + RECRUIT_COOLDOWN - state.day);
@@ -1107,4 +1108,31 @@ function advanceWeapon(s, id, status) {
     s.news.push({ day: s.day, text: `RUMORS: ${s.player.name} controls the Ancient Weapon ${w.name}! The World Government is on alert.` });
     s.deeds.push({ day: s.day, text: `Gained control of the Ancient Weapon ${w.name}`, kind: "other", targets: [], notoriety: 3, location: s.location });
   }
+}
+
+// ── Bounty from victories (pirates) / merit (Government side) ──
+// Much weaker and unknown: nothing. Much weaker but famous: a little. Near your level: a decent raise.
+// Much stronger or very famous (300M+): a big jump.
+export function victoryBounty(s, foe, foePower, myPower) {
+  const fameB = findCharacter(foe, s.era)?.bounty || 0;
+  const gap = foePower - myPower;
+  const base = foePower * foePower * 8000; // power 30 ≈ 7M, 50 ≈ 20M, 80 ≈ 51M
+  if (gap <= -15) return Math.round(fameB * 0.05);
+  if (gap < 15 && fameB < 300000000) return Math.round(base + fameB * 0.3);
+  return Math.round(base * 2 + fameB * 0.6);
+}
+export function raiseBounty(s, to) {
+  const p = s.player;
+  const next = Math.round(to / 1000) * 1000;
+  if (next <= p.bounty) return;
+  s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
+  p.bounty = next;
+  for (const m of s.crew) m.bounty = Math.min(Math.max(m.bounty, Math.round(next * crewShare(s, m))), crewBountyCap(s));
+}
+export function awardVictory(s, foe, foePower, myPower) {
+  if (isWorldGov(s)) { const merit = Math.round(foePower / 5) + (findCharacter(foe, s.era) ? 5 : 0); s.allegiance.merit += merit; return { merit }; }
+  if (isWarlord(s)) return {};
+  const add = victoryBounty(s, foe, foePower, myPower);
+  if (add > 0) raiseBounty(s, s.player.bounty + add);
+  return { bounty: add };
 }

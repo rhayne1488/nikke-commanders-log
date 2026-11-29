@@ -3,7 +3,7 @@
 import { FRUIT_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
 import { CANON_FRUITS, FACTIONS } from "./data/world.js";
-import { claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
+import { awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(60 + power * 1.5);
@@ -136,20 +136,23 @@ export function combatRound(state, moveId, rng = Math.random) {
     if (tech) c.used[tech.name] = (c.used[tech.name] || 0) + 1;
     const roll = d20(rng);
     const gear = gearBonus(pl);
-    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0) + gear.hit;
+    const sm = statEffects(pl);
+    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0) + gear.hit + sm.hit;
+    const crit = roll >= sm.critOn;
     const def = d20(rng) + c.oppPower / 5;
     const hakiHit = pl.haki.armament >= 1 || tech?.source === "haki" || moveId === "conqueror";
     if (roll === 1) {
       log.push(`🎲 Fumble! ${move.label} goes wide.`);
     } else if (c.logia && !hakiHit) {
       log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
-    } else if (roll === 20 || atk >= def) {
+    } else if (crit || atk >= def) {
       let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1)) * (1 + gear.dmg);
-      if (roll === 20) dmg *= 2;
+      dmg *= sm.dmg;
+      if (crit) dmg *= 2;
       if (c.intent === "guard") dmg /= 2;
       dmg = Math.round(dmg);
       c.oppHp = Math.max(0, c.oppHp - dmg);
-      log.push(`${roll === 20 ? "🎲 CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!`);
+      log.push(`${crit ? "🎲 CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!`);
     } else {
       log.push(`${move.label} misses — ${c.opponent} is too quick.`);
     }
@@ -167,7 +170,7 @@ export function combatRound(state, moveId, rng = Math.random) {
   for (const m of c.squad || []) {
     if (c.over || c.oppHp <= 0 || m.hp <= 0) continue;
     if (c.logia && !(m.haki?.armament >= 1)) { log.push(`${m.name}'s attack passes through ${c.opponent} — no Armament Haki.`); continue; }
-    if (d20(rng) + m.power / 5 >= d20(rng) + c.oppPower / 5) {
+    if (d20(rng) + m.power / 5 + statEffects(pl).crewHit >= d20(rng) + c.oppPower / 5) {
       const d = Math.round((3 + m.power / 5) * (1 + 0.1 * (m.haki?.armament || 0)));
       c.oppHp = Math.max(0, c.oppHp - d);
       const move = STYLE_TECHNIQUES[m.style]?.[0]?.[0];
@@ -195,6 +198,10 @@ export function combatRound(state, moveId, rng = Math.random) {
     }
     // Beating someone weaker teaches little; beating someone stronger teaches a lot.
     if (!c.trial) {
+      const award = awardVictory(s, c.opponent, c.oppPower, c.startPower ?? pPow);
+      c.award = award;
+      if (award.bounty > 0) log.push(`💰 Your bounty rises by ฿${award.bounty.toLocaleString()} (now ฿${pl.bounty.toLocaleString()}).`);
+      if (award.merit) log.push(`🎖 +${award.merit} merit.`);
       c.seats = claimSeats(s, c.opponent);
       for (const seat of c.seats) log.push(`👑 You take ${c.opponent}'s place: ${{ emperor: "Emperor of the Sea", admiral: "Admiral", fleetAdmiral: "Fleet Admiral" }[seat]}!`);
     }
@@ -220,7 +227,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0) + rage * 2;
     const squadUp = (c.squad || []).filter((m) => m.hp > 0);
     const target = intent !== "charge" && intent !== "guard" && squadUp.length && rng() < 0.3 ? squadUp[Math.floor(rng() * squadUp.length)] : null;
-    const def = d20(rng) + pPow / 5 + dodge + obs * 2 + (futureSight ? 4 : 0) + (guard ? 3 : 0);
+    const def = d20(rng) + pPow / 5 + dodge + obs * 2 + (futureSight ? 4 : 0) + (guard ? 3 : 0) + statEffects(pl).dodge;
     if (intent === "charge") {
       log.push(`${c.opponent} gathers power for ${c.signature}…`);
     } else if (intent === "guard") {
@@ -237,6 +244,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     } else if (roll !== 1 && (roll === 20 || atk >= def)) {
       let dmg = (6 + c.oppPower / 4) * diff.enemyDmg * (heavy ? 2 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage);
       if (guard) dmg *= heavy ? 0.25 : 0.5;
+      dmg *= statEffects(pl).taken;
       dmg = Math.round(dmg);
       pl.hp = Math.max(0, pl.hp - dmg);
       log.push(`${roll === 20 ? "🎲 CRITICAL! " : ""}${heavy ? `${c.opponent} unleashes ${c.signature}` : `${c.opponent} hits you`} for ${dmg}${guard && heavy ? " (you braced for it)" : ""}!`);
@@ -318,7 +326,7 @@ export function combatSummary(state) {
   const outcome = c.died ? `I was KILLED by ${c.opponent} — narrate my death and set game_over true`
     : { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
   const used = Object.keys(c.used || {});
-  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
+  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.award?.bounty ? ` The game already raised my bounty by ${c.award.bounty.toLocaleString()} for this win — don't add more for it.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
 }
 
 // ── Haki trials: a fight against someone stronger; winning raises the Haki level. ──
@@ -335,4 +343,17 @@ export function startTrial(state) {
   s.combat.squad = []; // you face a trial alone
   s.combat.log.push(`🧘 Pass this trial to reach ${k} Haki level ${state.player.haki[k] + 1}. Losing sends you back to training.`);
   return s;
+}
+
+// What your ability scores do in a fight (D&D modifiers: 10 = +0, 14 = +2, 18 = +4).
+export function statEffects(player) {
+  const m = (k) => statMod(player.stats?.[k] ?? 10);
+  return {
+    dmg: 1 + 0.08 * Math.max(-2, m("strength")),        // STR: +8% damage per point
+    hit: m("speed"),                                      // SPD: to hit…
+    dodge: m("speed"),                                    // …and to dodge
+    taken: 1 - 0.06 * clamp(m("durability"), -2, 5),      // DUR: −6% damage taken per point
+    critOn: 20 - Math.max(0, Math.floor(m("intellect") / 2)), // INT: crit on 19+ at +2, 18+ at +4
+    crewHit: Math.floor(m("charisma") / 2),               // CHA: your crew fights better for you
+  };
 }
