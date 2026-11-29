@@ -296,9 +296,9 @@ export function migrate(raw) {
   for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "majorEvents"]) if (!Array.isArray(s[k])) s[k] = [];
   s.crew = s.crew.filter((m) => m && typeof m.name === "string").map((m) => ({
     name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
-    morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true,
+    morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true, bounty: Math.max(0, num(m.bounty)),
   }));
-  for (const k of ["relations", "factions", "recruitTries", "fates"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
+  for (const k of ["relations", "factions", "recruitTries", "fates", "enroute"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
   s.slotId = typeof s.slotId === "string" ? s.slotId : "";
   s.version = SAVE_VERSION;
@@ -416,7 +416,7 @@ export function applyResult(state, result, actionText) {
   for (const m of Array.isArray(result.crew_join) ? result.crew_join : []) {
     const name = canonName(str(m?.name, 60), s.era);
     if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
-      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false });
+      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(findCharacter(name, s.era)?.bounty || 0, crewBountyCap(s)) });
     }
   }
   for (const m of Array.isArray(result.crew_changes) ? result.crew_changes : []) {
@@ -469,10 +469,17 @@ export function applyResult(state, result, actionText) {
   }
 
   for (const id of strList(result.poneglyphs_obtained)) if (id in s.poneglyphs) s.poneglyphs[id] = true;
+  // People who were on the way and have now arrived.
+  for (const [name, r] of Object.entries(s.enroute)) if (s.day >= r.arrive) { s.whereabouts[name] = r.to; delete s.enroute[name]; }
+  // Moves between known islands take real travel time.
   for (const mv of Array.isArray(result.character_moves) ? result.character_moves : []) {
-    const name = str(mv?.name, 60);
+    const name = canonName(str(mv?.name, 60), s.era);
     const loc = str(mv?.location, 40);
-    if (name && (LOCATIONS[loc] || loc === "unknown" || loc === "deceased")) s.whereabouts[name] = loc;
+    const c = findCharacter(name, s.era);
+    const from = c ? whereOf(s, c) : null;
+    if (!name || !(LOCATIONS[loc] || loc === "unknown" || loc === "deceased")) continue;
+    if (LOCATIONS[loc] && LOCATIONS[from] && from !== loc) sendOnTheWay(s, name, from, loc);
+    else s.whereabouts[name] = loc;
   }
   for (const name of strList(result.character_deaths)) s.whereabouts[name] = "deceased";
   if (result.rival_seen === true && s.rival) s.rival.seen = true;
@@ -488,6 +495,14 @@ export function applyResult(state, result, actionText) {
     if (q && (u.status === "completed" || u.status === "failed")) settleQuest(s, q, u.status);
   }
   s.quests = s.quests.slice(-MAX_QUESTS);
+
+  // Crew bounties: the story can raise them, the captain's rise lifts everyone, nobody passes the captain.
+  for (const b of Array.isArray(result.crew_bounties) ? result.crew_bounties : []) {
+    const m = s.crew.find((x) => x.name === canonName(str(b?.name, 60), s.era));
+    if (m) m.bounty = Math.max(m.bounty, Math.round(num(b.bounty)));
+  }
+  if (s.bountyJump && !s.bountyJump.told) for (const m of s.crew) m.bounty = Math.max(m.bounty, Math.round(p.bounty * crewShare(s, m)));
+  for (const m of s.crew) m.bounty = Math.min(m.bounty, crewBountyCap(s));
 
   const leftAllies = new Set(strList(result.allies_lost).map((x) => x.toLowerCase()));
   s.allies = [...new Set([...s.allies.filter((a) => !leftAllies.has(a.toLowerCase())), ...strList(result.allies_gained).map((x) => x.slice(0, 60))])];
@@ -526,7 +541,19 @@ export function applyResult(state, result, actionText) {
   for (const n of strList(result.news)) s.news.push({ day: s.day, text: n.slice(0, 240) });
   s.news = s.news.slice(-MAX_NEWS);
 
-  if (Array.isArray(result.present_characters)) s.present = [...new Set(strList(result.present_characters).map((n) => canonName(n, s.era)))].slice(0, 12);
+  if (Array.isArray(result.present_characters)) {
+    const wanted = [...new Set(strList(result.present_characters).map((n) => canonName(n, s.era)))];
+    s.present = wanted.filter((name) => {
+      const c = findCharacter(name, s.era);
+      if (!c || s.crew.some((m) => m.name === name)) return true;
+      if (state.present.includes(name) && state.location !== s.location) { s.whereabouts[name] = s.location; return true; } // travelling with you
+      const where = whereOf(s, c);
+      if (where === "deceased" || where === "captured") return false;
+      if (where === s.location || !LOCATIONS[where]) return true; // here already, or whereabouts unknown
+      if (!s.enroute[name]) notes.push(`_${name} is far away at ${LOCATIONS[where].name} — about ${sendOnTheWay(s, name, where, s.location)} days out if they come here._`);
+      return false;
+    }).slice(0, 12);
+  }
   // Who's been on screen lately, so the GM can be told to vary the cast.
   s.cast = [...s.cast, ...s.present].slice(-40);
   for (const c of Array.isArray(result.control_changes) ? result.control_changes : []) {
@@ -650,18 +677,19 @@ export function assignRole(state, name, role) {
 // Danger that follows the player: a high bounty draws Marines and hunters, grudges draw payback,
 // and the rival shows up now and then. Returns a hint for the Game Master, or "".
 export function pursuitEvent(state, rng = Math.random) {
-  if (state.rival && rng() < 0.07) {
+  if (state.rival && rng() < 0.05) {
     return `The player's rival ${state.rival.name} "${state.rival.epithet}" ${state.rival.seen ? "shows up again" : "appears for the first time"} — someone who keeps pace with the player's growth and wants to surpass them. Set rival_seen true.`;
   }
   const enemies = Object.entries(state.factions).filter(([, v]) => v <= -40).sort((a, b) => a[1] - b[1]);
-  if (enemies.length && rng() < 0.12) return `Agents of the ${FACTIONS[enemies[0][0]].name} have tracked the player down seeking payback.`;
+  if (enemies.length && rng() < 0.06) return `Agents of the ${FACTIONS[enemies[0][0]].name} have tracked the player down seeking payback.`;
   const b = state.player.bounty;
-  if (!isWorldGov(state) && b > 0 && rng() < clamp(Math.log10(b) / 30 - 0.1, 0, 0.3)) {
+  // Rare: about 1 turn in 20 at 8M, 1 in 10 at 1B.
+  if (!isWorldGov(state) && b > 0 && rng() < clamp(Math.log10(b) / 40 - 0.12, 0, 0.12)) {
     return b < 50e6 ? "Bounty hunters have recognized the player's wanted poster."
-      : b < 500e6 ? "A Marine patrol led by a Captain or Vice Admiral is closing in."
+      : b < 1e9 ? "A Marine patrol led by a Captain or Vice Admiral is closing in."
         : "A Vice Admiral fleet, an Admiral or CP0 agents have come for the player.";
   }
-  if (isWorldGov(state) && rng() < 0.1) return "Pirates or criminals the player is assigned to hunt are spotted nearby.";
+  if (isWorldGov(state) && rng() < 0.06) return "Pirates or criminals the player is assigned to hunt are spotted nearby.";
   return "";
 }
 
@@ -832,7 +860,7 @@ export function attemptRecruit(state, name, rng = Math.random) {
     return { state: s, outcome: "refused", chance, roll, from };
   }
   if (!s.crew.some((m) => m.name === name)) {
-    s.crew.push({ name, role: "Crewmate", morale: 70, loyalty: Math.min(60, loyaltyRule(name, s.era).cap), story: "untold", bonded: false });
+    s.crew.push({ name, role: "Crewmate", morale: 70, loyalty: Math.min(60, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(c?.bounty || 0, crewBountyCap(s)) });
   }
   s.whereabouts[name] = s.location;
   if (from) {
@@ -847,4 +875,29 @@ export function recruitSummary({ outcome, chance, from }, name) {
   return outcome === "joined"
     ? `[RECRUIT — decided by the game, ${chance}% chance: SUCCESS] I asked ${name} to join my crew and they said YES${old}. They are already in my crew (don't add crew_join). Narrate the moment in their voice${from ? ", what it costs them to leave, and how their old crew reacts" : ""}.`
     : `[RECRUIT — decided by the game, ${chance}% chance: REFUSED] I asked ${name} to join my crew and they said no — for now. Narrate their refusal in character with their real reason (loyalty to their crew, doubts about my strength or dream…) and hint at what might change their mind.`;
+}
+
+// ── Travel time between islands (chart distance; crossing the Red Line adds days). ──
+export function travelDays(from, to) {
+  const a = LOCATIONS[from];
+  const b = LOCATIONS[to];
+  if (!a || !b || from === to) return 0;
+  const redLine = (a.sea === "newworld") !== (b.sea === "newworld") ? 4 : 0;
+  return Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 70)) + redLine;
+}
+
+// Puts a character on the way to an island; they arrive after the travel days. Mutates s.
+function sendOnTheWay(s, name, from, to) {
+  const days = travelDays(from, to);
+  s.enroute[name] = { to, arrive: s.day + days };
+  return days;
+}
+
+// ── Crew bounties: never above the captain's. ──
+export const crewBountyCap = (s) => (isWorldGov(s) ? 0 : Math.floor(s.player.bounty * 0.95));
+// A crewmate's share of the captain's bounty: stronger members and those in the headlines get more.
+export function crewShare(s, m) {
+  const power = findCharacter(m.name, s.era)?.power ?? 20;
+  const deeds = s.deeds.filter((d) => d.notoriety >= 2 && d.text.includes(m.name)).length;
+  return clamp(0.05 + power / 200 + deeds * 0.05, 0.05, 0.9);
 }

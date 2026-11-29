@@ -11,7 +11,6 @@ const baseDamage = (pPow) => 8 + pPow / 4;
 
 export const MOVES = [
   { id: "strike", label: "Strike", hint: "Basic attack." },
-  { id: "observation", label: "Observation Haki", hint: "Read their next move: dodge much more for 2 rounds.", needs: (p) => p.haki.observation >= 1 },
   { id: "conqueror", label: "Conqueror's Haki", hint: "Knocks out much weaker foes instantly.", needs: (p) => p.haki.conqueror >= 1 },
   { id: "defend", label: "Defend", hint: "Halve damage, recover a little." },
   { id: "flee", label: "Flee", hint: "Speed check to escape." },
@@ -87,9 +86,6 @@ export function combatRound(state, moveId, rng = Math.random) {
   } else if (moveId === "conqueror" && pPow >= c.oppPower + 20) {
     log.push(`Your will crashes over ${c.opponent} — they collapse, foaming at the mouth!`);
     c.oppHp = 0;
-  } else if (moveId === "observation") {
-    c.foresight = 2;
-    log.push(`You read ${c.opponent}'s killing intent before it moves.`);
   } else if (moveId === "defend") {
     pl.hp = Math.min(pl.maxHp, pl.hp + 3);
     log.push("You brace yourself and catch your breath.");
@@ -125,17 +121,23 @@ export function combatRound(state, moveId, rng = Math.random) {
 
   // Opponent's turn.
   if (!c.over) {
+    // Observation Haki is passive: much weaker foes can't touch you; near your level it adds +2 dodge
+    // per Haki level; only someone stronger lands hits often.
+    const obs = pl.haki.observation;
+    const untouchable = obs >= 1 && c.oppPower <= pPow - 10;
     const dodge = c.foresight > 0 ? 6 : 0;
     const guard = moveId === "defend";
     const atk = d20(rng) + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0);
-    const def = d20(rng) + pPow / 5 + dodge + (guard ? 3 : 0);
-    if (atk >= def) {
+    const def = d20(rng) + pPow / 5 + dodge + obs * 2 + (guard ? 3 : 0);
+    if (untouchable) {
+      log.push(`Your Observation Haki reads every move — ${c.opponent} can't touch you.`);
+    } else if (atk >= def) {
       let dmg = Math.round(6 + c.oppPower / 4);
       if (guard) dmg = Math.round(dmg / 2);
       pl.hp = Math.max(0, pl.hp - dmg);
       log.push(`${c.opponent} hits you for ${dmg}!`);
     } else {
-      log.push(dodge ? `You see it coming and slip past ${c.opponent}'s attack.` : `You dodge ${c.opponent}'s attack.`);
+      log.push(dodge || obs ? `You see it coming and slip past ${c.opponent}'s attack.` : `You dodge ${c.opponent}'s attack.`);
     }
     if (c.foresight > 0) c.foresight -= 1;
     if (c.oppHitRounds > 0) c.oppHitRounds -= 1;

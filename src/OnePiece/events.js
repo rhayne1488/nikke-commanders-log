@@ -75,6 +75,9 @@ export function rollEvents(state, rng = Math.random) {
   const heat = marineHeat(s);
   if (heat.chance > 0 && rng() < heat.chance) {
     s.heatResponses = { loc: s.location, count: (s.heatResponses?.loc === s.location ? s.heatResponses.count : 0) + 1, day: s.day };
+    // Admirals are rare: only for big bounties, and even then usually a Vice Admiral comes.
+    const admiral = heat.tierIndex >= 2 && s.player.bounty >= 300000000 && rng() < 0.3;
+    if (heat.tierIndex >= 2 && !admiral) heat.tier = RESPONSE_TIERS[1];
     hints.push(`MARINE RESPONSE: ${heat.tier} arrives at ${LOCATIONS[s.location]?.name} because of the trouble the player has caused here (${heat.days} days, big acts on this island). Have them confront the player; use combat_start for their leader if it comes to a fight.`);
   }
 
@@ -211,16 +214,23 @@ const RESPONSE_TIERS = [
   "An Admiral with a full fleet",
 ];
 
-// Heat from big acts on the current island since the player arrived, plus time spent there.
+// Marines only respond to a MAJOR defeat on this island (a famous name, or a newspaper-level win),
+// and give the player at least a day before they arrive. 5 days between responses.
+export function majorActs(s) {
+  return s.deeds.filter((d) => d.location === s.location && d.day >= (s.arrivedDay ?? s.day) && (
+    d.notoriety >= 3 || (d.kind === "defeated" && d.targets.some((t) => { const c = findCharacter(t, s.era); return c && (c.power >= 40 || c.bounty >= 30000000); }))
+  ));
+}
 export function marineHeat(s) {
-  if (isWorldGov(s)) return { chance: 0, level: "none", tier: "", days: 0 };
-  const days = s.day - (s.arrivedDay ?? s.day);
-  const acts = s.deeds.filter((d) => d.location === s.location && d.day >= (s.arrivedDay ?? s.day))
-    .reduce((t, d) => t + d.notoriety * 12 + (d.kind === "defeated" ? 10 : 0), 0);
+  const none = { chance: 0, level: "none", tier: "", tierIndex: 0, days: 0 };
+  if (isWorldGov(s)) return none;
+  const acts = majorActs(s);
+  if (!acts.length) return none;
+  const since = s.day - Math.min(...acts.map((d) => d.day));
   const prior = s.heatResponses?.loc === s.location ? s.heatResponses : null;
-  const cooling = prior && s.day - prior.day < 3; // no back-to-back responses
-  const chance = acts === 0 || cooling ? 0 : clamp(((acts + days * 4) * marinePresence(s, s.location)) / 150, 0, 0.6);
-  const tier = RESPONSE_TIERS[Math.min(RESPONSE_TIERS.length - 1, prior?.count || 0)];
-  const level = chance === 0 ? "none" : chance < 0.15 ? "low" : chance < 0.35 ? "rising" : "high";
-  return { chance, level, tier, days };
+  if (since < 1 || (prior && s.day - prior.day < 5)) return { ...none, level: "low" };
+  const chance = clamp(((acts.length * 25 + since * 5) * marinePresence(s, s.location)) / 200, 0, 0.4);
+  const tierIndex = Math.min(RESPONSE_TIERS.length - 1, prior?.count || 0);
+  const level = chance < 0.12 ? "low" : chance < 0.25 ? "rising" : "high";
+  return { chance, level, tier: RESPONSE_TIERS[tierIndex], tierIndex, days: since };
 }

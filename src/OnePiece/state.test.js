@@ -534,11 +534,11 @@ test("scene cards: arrival on first visit (+15 XP), portrait on first meeting, n
   s = applyResult(s, { narration: "Opening." }, "");
   assert.deepEqual(s.log.map((e) => e.role), ["scene", "gm"], "first island gets a postcard");
   const xp = s.player.xp;
-  s = applyResult(s, { narration: "Sail.", location: "shells", present_characters: ["Koby", "Some Nobody"] }, "Sail");
+  s = applyResult(s, { narration: "Sail.", location: "shells", present_characters: ["Morgan", "Some Nobody"] }, "Sail");
   assert.deepEqual(s.log.slice(-4).map((e) => e.kind || e.role), ["player", "arrival", "gm", "meet"].map((k) => k === "player" ? "player" : k === "gm" ? "gm" : k));
-  assert.equal(s.log.at(-1).name, "Koby", "only famous characters get a portrait");
+  assert.equal(s.log.at(-1).name, "Morgan", "only famous characters get a portrait");
   assert.equal(s.player.xp, xp + 15, "discovering an island is worth a little XP");
-  s = applyResult(s, { narration: "Back.", location: "dawn", present_characters: ["Koby"] }, "Back");
+  s = applyResult(s, { narration: "Back.", location: "dawn", present_characters: ["Morgan"] }, "Back");
   assert.deepEqual(s.log.slice(-2).map((e) => e.role), ["player", "gm"], "no repeat cards");
 });
 
@@ -572,8 +572,8 @@ test("fruit rumors: a different hunter each, and they expire", async () => {
 
 test("overused characters are flagged; custom techniques are limited by level", async () => {
   const { overusedCast } = await import("./state.js");
-  let s = newGame(randomCharacter());
-  for (let i = 0; i < 4; i++) s = applyResult(s, { narration: "x", present_characters: ["Jewelry Bonney", "Koby"].slice(0, i < 2 ? 2 : 1) }, "a");
+  let s = { ...newGame(randomCharacter()), location: "egghead" };
+  for (let i = 0; i < 4; i++) s = applyResult(s, { narration: "x", present_characters: ["Jewelry Bonney", "Atlas"].slice(0, i < 2 ? 2 : 1) }, "a");
   assert.deepEqual(overusedCast(s), ["Jewelry Bonney"]);
   s = applyResult(s, { narration: "x", technique_learned: { name: "Storm Fang", desc: "A spinning kick" } }, "a");
   s = applyResult(s, { narration: "x", technique_learned: { name: "Second One", desc: "x" } }, "a");
@@ -660,7 +660,7 @@ test("the era shapes the roster: Romance Dawn, timeskip, Roger", async () => {
   assert.equal(findCharacter("Nico Robin", "roger").age, "child");
   assert.equal(findCharacter("Marshall D. Teach", "roger").faction, "whitebeard");
   // A Romance Dawn game sees the era roster.
-  const s = newGame({ ...randomCharacter(), era: "romance" });
+  const s = { ...newGame({ ...randomCharacter(), era: "romance" }), location: "shells" };
   const next = applyResult(s, { narration: "x", present_characters: ["Roronoa Zoro"] }, "a");
   assert.equal(next.met[0], "Roronoa Zoro");
 });
@@ -756,15 +756,21 @@ test("Marines: arrest knocked-out foes, and respond to trouble on one island", a
   // Pirate territory: Marines rarely come.
   const wc = { ...ko, location: "wholecake", fates: { Buggy: { status: "knocked out", day: 1, location: "wholecake", power: 15 } } };
   assert.equal(rollEvents(wc, () => 0.25).state.fates.Buggy.status, "knocked out");
-  // Heat: none without big acts; grows with deeds and days; resets when you leave; escalates.
+  // Heat: only a MAJOR defeat counts, Marines wait at least a day, reset on leaving, escalate slowly.
   assert.equal(marineHeat(base).chance, 0);
-  const trouble = { ...base, day: 5, deeds: [{ day: 2, text: "x", kind: "defeated", targets: [], notoriety: 2, location: "loguetown" }] };
-  assert.ok(marineHeat(trouble).chance > 0.15);
+  const minor = { ...base, day: 5, deeds: [{ day: 2, text: "Beat some thugs", kind: "defeated", targets: ["Some Thug"], notoriety: 1, location: "loguetown" }] };
+  assert.equal(marineHeat(minor).chance, 0, "small fights don't bring the Marines");
+  const trouble = { ...base, day: 5, deeds: [{ day: 2, text: "Beat Smoker", kind: "defeated", targets: ["Smoker"], notoriety: 2, location: "loguetown" }] };
+  assert.ok(marineHeat(trouble).chance > 0.1);
+  assert.equal(marineHeat({ ...trouble, day: 2 }).chance, 0, "they need time to arrive");
   assert.equal(marineHeat({ ...trouble, location: "orange", arrivedDay: 5 }).chance, 0, "a new island starts cold");
   const first = rollEvents(trouble, () => 0);
   assert.ok(first.hints.some((h) => h.includes("MARINE RESPONSE") && h.includes("Captain")));
-  const later = rollEvents({ ...first.state, day: first.state.day + 3 }, () => 0);
-  assert.ok(later.hints.some((h) => h.includes("Vice Admiral")), "the second response is bigger");
+  assert.equal(marineHeat({ ...first.state, day: first.state.day + 3 }).chance, 0, "5 days between responses");
+  const second = rollEvents({ ...first.state, day: first.state.day + 5 }, () => 0);
+  assert.ok(second.hints.some((h) => h.includes("Vice Admiral")), "the second response is bigger");
+  const third = rollEvents({ ...second.state, day: second.state.day + 5 }, () => 0);
+  assert.ok(third.hints.some((h) => h.includes("Vice Admiral") && !h.includes("An Admiral")), "no Admiral for a small bounty");
   const marine = { ...trouble, allegiance: { faction: "marines", rank: "Seaman", captain: "", merit: 0 } };
   assert.equal(marineHeat(marine).chance, 0, "Marines don't hunt their own");
 });
@@ -773,4 +779,50 @@ test("leaving an island resets its heat clock", () => {
   const s = { ...newGame(randomCharacter()), location: "dawn", day: 10, arrivedDay: 1 };
   assert.equal(applyResult(s, { narration: "x", location: "shells", day_advance: 2 }, "sail").arrivedDay, 12);
   assert.equal(applyResult(s, { narration: "x" }, "stay").arrivedDay, 1);
+});
+
+test("travel takes time: far-away characters are on their way, not instantly here", async () => {
+  const { travelDays } = await import("./state.js");
+  assert.ok(travelDays("dawn", "elbaf") > travelDays("dawn", "shells"));
+  assert.ok(travelDays("water7", "wano") >= 5, "crossing the Red Line takes days");
+  let s = { ...newGame(randomCharacter()), location: "dawn", day: 10 };
+  s = applyResult(s, { narration: "x", present_characters: ["Shanks", "Makino"] }, "a");
+  assert.deepEqual(s.present, ["Makino"], "Shanks is in Elbaf, not Foosha");
+  assert.equal(s.enroute.Shanks.to, "dawn");
+  assert.ok(s.log.some((e) => /Shanks is far away/.test(e.text || "")));
+  const arrive = s.enroute.Shanks.arrive;
+  const later = applyResult({ ...s, day: arrive }, { narration: "y", present_characters: ["Shanks"] }, "b");
+  assert.deepEqual(later.present, ["Shanks"], "after the travel days, he can be here");
+  // Someone already with you sails along.
+  const sailing = applyResult(later, { narration: "z", location: "shells", present_characters: ["Shanks"] }, "c");
+  assert.deepEqual(sailing.present, ["Shanks"]);
+  // The dead can't drop by.
+  assert.deepEqual(applyResult(s, { narration: "x", present_characters: ["Portgas D. Ace"] }, "a").present, []);
+  // A story move between islands is delayed too.
+  const moved = applyResult(s, { narration: "x", character_moves: [{ name: "Marco", location: "dawn" }] }, "a");
+  assert.equal(moved.enroute.Marco.to, "dawn");
+  assert.notEqual(moved.whereabouts.Marco, "dawn");
+});
+
+test("Observation Haki is passive: weak foes can't hit, near-level foes rarely, strong foes often", async () => {
+  const { startCombat, combatRound, MOVES } = await import("./combat.js");
+  assert.ok(!MOVES.some((m) => m.id === "observation"), "no button: it's passive");
+  const base = newGame(randomCharacter());
+  const seer = { ...base, player: { ...base.player, level: 6, haki: { armament: 0, observation: 2, conqueror: 0 } } };
+  const pPow = powerOf(seer.player);
+  const hits = (state, power) => {
+    let n = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      let a = seed * 2654435761;
+      const rng = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const r = combatRound(startCombat(state, { name: "Foe", power }), "defend", rng);
+      n += r.combat.log.some((l) => /hits you/.test(l)) ? 1 : 0;
+    }
+    return n;
+  };
+  assert.equal(hits(seer, pPow - 12), 0, "much weaker foes never land a hit");
+  const near = hits(seer, pPow);
+  const blind = hits({ ...seer, player: { ...seer.player, haki: { armament: 0, observation: 0, conqueror: 0 } } }, pPow);
+  assert.ok(near < blind, `Haki makes near-level foes miss more (${near} vs ${blind})`);
+  assert.ok(hits(seer, pPow + 30) > near, "a much stronger foe hits more often");
 });

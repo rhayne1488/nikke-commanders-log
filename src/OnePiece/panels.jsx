@@ -166,6 +166,7 @@ export function CrewShip({ state, setState, act, busy }) {
               {CREW_ROLES.map((r) => <option key={r}>{r}</option>)}
             </select>
           </div>
+          {m.bounty > 0 && <p className="op-muted op-num"><small>Bounty {berries(m.bounty)}</small></p>}
           <Bar label="Morale" value={m.morale} max={100} color="#ffd166" />
           <Bar label="Loyalty" value={m.loyalty} max={100} color={m.loyalty < 20 ? "#ef476f" : "#2a9d8f"} />
           <p className="op-muted"><small>{m.story === "told" ? "📖 Shared their past and dream" : m.morale >= 60 && m.loyalty >= 50 ? "Might open up soon…" : "Hasn't opened up yet — raise morale and loyalty"}</small></p>
