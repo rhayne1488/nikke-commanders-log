@@ -143,7 +143,7 @@ RULES:
 16. CREW LOYALTY: bonded crew never desert or betray. People with a loyalty cap never fully trust the player and may betray them when it profits them. Use crew_bonded only for huge acts for that person (saving their life, freeing their home, fulfilling their dream).
 17. Never decide the player's actions, words or feelings beyond what they wrote. End the scene at a decision point. Keep narration to 2-5 short paragraphs in Markdown; put NPC speech in quotes with their name.
 
-Reply with ONLY one JSON object, no other text. Omit any field that didn't change:
+Reply with ONLY one valid JSON object (every key in double quotes), no other text. Omit any field that didn't change:
 {
   "narration": "string (Markdown)",
   "location": "location id", "day_advance": 0, "hp_change": 0, "berries_change": 0,

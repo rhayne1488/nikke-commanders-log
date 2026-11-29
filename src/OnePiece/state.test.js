@@ -338,3 +338,22 @@ test("game-decided notes appear after the turn's narration", () => {
   assert.deepEqual(next.log.map((e) => e.role), ["player", "gm", "gm"]);
   assert.match(next.log[2].text, /Diagnosis/);
 });
+
+test("AI JSON with bare keys (notoriety: 1) is repaired, strings untouched", async () => {
+  const { quoteBareKeys } = await import("../Game/AI/jsonRepair.js");
+  // Shape of a real broken reply from a player's game.
+  const broken = `{
+  "narration": "Stelle strides through District 4. Note: thieves, beware: she hits hard {really}, ok?",
+  "deeds": [
+    { "text": "Beat up District 4 thugs", "kind": "helped", "targets": ["Bram Marlow"], notoriety: 1 }
+  ],
+  game_over: false
+}`;
+  assert.throws(() => JSON.parse(broken));
+  const fixed = JSON.parse(quoteBareKeys(broken));
+  assert.equal(fixed.deeds[0].notoriety, 1);
+  assert.equal(fixed.game_over, false);
+  assert.equal(fixed.narration, "Stelle strides through District 4. Note: thieves, beware: she hits hard {really}, ok?");
+  assert.equal(quoteBareKeys('{"a": "x\\\\", b: 2}'), '{"a": "x\\\\", "b": 2}', "escaped backslash before a closing quote");
+  assert.equal(quoteBareKeys('{"url": "http://x"}'), '{"url": "http://x"}');
+});
