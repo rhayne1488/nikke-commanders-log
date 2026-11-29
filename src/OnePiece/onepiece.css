@@ -104,6 +104,7 @@
 .op-root h4 { margin: 0.8rem 0 0.3rem; color: var(--op-muted); }
 
 .op-combat { width: min(560px, 100%); font-family: Georgia, serif; display: flex; flex-direction: column; gap: 8px; }
+.op-combat > * { flex-shrink: 0; } /* a tall fight scrolls; bars never get squashed */
 .op-combat h2 { margin: 0; color: var(--op-gold); }
 .op-combat-log { margin: 0; padding-left: 1.2rem; min-height: 9rem; line-height: 1.5; }
 .op-moves { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
