@@ -1,0 +1,348 @@
+// One Piece world data: seas, locations (with sea-chart coordinates), factions and history.
+// Non-commercial fan content; One Piece © Eiichiro Oda / Shueisha / Toei Animation.
+
+// Chart is a 1000x600 schematic: the Grand Line runs across y≈300, the Red Line runs
+// top-to-bottom through Reverse Mountain (center). Paradise runs west of it, the New
+// World wraps in from the east edge back toward Laugh Tale.
+export const SEAS = {
+  east: { name: "East Blue", note: "The weakest sea. Birthplace of Luffy, Zoro, Nami, Usopp and Sanji." },
+  north: { name: "North Blue", note: "Land of Germa 66, Flevance's tragedy and Doflamingo's youth." },
+  west: { name: "West Blue", note: "Home of Ohara and the mafia-like families." },
+  south: { name: "South Blue", note: "Birthplace of Ace (Baterilla) and the Kid Pirates." },
+  paradise: { name: "Grand Line — Paradise", note: "The first half of the Grand Line. Log Poses required." },
+  newworld: { name: "New World", note: "The second half. Ruled by the Emperors. Weather and seas are insane." },
+  calmbelt: { name: "Calm Belt", note: "Windless seas full of Sea Kings. Amazon Lily and Impel Down lie here." },
+  redline: { name: "Red Line", note: "The continent ringing the world. Mary Geoise sits on top, Fish-Man Island far below." },
+  sky: { name: "Sky Islands", note: "Islands of cloud floating 10,000 meters above the sea." },
+};
+
+// [id, name, sea, x, y, description]
+const LOC = [
+  ["dawn", "Dawn Island (Foosha Village / Goa Kingdom)", "east", 900, 70, "Quiet windmill village and the walled Goa Kingdom with Gray Terminal. Makino's bar, Dadan's mountain hideout."],
+  ["shimotsuki", "Shimotsuki Village", "east", 860, 175, "Where Zoro trained at Koshiro's dojo."],
+  ["shells", "Shells Town", "east", 820, 120, "Marine base town once ruled by Captain Morgan."],
+  ["orange", "Orange Town", "east", 765, 90, "Small port town once terrorized by Buggy."],
+  ["syrup", "Syrup Village (Gecko Islands)", "east", 705, 150, "Usopp's home and Kaya's mansion."],
+  ["baratie", "Baratie", "east", 645, 175, "Floating sea restaurant run by Red-Leg Zeff."],
+  ["cocoyasi", "Cocoyasi Village (Conomi Islands)", "east", 600, 120, "Nami's home with tangerine groves; once ruled from Arlong Park."],
+  ["loguetown", "Loguetown", "east", 560, 215, "The Town of the Beginning and the End, where Gol D. Roger was executed."],
+  ["flevance", "Flevance (ruins)", "north", 120, 80, "The White Town, wiped out over Amber Lead Syndrome. Law's homeland."],
+  ["spidermiles", "Spider Miles", "north", 200, 145, "Junk town where young Doflamingo built his crew."],
+  ["lvneel", "Lvneel Kingdom", "north", 300, 90, "Home of the Montblanc family legend of Noland."],
+  ["minion", "Minion Island", "north", 385, 165, "Snowy island where Law ate the Ope Ope no Mi."],
+  ["germa", "Germa Kingdom (mobile fleet)", "north", 260, 205, "A kingdom with no land — a fleet of snail-ships ruled by the Vinsmoke family."],
+  ["ohara", "Ohara (ruins)", "west", 150, 450, "Island of scholars erased by a Buster Call for studying the Void Century."],
+  ["ilusia", "Ilusia Kingdom", "west", 300, 520, "Birthplace of Capone Bege's syndicate dealings."],
+  ["baterilla", "Baterilla", "south", 700, 450, "Where Portgas D. Rouge hid her pregnancy for 20 months."],
+  ["karate", "Karate Island", "south", 620, 520, "Training ground for martial artists."],
+  ["sorbet", "Sorbet Kingdom", "south", 820, 505, "Bartholomew Kuma's former kingdom."],
+  ["reverse", "Reverse Mountain", "redline", 500, 300, "Where the four Blues flow uphill and spill into the Grand Line."],
+  ["twincape", "Twin Cape", "paradise", 470, 300, "Lighthouse of Crocus and home of the whale Laboon."],
+  ["whisky", "Whisky Peak", "paradise", 440, 285, "Cactus island town secretly run by Baroque Works bounty hunters."],
+  ["littlegarden", "Little Garden", "paradise", 410, 315, "Prehistoric jungle where the giants Dorry and Brogy dueled for 100 years."],
+  ["drum", "Drum Island (Sakura Kingdom)", "paradise", 380, 280, "Winter island of doctors and cherry-blossom snow."],
+  ["alabasta", "Alabasta Kingdom", "paradise", 348, 322, "Desert kingdom of the Nefertari family; Alubarna, Rainbase, Nanohana."],
+  ["jaya", "Jaya (Mock Town)", "paradise", 310, 300, "Lawless pirate town; half of the island was blasted into the sky."],
+  ["skypiea", "Skypiea", "sky", 310, 245, "Sky island of Angel Island, Upper Yard and the Golden Belfry of Shandora."],
+  ["longring", "Long Ring Long Land", "paradise", 278, 315, "Island of elongated animals; Davy Back Fight country."],
+  ["water7", "Water 7", "paradise", 240, 295, "City of water and shipwrights; Galley-La Company HQ."],
+  ["enieslobby", "Enies Lobby", "paradise", 212, 318, "Judicial island of the World Government, gate to Impel Down."],
+  ["thriller", "Thriller Bark", "paradise", 180, 285, "Giant ghost ship in the Florian Triangle."],
+  ["kuraigana", "Kuraigana Island", "paradise", 255, 335, "Gloomy castle island where Mihawk trained Zoro."],
+  ["sabaody", "Sabaody Archipelago", "paradise", 70, 295, "Mangrove islands of bubbles at the foot of the Red Line. Slave auctions and coating shops."],
+  ["marineford", "Marineford (old HQ)", "paradise", 105, 322, "Former Marine Headquarters, site of the Summit War."],
+  ["amazonlily", "Amazon Lily", "calmbelt", 120, 250, "Island of women in the Calm Belt, home of the Kuja."],
+  ["impeldown", "Impel Down", "calmbelt", 150, 348, "The great underwater prison with six levels — and a secret Level 6 and Newkama Land."],
+  ["momoiro", "Momoiro Island (Kamabakka Kingdom)", "paradise", 440, 340, "Pink island of okama ruled by Ivankov."],
+  ["maryGeoise", "Mary Geoise (Holy Land)", "redline", 22, 258, "Capital of the World Government atop the Red Line. Home of the Celestial Dragons and Imu."],
+  ["fishman", "Fish-Man Island", "redline", 22, 362, "Kingdom 10,000 meters under the sea beneath the Red Line."],
+  ["newmarineford", "New Marine HQ", "newworld", 975, 255, "Current Marine Headquarters near Mary Geoise's New World side."],
+  ["punkhazard", "Punk Hazard", "newworld", 955, 318, "Half fire, half ice; Caesar Clown's former lab."],
+  ["dressrosa", "Dressrosa", "newworld", 925, 300, "Kingdom of love, passion and toys; once ruled by Doflamingo."],
+  ["zou", "Zou", "newworld", 890, 270, "Mink kingdom on the back of the 1,000-year-old elephant Zunesha."],
+  ["wholecake", "Whole Cake Island (Totto Land)", "newworld", 855, 320, "Big Mom's candy-coated empire of 35 islands."],
+  ["wano", "Wano Country", "newworld", 805, 290, "Isolated land of samurai and ninja; Flower Capital, Kuri, Ringo."],
+  ["onigashima", "Onigashima", "newworld", 795, 330, "Skull-shaped former fortress of Kaido."],
+  ["egghead", "Egghead", "newworld", 760, 300, "Futuristic island of Dr. Vegapunk, the island of the future."],
+  ["elbaf", "Elbaf", "newworld", 728, 280, "Land of the giants and the Treasure Tree Adam."],
+  ["hachinosu", "Hachinosu (Pirate Island)", "newworld", 700, 318, "Blackbeard's base, a lawless island for pirates."],
+  ["karaibari", "Karai Bari Island", "newworld", 665, 285, "Base of the Cross Guild."],
+  ["sphinx", "Sphinx", "newworld", 640, 320, "Whitebeard's hometown, protected by Marco."],
+  ["lodestar", "Lodestar Island", "newworld", 600, 295, "The last island the Log Pose points to."],
+  ["laughtale", "Laugh Tale", "newworld", 555, 300, "The final island, found only via the four Road Poneglyphs. Home of the One Piece."],
+];
+
+export const LOCATIONS = Object.fromEntries(
+  LOC.map(([id, name, sea, x, y, desc]) => [id, { id, name, sea, x, y, desc }]),
+);
+
+export const FACTIONS = {
+  strawhat: { name: "Straw Hat Pirates", type: "Pirates (Emperor's crew)", desc: "Monkey D. Luffy's crew. Emperors after Wano." },
+  redhair: { name: "Red Hair Pirates", type: "Pirates (Emperor)", desc: "Shanks's crew of veterans. Elite and balanced." },
+  blackbeard: { name: "Blackbeard Pirates", type: "Pirates (Emperor)", desc: "Marshall D. Teach's crew of Titanic Captains; collectors of Devil Fruits." },
+  crossguild: { name: "Cross Guild", type: "Organization (Emperor)", desc: "Buggy as figurehead, Mihawk and Crocodile in control. Puts bounties on Marines." },
+  bigmom: { name: "Big Mom Pirates", type: "Pirates (former Emperor)", desc: "Charlotte family rule over Totto Land." },
+  beasts: { name: "Beasts Pirates", type: "Pirates (disbanded)", desc: "Kaido's army; fell at Onigashima." },
+  whitebeard: { name: "Whitebeard Pirates", type: "Pirates (disbanded)", desc: "Edward Newgate's family. Broke up after Marineford." },
+  heart: { name: "Heart Pirates", type: "Pirates", desc: "Trafalgar Law's submarine crew." },
+  kid: { name: "Kid Pirates", type: "Pirates", desc: "Eustass Kid's violent crew from South Blue." },
+  worstgen: { name: "Worst Generation (independent crews)", type: "Pirates", desc: "Rookies who reached Sabaody the same year as Luffy." },
+  marines: { name: "Marines", type: "Military (World Government)", desc: "The WG's navy, from Fleet Admiral to recruits." },
+  sword: { name: "SWORD", type: "Covert Marines", desc: "Secret Marine unit whose members 'resigned' to act freely. Koby, Drake, Grus." },
+  worldgov: { name: "World Government", type: "Government", desc: "Alliance of 170+ nations led by the Five Elders and secretly Imu." },
+  celestial: { name: "Celestial Dragons", type: "Nobility", desc: "Descendants of the 20 founding kings. Above all law." },
+  knights: { name: "God's Knights", type: "Celestial guard", desc: "Holy Knights who enforce order among the Celestial Dragons." },
+  cp: { name: "Cipher Pol (CP9 / CP0)", type: "WG intelligence", desc: "Assassins and spies; masters of Rokushiki." },
+  vegapunk: { name: "Vegapunk & Egghead", type: "Scientists", desc: "The genius and his six satellites." },
+  revolutionary: { name: "Revolutionary Army", type: "Rebellion", desc: "Monkey D. Dragon's army seeking to topple the World Government." },
+  kuja: { name: "Kuja Pirates", type: "Pirates", desc: "Warrior women of Amazon Lily led by Boa Hancock." },
+  roger: { name: "Roger Pirates", type: "Pirates (legendary)", desc: "The crew of the Pirate King. The only ones to reach Laugh Tale." },
+  rocks: { name: "Rocks Pirates", type: "Pirates (legendary)", desc: "Rocks D. Xebec's monstrous crew, destroyed at God Valley 38 years ago." },
+  donquixote: { name: "Donquixote Pirates", type: "Pirates", desc: "Doflamingo's family; ran the underworld from Dressrosa." },
+  baroque: { name: "Baroque Works", type: "Secret criminal org", desc: "Crocodile's agents with number codenames." },
+  arlong: { name: "Arlong Pirates", type: "Pirates", desc: "Fish-Man supremacists who ruled Cocoyasi." },
+  buggy: { name: "Buggy Pirates", type: "Pirates", desc: "Buggy's circus-themed crew." },
+  germa: { name: "Germa 66", type: "Military kingdom", desc: "Vinsmoke family's science army." },
+  fishman: { name: "Ryugu Kingdom / Fish-Men", type: "Kingdom", desc: "Fish-Man Island's royal family and people." },
+  sunpirates: { name: "Sun Pirates", type: "Pirates", desc: "Fisher Tiger's crew of freed slaves." },
+  wano: { name: "Kozuki Clan & Wano samurai", type: "Kingdom", desc: "Samurai of Wano; Nine Red Scabbards." },
+  mink: { name: "Mink Tribe", type: "Kingdom", desc: "Furry warriors of Zou with Electro." },
+  elbaf: { name: "Elbaf & Giant Warrior Pirates", type: "Kingdom", desc: "Giants who value honor and battle." },
+  skypiea: { name: "Skypieans & Shandia", type: "Sky people", desc: "Peoples of the sky islands." },
+  alabasta: { name: "Alabasta Kingdom", type: "Kingdom", desc: "Nefertari royal family and guards." },
+  drum: { name: "Sakura Kingdom", type: "Kingdom", desc: "Drum Island's reborn kingdom." },
+  water7: { name: "Water 7 / Galley-La / Franky Family", type: "City", desc: "Shipwrights and dismantlers." },
+  impeldown: { name: "Impel Down", type: "Prison", desc: "Jailers of the great prison." },
+  kamabakka: { name: "Newkama / Kamabakka", type: "Okama", desc: "Ivankov's okama nation." },
+  dressrosa: { name: "Dressrosa & Straw Hat Grand Fleet", type: "Kingdom / Allies", desc: "Riku family and the seven crews sworn to Luffy." },
+  thriller: { name: "Thriller Bark Pirates", type: "Pirates", desc: "Gecko Moria's zombie crew." },
+  eastblue: { name: "East Blue folk", type: "Civilians & rogues", desc: "Villagers, chefs and small-time pirates of East Blue." },
+  independent: { name: "Independent", type: "Various", desc: "Unaffiliated people of the world." },
+};
+
+// Canon timeline, years in the Sea Circle calendar.
+export const HISTORY = [
+  ["~800 years before present", "The Void Century. The Great Kingdom and Joy Boy fall to an alliance of twenty kings. Poneglyphs are carved to preserve history."],
+  ["~800 years ago", "The twenty kings found the World Government; their descendants become the Celestial Dragons in Mary Geoise."],
+  ["~800 years ago", "Joy Boy breaks a promise to Fish-Man Island. Noah is left unfinished."],
+  ["Year 1460s", "Montblanc Noland visits Jaya; the City of Gold is later lost to the sky."],
+  ["Year 1484 (38 years before Luffy sets sail)", "God Valley Incident: Roger and Garp team up and destroy the Rocks Pirates."],
+  ["Year 1490s", "Gol D. Roger reaches Laugh Tale with Kozuki Oden and becomes the Pirate King."],
+  ["Year 1498 (24 years before)", "Roger is executed in Loguetown, igniting the Great Pirate Era: 'My treasure? It's yours if you want it!'"],
+  ["Year 1500 (22 years before)", "Ohara is destroyed by a Buster Call. Young Nico Robin escapes with a 79 million bounty."],
+  ["Year 1500s", "Fisher Tiger climbs Mary Geoise and frees slaves; the Sun Pirates are born."],
+  ["Year 1502 (20 years before)", "Kozuki Oden is executed by Kaido and Orochi in Wano; the Scabbards leap 20 years into the future."],
+  ["Year 1509 (13 years before)", "Flevance falls to Amber Lead Syndrome. Law survives."],
+  ["Year 1510 (12 years before)", "Shanks loses his arm saving Luffy from a Sea King and leaves him his straw hat."],
+  ["Year 1522", "Luffy sets sail from Foosha Village. The Straw Hats form across East Blue."],
+  ["Year 1522", "Alabasta: Crocodile's coup is stopped. Enies Lobby: the Straw Hats declare war on the World Government to save Robin."],
+  ["Year 1522", "Sabaody: Luffy punches a Celestial Dragon. Kuma scatters the crew."],
+  ["Year 1522", "Summit War of Marineford: Ace and Whitebeard die. Blackbeard steals the Gura Gura no Mi. Sengoku retires; Akainu becomes Fleet Admiral."],
+  ["Year 1522–1524", "Two-year timeskip. The Straw Hats train apart."],
+  ["Year 1524", "Fish-Man Island, Punk Hazard and Dressrosa: Doflamingo is defeated; the Straw Hat Grand Fleet forms."],
+  ["Year 1524", "Whole Cake Island: Sanji is rescued from Big Mom's wedding. Levely: the Seven Warlords system is abolished; Cobra is killed and Vivi goes missing."],
+  ["Year 1524", "Wano: Luffy awakens the Hito Hito no Mi, Model: Nika, and defeats Kaido. Big Mom falls to Law and Kid. Luffy and Buggy become Emperors."],
+  ["Year 1524", "Cross Guild issues bounties on Marines. Blackbeard defeats Law; Shanks defeats Kid."],
+  ["Year 1524", "Egghead Incident: Kizaru and Saint Saturn attack Vegapunk's island; Vegapunk's world broadcast reveals the oceans will rise. Kuma's memories reach Bonney. Lulusia Kingdom is erased by the Mother Flame."],
+  ["Year 1524", "Hachinosu: Garp fights to rescue Koby; Kuzan, now with Blackbeard, stops him."],
+  ["Year 1524 (present)", "The Straw Hats reach Elbaf, land of the giants. The God's Knights move in the shadows."],
+];
+
+export const ERAS = [
+  { id: "present", label: "New World Era — Year 1524 (after Egghead)", note: "Default. Character whereabouts in the roster are for this era." },
+  { id: "romance", label: "Romance Dawn — Year 1522 (Luffy just set sail)", note: "Whitebeard, Ace and the Warlords are alive; Kaido and Big Mom rule the New World." },
+  { id: "timeskip", label: "Timeskip — Year 1523 (after Marineford)", note: "The world in shock after the war; Straw Hats in training." },
+  { id: "roger", label: "Age of Roger — Year 1497", note: "Roger, Whitebeard, Shiki and Big Mom vie for the seas. The Straw Hats are children." },
+];
+
+// Character creation options.
+export const RACES = [
+  { id: "human", name: "Human", bonus: { charisma: 1 } },
+  { id: "fishman", name: "Fish-Man", bonus: { strength: 2 }, note: "10x human strength, breathes underwater" },
+  { id: "merfolk", name: "Merfolk", bonus: { speed: 2 }, note: "Fastest swimmers in the sea; fins split after 30" },
+  { id: "mink", name: "Mink", bonus: { speed: 1, strength: 1 }, note: "Electro; can turn Sulong under a full moon" },
+  { id: "giant", name: "Giant", bonus: { strength: 3, speed: -1 }, note: "Over 15m tall; warriors of Elbaf" },
+  { id: "dwarf", name: "Tontatta (Dwarf)", bonus: { speed: 2, durability: -1 }, note: "Tiny, incredibly strong and gullible" },
+  { id: "longarm", name: "Long-Arm Tribe", bonus: { strength: 1 } },
+  { id: "longleg", name: "Long-Leg Tribe", bonus: { speed: 1 } },
+  { id: "skypiean", name: "Skypiean", bonus: { intellect: 1 }, note: "Small wings; Dials" },
+  { id: "lunarian", name: "Lunarian", bonus: { durability: 3 }, note: "Black wings, fire on their backs; nearly extinct and hunted" },
+  { id: "snakeneck", name: "Snakeneck Tribe", bonus: { speed: 1 } },
+  { id: "threeeye", name: "Three-Eye Tribe", bonus: { intellect: 2 }, note: "Can awaken the Voice of All Things" },
+  { id: "halfgiant", name: "Half-Giant", bonus: { strength: 2 } },
+  { id: "cyborg", name: "Cyborg", bonus: { durability: 2 }, note: "Rebuilt with metal parts" },
+];
+
+export const ORIGINS = ["east", "north", "west", "south", "paradise", "newworld", "sky", "fishman"];
+
+export const AFFILIATIONS = [
+  "Rookie Pirate (own crew)",
+  "Marine Recruit",
+  "Revolutionary Army agent",
+  "Bounty Hunter",
+  "Wandering Swordsman",
+  "Civilian with a dream",
+  "Cipher Pol trainee",
+  "Escaped slave",
+  "Mercenary / Underworld",
+  "Scholar / Archaeologist",
+];
+
+export const STYLES = [
+  { id: "swordsman", name: "Swordsman", bonus: { strength: 2, speed: 1 } },
+  { id: "brawler", name: "Brawler / Martial Artist", bonus: { strength: 2, durability: 1 } },
+  { id: "kicker", name: "Kick Fighter", bonus: { speed: 2, strength: 1 } },
+  { id: "sniper", name: "Sniper", bonus: { intellect: 1, speed: 1, charisma: 1 } },
+  { id: "navigator", name: "Navigator", bonus: { intellect: 3 } },
+  { id: "doctor", name: "Doctor", bonus: { intellect: 2, charisma: 1 } },
+  { id: "cook", name: "Cook", bonus: { charisma: 2, speed: 1 } },
+  { id: "shipwright", name: "Shipwright", bonus: { durability: 2, intellect: 1 } },
+  { id: "musician", name: "Musician", bonus: { charisma: 3 } },
+  { id: "archaeologist", name: "Archaeologist", bonus: { intellect: 3 } },
+  { id: "rokushiki", name: "Rokushiki user", bonus: { speed: 2, durability: 1 } },
+  { id: "fishmankarate", name: "Fish-Man Karate", bonus: { strength: 2, durability: 1 } },
+  { id: "gunslinger", name: "Gunslinger", bonus: { speed: 2, intellect: 1 } },
+];
+
+export const DREAMS = [
+  "Become the Pirate King",
+  "Become the world's greatest swordsman",
+  "Find the All Blue",
+  "Draw a map of the entire world",
+  "Read the Rio Poneglyph and learn the True History",
+  "Become a brave warrior of the sea",
+  "Become an Admiral and protect the innocent",
+  "Topple the World Government",
+  "Free every slave in the world",
+  "Become the richest person alive",
+  "Avenge my destroyed home",
+  "Find my lost family",
+];
+
+// Unclaimed, non-canon fruits for random rolls.
+export const RANDOM_FRUITS = [
+  "Kaze Kaze no Mi (Logia: wind)",
+  "Hagane Hagane no Mi (Paramecia: steel body)",
+  "Kurai Kurai no Mi (Paramecia: absorb light)",
+  "Neko Neko no Mi, Model: Snow Leopard (Zoan)",
+  "Tori Tori no Mi, Model: Albatross (Zoan)",
+  "Oto Oto no Mi (Paramecia: sound waves)",
+  "Jiki Jiki no Mi (Paramecia: magnetism of others' blood)",
+  "Kusa Kusa no Mi (Paramecia: grow plants)",
+  "Shio Shio no Mi (Paramecia: salt manipulation)",
+  "Nami Nami no Mi (Paramecia: create waves on land)",
+  "Hebi Hebi no Mi, Model: Basilisk (Ancient Zoan)",
+  "Inu Inu no Mi, Model: Fenrir (Mythical Zoan)",
+  "Tetsu Tetsu no Mi (Paramecia: iron chains)",
+  "Kagami Kagami no Mi (Paramecia: mirrors)",
+  "Raku Raku no Mi (Paramecia: absorb fatigue)",
+  "Kumo Kumo no Mi (Logia: clouds)",
+  "Hari Hari no Mi (Paramecia: needles)",
+  "Kani Kani no Mi (Zoan: giant crab)",
+];
+
+// Well-known canon fruits. If the player takes one, the canon owner has a different power in this timeline.
+// [name, type, canon owner, power]
+export const CANON_FRUITS = [
+  ["Gomu Gomu no Mi", "Paramecia (true name: Hito Hito no Mi, Model: Nika)", "Monkey D. Luffy", "Rubber body; awakens into Nika, the Sun God"],
+  ["Mera Mera no Mi", "Logia", "Portgas D. Ace / Sabo", "Become and control fire"],
+  ["Hie Hie no Mi", "Logia", "Kuzan", "Become and control ice"],
+  ["Magu Magu no Mi", "Logia", "Sakazuki", "Become and control magma"],
+  ["Pika Pika no Mi", "Logia", "Borsalino", "Become light; light-speed kicks and lasers"],
+  ["Goro Goro no Mi", "Logia", "Enel", "Become lightning; 200 million volts"],
+  ["Suna Suna no Mi", "Logia", "Crocodile", "Become sand; dehydrate anything touched"],
+  ["Moku Moku no Mi", "Logia", "Smoker", "Become and control smoke"],
+  ["Yami Yami no Mi", "Logia", "Marshall D. Teach", "Darkness that absorbs and nullifies Devil Fruit powers"],
+  ["Mori Mori no Mi", "Logia", "Aramaki", "Become a forest; drain nutrients"],
+  ["Gura Gura no Mi", "Paramecia", "Edward Newgate / Marshall D. Teach", "Quakes that can split the world"],
+  ["Ope Ope no Mi", "Paramecia", "Trafalgar Law", "ROOM: surgery on anything inside the sphere; can grant eternal youth"],
+  ["Ito Ito no Mi", "Paramecia", "Donquixote Doflamingo", "Strings: control people, cut, fly on clouds"],
+  ["Hana Hana no Mi", "Paramecia", "Nico Robin", "Sprout body parts on any surface"],
+  ["Bara Bara no Mi", "Paramecia", "Buggy", "Split body into pieces; immune to slashes"],
+  ["Mero Mero no Mi", "Paramecia", "Boa Hancock", "Petrify anyone with impure thoughts"],
+  ["Soru Soru no Mi", "Paramecia", "Charlotte Linlin", "Steal lifespan and give souls to objects (homies)"],
+  ["Mochi Mochi no Mi", "Special Paramecia", "Charlotte Katakuri", "Create and become mochi"],
+  ["Nikyu Nikyu no Mi", "Paramecia", "Bartholomew Kuma", "Paws that repel anything, even pain and memories"],
+  ["Kage Kage no Mi", "Paramecia", "Gecko Moria", "Steal and control shadows"],
+  ["Yomi Yomi no Mi", "Paramecia", "Brook", "Revive once after death; soul powers"],
+  ["Jiki Jiki no Mi", "Paramecia", "Eustass Kid", "Magnetism"],
+  ["Toshi Toshi no Mi", "Paramecia", "Jewelry Bonney", "Change anyone's age"],
+  ["Zushi Zushi no Mi", "Paramecia", "Issho", "Control gravity; pull meteors"],
+  ["Doku Doku no Mi", "Paramecia", "Magellan", "Produce and control poison"],
+  ["Bari Bari no Mi", "Paramecia", "Bartolomeo", "Create unbreakable barriers"],
+  ["Hobi Hobi no Mi", "Paramecia", "Sugar", "Turn people into toys erased from memory"],
+  ["Shiro Shiro no Mi", "Paramecia", "Capone Bege", "Become a living fortress"],
+  ["Horu Horu no Mi", "Paramecia", "Emporio Ivankov", "Control hormones"],
+  ["Mane Mane no Mi", "Paramecia", "Bentham", "Copy anyone's face and body"],
+  ["Suke Suke no Mi", "Paramecia", "Shiryu", "Invisibility"],
+  ["Wara Wara no Mi", "Paramecia", "Basil Hawkins", "Straw voodoo dolls that redirect damage"],
+  ["Kilo Kilo no Mi", "Paramecia", "Miss Valentine", "Change body weight from 1 to 10,000 kg"],
+  ["Doru Doru no Mi", "Paramecia", "Galdino", "Create hard wax"],
+  ["Hito Hito no Mi", "Zoan", "Tony Tony Chopper", "Gain human traits"],
+  ["Tori Tori no Mi, Model: Phoenix", "Mythical Zoan", "Marco", "Blue flames of regeneration; flight"],
+  ["Uo Uo no Mi, Model: Seiryu", "Mythical Zoan", "Kaido", "Become an azure dragon; flame breath, wind blades"],
+  ["Inu Inu no Mi, Model: Okuchi no Makami", "Mythical Zoan", "Yamato", "Become a divine ice wolf"],
+  ["Hito Hito no Mi, Model: Daibutsu", "Mythical Zoan", "Sengoku", "Become a giant golden Buddha; shockwaves"],
+  ["Neko Neko no Mi, Model: Leopard", "Carnivorous Zoan", "Rob Lucci", "Leopard form"],
+  ["Ryu Ryu no Mi, Model: Pteranodon", "Ancient Zoan", "King", "Flying pteranodon"],
+  ["Ryu Ryu no Mi, Model: Allosaurus", "Ancient Zoan", "X Drake", "Allosaurus form"],
+  ["Ushi Ushi no Mi, Model: Giraffe", "Zoan", "Kaku", "Giraffe form; the deadliest neck"],
+  ["Nomi Nomi no Mi", "Paramecia", "Dr. Vegapunk (Stella)", "Infinite memory capacity; brain grows"],
+];
+
+// ── Allegiance ──
+// Sides the player can serve. "own" = captain of their own crew; any FACTIONS id = member of that group.
+export const RANKS = {
+  marines: ["Seaman Recruit", "Seaman", "Petty Officer", "Chief Petty Officer", "Ensign", "Lieutenant", "Lieutenant Commander", "Commander", "Captain", "Commodore", "Rear Admiral", "Vice Admiral", "Admiral", "Fleet Admiral"],
+  sword: ["Agent", "Senior Agent", "Captain"],
+  cp: ["Trainee", "Agent", "CP9 Agent", "CP-AIGIS0 Agent"],
+  worldgov: ["Clerk", "Officer", "Director", "Commander-in-Chief"],
+  revolutionary: ["Recruit", "Soldier", "Officer", "Army Commander", "Chief of Staff"],
+  pirate: ["Apprentice", "Crewmate", "Officer", "Commander", "First Mate"],
+};
+export const WG_SIDE = new Set(["marines", "sword", "worldgov", "cp", "knights", "celestial", "impeldown"]);
+
+// Starting allegiance per background (see AFFILIATIONS).
+export const AFFILIATION_START = {
+  "Rookie Pirate (own crew)": { faction: "own", rank: "Captain" },
+  "Marine Recruit": { faction: "marines", rank: "Seaman Recruit" },
+  "Revolutionary Army agent": { faction: "revolutionary", rank: "Recruit" },
+  "Cipher Pol trainee": { faction: "cp", rank: "Trainee" },
+};
+
+// Bonds a relationship can have.
+export const BONDS = ["friend", "nakama", "rival", "romance", "mentor", "student", "sworn brother/sister", "sworn enemy", "betrayed"];
+
+// Characters who are minors (or childlike) in canon: never a romance target.
+export const MINORS = new Set(["Tama", "Kozuki Momonosuke", "Tony Tony Chopper", "Aisa", "Charlotte Pudding", "Shirahoshi", "Carrot", "Rebecca", "Kaya", "Sugar"]);
+
+// ── Crew & ship ──
+export const CREW_ROLES = ["First Mate", "Navigator", "Helmsman", "Cook", "Doctor", "Sniper", "Shipwright", "Musician", "Archaeologist", "Swordsman", "Fighter", "Lookout", "Crewmate"];
+
+export const SHIPS = [
+  { id: "rowboat", name: "Rowboat", cost: 0, hull: 40, note: "Fine for East Blue, suicide on the Grand Line." },
+  { id: "sloop", name: "Sloop", cost: 3000000, hull: 100, note: "A small sailing ship like the Going Merry's cousins." },
+  { id: "caravel", name: "Caravel", cost: 30000000, hull: 180, note: "The Going Merry was a caravel." },
+  { id: "brig", name: "Brig", cost: 120000000, hull: 260, note: "A proper Grand Line ship." },
+  { id: "adam", name: "Adam Wood Brig", cost: 400000000, hull: 400, note: "Built from the Treasure Tree Adam, like the Thousand Sunny. Only at Water 7.", at: "water7" },
+];
+
+export const SHIP_UPGRADES = [
+  { id: "cannons", name: "Broadside Cannons", cost: 2000000, note: "Fight Marine ships at sea." },
+  { id: "kitchen", name: "Proper Galley", cost: 500000, note: "Crew morale stays higher on long voyages." },
+  { id: "sickbay", name: "Sick Bay", cost: 1000000, note: "Recover faster after fights." },
+  { id: "logpose", name: "Log Pose", cost: 300000, note: "Required to navigate the Grand Line." },
+  { id: "eternal", name: "Eternal Pose Collection", cost: 5000000, note: "Sail straight to known islands." },
+  { id: "coating", name: "Bubble Coating", cost: 10000000, note: "Required to sail undersea to Fish-Man Island. Only at Sabaody.", at: "sabaody" },
+  { id: "burst", name: "Coup de Burst", cost: 25000000, note: "Launch the ship through the air to escape.", at: "water7" },
+  { id: "seastone", name: "Seastone Keel", cost: 40000000, note: "Sea Kings can't sense the ship — cross the Calm Belt. Marine tech." },
+  { id: "library", name: "Library & Map Room", cost: 3000000, note: "For navigators and archaeologists." },
+];
+
+// ── Main quest: the Road Poneglyphs that point to Laugh Tale ──
+export const ROAD_PONEGLYPHS = [
+  { id: "zou", name: "Zou's Road Poneglyph", loc: "zou", note: "Guarded by the Mink Tribe and the Kozuki clan's allies." },
+  { id: "wholecake", name: "Big Mom's Road Poneglyph", loc: "wholecake", note: "Kept in Big Mom's treasury in the Whole Cake Chateau." },
+  { id: "onigashima", name: "Kaido's Road Poneglyph", loc: "onigashima", note: "Hidden in Onigashima's Treasure Room." },
+  { id: "fourth", name: "The Fourth Road Poneglyph", loc: null, note: "Whereabouts unknown. Rumors point to the Emperors' crews." },
+];

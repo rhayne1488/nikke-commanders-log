@@ -1,0 +1,482 @@
+// One Piece RPG state: save slots, character generation, reputation, applying AI turn results.
+// Pure JS (node-testable): the storage functions take an optional Storage so tests can pass a fake.
+import { CHARACTERS } from "./data/characters.js";
+import {
+  AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
+  RANDOM_FRUITS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+} from "./data/world.js";
+
+export const SAVE_VERSION = 3;
+const LEGACY_KEY = "onepiece_save_v1";
+const INDEX_KEY = "onepiece_slots_v1";
+const ACTIVE_KEY = "onepiece_active_slot";
+const slotKey = (id) => `onepiece_slot_${id}`;
+export const STAT_KEYS = ["strength", "speed", "durability", "intellect", "charisma"];
+export const HAKI_KEYS = ["armament", "observation", "conqueror"];
+export const DEED_KINDS = ["defeated", "lost_to", "spared", "helped", "saved", "betrayed", "insulted", "robbed", "recruited", "allied", "trained_with", "freed", "other"];
+const MAX_LOG = 200;
+const MAX_JOURNAL = 80;
+const MAX_DEEDS = 150;
+const MAX_NEWS = 40;
+const MAX_QUESTS = 30;
+export const QUEST_STATUSES = ["active", "completed", "failed"];
+
+export const CHAR_BY_NAME = new Map(CHARACTERS.map((c) => [c.name.toLowerCase(), c]));
+export const findCharacter = (name) => CHAR_BY_NAME.get(String(name || "").toLowerCase()) || null;
+export const findCanonFruit = (name) => CANON_FRUITS.find(([n]) => n.toLowerCase() === String(name || "").toLowerCase()) || null;
+
+// Starting island per origin sea.
+const ORIGIN_START = {
+  east: "dawn", north: "spidermiles", west: "ilusia", south: "baterilla",
+  paradise: "water7", newworld: "dressrosa", sky: "skypiea", fishman: "fishman",
+};
+
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+// Islands you can start on for a home sea (Fish-Man Island sits under the Red Line).
+export const islandsFor = (origin) => (origin === "fishman" ? ["fishman"]
+  : Object.values(LOCATIONS).filter((l) => l.sea === origin && l.id !== "laughtale").map((l) => l.id));
+export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+export const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const strList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()) : []);
+
+export function computeStats(raceId, styleId) {
+  const stats = Object.fromEntries(STAT_KEYS.map((k) => [k, 2]));
+  for (const src of [RACES.find((r) => r.id === raceId), STYLES.find((s) => s.id === styleId)]) {
+    for (const [k, v] of Object.entries(src?.bonus || {})) stats[k] = clamp(stats[k] + v, 0, 20);
+  }
+  return stats;
+}
+
+export function powerOf(player) {
+  const statSum = STAT_KEYS.reduce((s, k) => s + num(player.stats?.[k]), 0);
+  const haki = HAKI_KEYS.reduce((s, k) => s + num(player.haki?.[k]), 0);
+  return clamp(Math.round(statSum * 0.6 + haki * 4 + (player.fruit ? 6 : 0)), 1, 100);
+}
+
+// Fame: public deeds (notoriety 2-3 reach the newspapers) plus bounty.
+export function renownOf(state) {
+  const deeds = state.deeds.reduce((s, d) => s + (d.notoriety >= 2 ? d.notoriety * 5 : 0), 0);
+  // 10M ≈ 25, 100M ≈ 50, 1B ≈ 75, 4B ≈ 90.
+  const bounty = state.player.bounty > 1e6 ? (Math.log10(state.player.bounty) - 6) * 25 : 0;
+  return Math.round(deeds + bounty);
+}
+const FAME_TIERS = [
+  [0, "Unknown", "Nobody has heard of you."],
+  [20, "Local name", "People on islands you visited know you."],
+  [45, "Rising rookie", "Your name and face have appeared in the World Economy News Paper."],
+  [70, "Infamous", "Sailors in every sea know your name. Marines take you seriously."],
+  [95, "Supernova", "Considered one of the most dangerous people of your generation."],
+  [130, "Legend", "Your name is spoken alongside the Emperors and Admirals."],
+];
+export function fameOf(state) {
+  const r = renownOf(state);
+  const [, label, desc] = [...FAME_TIERS].reverse().find(([min]) => r >= min);
+  return { score: r, label, desc };
+}
+
+const FIRST = ["Rin", "Kaito", "Mira", "Sora", "Jett", "Nao", "Riku", "Hana", "Gale", "Toma", "Iris", "Bram", "Zane", "Lulu", "Oskar", "Yuki", "Remy", "Kiro", "Saki", "Dax"];
+const LAST = ["Storm", "Kurogane", "Valtor", "Ashford", "Hayate", "Marlow", "Sabre", "Ironside", "Tsubaki", "Rook", "Seaward", "Brand", "Akatsuki", "Holloway"];
+const LOOKS = ["scar across one eye", "wild red hair and a long coat", "tiny but broad-shouldered", "always grinning, missing a tooth", "tall, quiet, wrapped in bandages", "bright bandana and sandals", "sharp suit and sunglasses"];
+
+export function randomCharacter() {
+  const race = Math.random() < 0.55 ? RACES[0] : pick(RACES);
+  const style = pick(STYLES);
+  const hasD = Math.random() < 0.08;
+  const roll = Math.random();
+  const origin = pick(ORIGINS);
+  return {
+    name: `${pick(FIRST)} ${hasD ? "D. " : ""}${pick(LAST)}`,
+    gender: pick(["Male", "Female", "Nonbinary"]),
+    appearance: pick(LOOKS),
+    race: race.id,
+    origin,
+    start: pick(islandsFor(origin)),
+    affiliation: pick(AFFILIATIONS),
+    style: style.id,
+    dream: pick(DREAMS),
+    fruit: roll < 0.25 ? pick(RANDOM_FRUITS) : roll < 0.35 ? pick(CANON_FRUITS)[0] : "",
+    era: "present",
+  };
+}
+
+const EPITHETS = ["Iron Jaw", "the Blue Fang", "Thunder Fist", "the Laughing Blade", "Crimson Wake", "the Undertow"];
+
+export function newGame(form) {
+  const start = AFFILIATION_START[form.affiliation] || { faction: "independent", rank: "" };
+  return migrate({
+    allegiance: { faction: start.faction, rank: start.rank, captain: "", merit: 0 },
+    rival: { name: `${pick(FIRST)} ${pick(LAST)}`, epithet: pick(EPITHETS), attitude: "rival", seen: false },
+    version: SAVE_VERSION,
+    era: form.era || "present",
+    day: 1,
+    location: islandsFor(form.origin).includes(form.start) ? form.start : ORIGIN_START[form.origin] || "dawn",
+    player: {
+      name: form.name.trim() || "Nameless Rookie",
+      gender: form.gender,
+      appearance: form.appearance,
+      race: form.race,
+      origin: form.origin,
+      affiliation: form.affiliation,
+      style: form.style,
+      dream: form.dream,
+      fruit: form.fruit || "",
+      epithet: "",
+      stats: computeStats(form.race, form.style),
+      haki: { armament: 0, observation: 0, conqueror: 0 },
+      hp: 100, maxHp: 100,
+      bounty: 0, berries: 5000,
+      items: ["a few days of food"],
+    },
+  });
+}
+
+// Bring any older or hand-edited save up to the current shape. Throws if it isn't a save at all.
+export function migrate(raw) {
+  if (!raw || typeof raw !== "object" || !raw.player || typeof raw.player.name !== "string") {
+    throw new Error("This file is not a Grand Line Saga save.");
+  }
+  const s = structuredClone(raw);
+  const p = s.player;
+  p.stats = Object.fromEntries(STAT_KEYS.map((k) => [k, clamp(num(p.stats?.[k]), 0, 20)]));
+  p.haki = Object.fromEntries(HAKI_KEYS.map((k) => [k, clamp(num(p.haki?.[k]), 0, 5)]));
+  p.maxHp = num(p.maxHp) || 100;
+  p.hp = clamp(num(p.hp ?? p.maxHp), 0, p.maxHp);
+  p.bounty = Math.max(0, num(p.bounty));
+  p.berries = Math.max(0, num(p.berries));
+  p.items = strList(p.items);
+  for (const k of ["epithet", "fruit", "appearance", "dream", "gender", "affiliation"]) p[k] = typeof p[k] === "string" ? p[k] : "";
+  // v2 kept the ship as a free-text string on the player.
+  if (!s.ship || typeof s.ship !== "object") {
+    s.ship = { name: "", type: "rowboat", note: typeof p.ship === "string" ? p.ship : "", hull: 40, maxHull: 40, upgrades: [] };
+  }
+  delete p.ship;
+  if (!SHIPS.some((x) => x.id === s.ship.type)) s.ship.type = "rowboat";
+  s.ship.maxHull = num(s.ship.maxHull) || 40;
+  s.ship.hull = clamp(num(s.ship.hull ?? s.ship.maxHull), 0, s.ship.maxHull);
+  s.ship.upgrades = strList(s.ship.upgrades).filter((u) => SHIP_UPGRADES.some((x) => x.id === u));
+  if (typeof s.ship.name !== "string") s.ship.name = "";
+  const a = s.allegiance && typeof s.allegiance === "object" ? s.allegiance : AFFILIATION_START[p.affiliation] || {};
+  s.allegiance = { faction: a.faction || "independent", rank: a.rank || "", captain: a.captain || "", merit: num(a.merit) };
+  s.crewName = typeof s.crewName === "string" ? s.crewName : "";
+  s.rival = s.rival && typeof s.rival.name === "string" ? s.rival : null;
+  const t = s.training || {};
+  s.training = { armament: num(t.armament), observation: num(t.observation), conqueror: num(t.conqueror), fruit: clamp(num(t.fruit), 0, 100), awakened: t.awakened === true };
+  s.poneglyphs = Object.fromEntries(ROAD_PONEGLYPHS.map((r) => [r.id, s.poneglyphs?.[r.id] === true]));
+  if (!s.whereabouts || typeof s.whereabouts !== "object") s.whereabouts = {};
+  s.lastWorldTick = num(s.lastWorldTick) || num(s.day) || 1;
+  s.combat = s.combat && !s.combat.over ? s.combat : null;
+  if (!LOCATIONS[s.location]) s.location = "dawn";
+  s.day = Math.max(1, num(s.day) || 1);
+  s.era = s.era || "present";
+  for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests"]) if (!Array.isArray(s[k])) s[k] = [];
+  s.crew = s.crew.filter((m) => m && typeof m.name === "string").map((m) => ({
+    name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
+    morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100),
+  }));
+  for (const k of ["relations", "factions"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
+  s.gameOver = s.gameOver === true;
+  s.slotId = typeof s.slotId === "string" ? s.slotId : "";
+  s.version = SAVE_VERSION;
+  return s;
+}
+
+// ── Save slots (localStorage) ──
+const ls = () => globalThis.localStorage;
+const readJSON = (store, key, fallback) => {
+  try { const raw = store.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
+};
+
+export function listSlots(store = ls()) {
+  const index = readJSON(store, INDEX_KEY, []);
+  // One-time move of the single v1 save into a slot.
+  const legacy = readJSON(store, LEGACY_KEY, null);
+  if (legacy) {
+    try { writeSlot({ ...migrate(legacy), slotId: "" }, store); store.removeItem(LEGACY_KEY); return listSlots(store); } catch { store.removeItem(LEGACY_KEY); }
+  }
+  return Array.isArray(index) ? index.sort((a, b) => b.savedAt - a.savedAt) : [];
+}
+
+export function loadSlot(id, store = ls()) {
+  const raw = readJSON(store, slotKey(id), null);
+  return raw ? { ...migrate(raw), slotId: id } : null;
+}
+
+// Writes the state to its slot (creating one if needed). Returns the state with slotId set.
+// Throws on storage failure (quota) so the UI can tell the player to export instead.
+export function writeSlot(state, store = ls()) {
+  const id = state.slotId || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const s = { ...state, slotId: id };
+  store.setItem(slotKey(id), JSON.stringify(s));
+  const index = readJSON(store, INDEX_KEY, []).filter((e) => e.id !== id);
+  index.push({ id, name: s.player.name, epithet: s.player.epithet, day: s.day, location: s.location, bounty: s.player.bounty, savedAt: Date.now() });
+  store.setItem(INDEX_KEY, JSON.stringify(index));
+  store.setItem(ACTIVE_KEY, id);
+  return s;
+}
+
+export function deleteSlot(id, store = ls()) {
+  store.removeItem(slotKey(id));
+  store.setItem(INDEX_KEY, JSON.stringify(readJSON(store, INDEX_KEY, []).filter((e) => e.id !== id)));
+  if (store.getItem(ACTIVE_KEY) === id) store.removeItem(ACTIVE_KEY);
+}
+
+export const activeSlotId = (store = ls()) => store.getItem(ACTIVE_KEY) || "";
+
+// Import keeps the save's contents but always lands in a new slot, so it never overwrites.
+export function importSave(text, store = ls()) {
+  let raw;
+  try { raw = JSON.parse(text); } catch { throw new Error("That file isn't valid JSON."); }
+  return writeSlot({ ...migrate(raw), slotId: "" }, store);
+}
+
+// Apply the AI's JSON result to a copy of the state. Everything from the model is untrusted:
+// coerce types, clamp numbers, ignore unknown locations.
+export function applyResult(state, result, actionText) {
+  const s = structuredClone(state);
+  const p = s.player;
+  const narration = String(result?.narration || "").trim() || "_The sea is quiet…_";
+
+  // Laugh Tale can only be reached with all four Road Poneglyphs.
+  if (result.location && LOCATIONS[result.location] && (result.location !== "laughtale" || allPoneglyphs(s))) s.location = result.location;
+  s.day += clamp(Math.round(num(result.day_advance)), 0, 60);
+  p.hp = clamp(p.hp + Math.round(num(result.hp_change)), 0, p.maxHp);
+  p.berries = Math.max(0, p.berries + Math.round(num(result.berries_change)));
+  if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "") p.bounty = Math.round(num(result.bounty));
+  if (str(result.epithet, 60)) p.epithet = str(result.epithet, 60);
+  if (str(result.devil_fruit, 80) && !p.fruit) p.fruit = str(result.devil_fruit, 80);
+  if (str(result.ship, 120)) s.ship.note = str(result.ship, 120);
+  if (str(result.ship_name, 60)) s.ship.name = str(result.ship_name, 60);
+  if (str(result.crew_name, 60)) s.crewName = str(result.crew_name, 60);
+  s.ship.hull = clamp(s.ship.hull - clamp(Math.round(num(result.ship_damage)), -s.ship.maxHull, s.ship.maxHull), 0, s.ship.maxHull);
+
+  for (const [k, v] of Object.entries(result.stat_changes || {})) {
+    if (STAT_KEYS.includes(k)) p.stats[k] = clamp(p.stats[k] + clamp(Math.round(num(v)), -2, 1), 0, 20);
+  }
+  for (const [k, v] of Object.entries(result.haki_changes || {})) {
+    if (HAKI_KEYS.includes(k)) p.haki[k] = clamp(p.haki[k] + clamp(Math.round(num(v)), -1, 1), 0, 5);
+  }
+
+  p.items.push(...strList(result.items_gained).map((x) => x.slice(0, 80)));
+  const lost = new Set(strList(result.items_lost).map((x) => x.toLowerCase()));
+  p.items = p.items.filter((i) => !lost.has(i.toLowerCase()));
+
+  const leaving = new Set(strList(result.crew_leave).map((x) => x.toLowerCase()));
+  s.crew = s.crew.filter((m) => !leaving.has(m.name.toLowerCase()));
+  for (const m of Array.isArray(result.crew_join) ? result.crew_join : []) {
+    const name = str(m?.name, 60);
+    if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: 50 });
+    }
+  }
+  for (const m of Array.isArray(result.crew_changes) ? result.crew_changes : []) {
+    const member = s.crew.find((c) => c.name.toLowerCase() === str(m?.name, 60).toLowerCase());
+    if (!member) continue;
+    member.morale = clamp(member.morale + clamp(Math.round(num(m.morale)), -30, 30), 0, 100);
+    member.loyalty = clamp(member.loyalty + clamp(Math.round(num(m.loyalty)), -30, 30), 0, 100);
+  }
+
+  // Allegiance: rank/merit changes, joining another crew or organization, betrayal.
+  const al = result.allegiance_change;
+  if (al && typeof al === "object") {
+    const next = str(al.faction, 40);
+    const prev = s.allegiance.faction;
+    if (next && (FACTIONS[next] || next === "own" || next === "independent") && next !== prev) {
+      if (al.betrayal === true && FACTIONS[prev]) {
+        s.factions[prev] = clamp((s.factions[prev] || 0) - 40, -100, 100);
+        s.deeds.push({ day: s.day, text: `Betrayed the ${FACTIONS[prev].name}`, kind: "betrayed", targets: [], notoriety: 2, location: s.location });
+      }
+      s.allegiance = { faction: next, rank: "", captain: "", merit: 0 };
+    }
+    if (str(al.rank, 40)) s.allegiance.rank = str(al.rank, 40);
+    if (typeof al.captain === "string") s.allegiance.captain = str(al.captain, 60);
+  }
+  s.allegiance.merit = Math.max(0, s.allegiance.merit + clamp(Math.round(num(result.merit_change)), -50, 50));
+
+  // Training XP: every 100 points is one Haki level. Conqueror's can't be trained until it has awakened.
+  for (const [k, v] of Object.entries(result.training || {})) {
+    if (!HAKI_KEYS.includes(k) || (k === "conqueror" && p.haki.conqueror < 1)) continue;
+    s.training[k] += clamp(Math.round(num(v)), 0, 40);
+    while (s.training[k] >= 100 && p.haki[k] < 5) { s.training[k] -= 100; p.haki[k] += 1; }
+    if (p.haki[k] >= 5) s.training[k] = 0;
+  }
+  if (p.fruit) {
+    s.training.fruit = clamp(s.training.fruit + clamp(Math.round(num(result.fruit_mastery)), 0, 20), 0, 100);
+    if (!s.training.awakened && s.training.fruit >= 100 && powerOf(p) >= 55) {
+      s.training.awakened = true;
+      s.deeds.push({ day: s.day, text: `Awakened the ${p.fruit}`, kind: "other", targets: [], notoriety: 2, location: s.location });
+    }
+  }
+
+  for (const id of strList(result.poneglyphs_obtained)) if (id in s.poneglyphs) s.poneglyphs[id] = true;
+  for (const mv of Array.isArray(result.character_moves) ? result.character_moves : []) {
+    const name = str(mv?.name, 60);
+    const loc = str(mv?.location, 40);
+    if (name && (LOCATIONS[loc] || loc === "unknown" || loc === "deceased")) s.whereabouts[name] = loc;
+  }
+  for (const name of strList(result.character_deaths)) s.whereabouts[name] = "deceased";
+  if (result.rival_seen === true && s.rival) s.rival.seen = true;
+
+  // Quests: completing one earns the giver's trust automatically; failing costs it.
+  for (const q of Array.isArray(result.quests_new) ? result.quests_new : []) {
+    const title = str(q?.title, 80);
+    if (!title || s.quests.some((x) => x.title === title)) continue;
+    s.quests.push({ title, giver: str(q.giver, 60), goal: str(q.goal, 240), reward: str(q.reward, 120), status: "active", day: s.day });
+  }
+  for (const u of Array.isArray(result.quests_update) ? result.quests_update : []) {
+    const q = s.quests.find((x) => x.title === str(u?.title, 80) && x.status === "active");
+    if (!q || !QUEST_STATUSES.includes(u.status) || u.status === "active") continue;
+    q.status = u.status;
+    if (q.giver) {
+      const done = u.status === "completed";
+      const prev = s.relations[q.giver] || { attitude: 0, note: "", bond: "" };
+      s.relations[q.giver] = { ...prev, attitude: clamp(prev.attitude + (done ? 15 : -10), -100, 100), note: `${done ? "Completed" : "Failed"} "${q.title}"` };
+      s.deeds.push({ day: s.day, text: `${done ? "Completed" : "Failed"} ${q.giver}'s request: ${q.title}`, kind: done ? "helped" : "other", targets: [q.giver], notoriety: done ? 1 : 0, location: s.location });
+    }
+  }
+  s.quests = s.quests.slice(-MAX_QUESTS);
+
+  const leftAllies = new Set(strList(result.allies_lost).map((x) => x.toLowerCase()));
+  s.allies = [...new Set([...s.allies.filter((a) => !leftAllies.has(a.toLowerCase())), ...strList(result.allies_gained).map((x) => x.slice(0, 60))])];
+
+  const bumpFaction = (id, change) => {
+    if (FACTIONS[id]) s.factions[id] = clamp((s.factions[id] || 0) + change, -100, 100);
+  };
+  for (const r of Array.isArray(result.relationship_changes) ? result.relationship_changes : []) {
+    const name = str(r?.name, 60);
+    if (!name) continue;
+    const change = clamp(Math.round(num(r.change)), -100, 100);
+    const prev = s.relations[name] || { attitude: 0, note: "" };
+    const bond = BONDS.includes(r.bond) ? r.bond : r.bond === "" ? "" : prev.bond || "";
+    s.relations[name] = { attitude: clamp(prev.attitude + change, -100, 100), note: str(r.note, 100) || prev.note, bond };
+    // Comrades notice how you treat one of their own.
+    const canon = findCharacter(name);
+    if (canon) bumpFaction(canon.faction, Math.trunc(change / 4));
+  }
+  for (const f of Array.isArray(result.faction_changes) ? result.faction_changes : []) {
+    bumpFaction(str(f?.faction, 40), clamp(Math.round(num(f?.change)), -30, 30));
+  }
+
+  for (const d of Array.isArray(result.deeds) ? result.deeds : []) {
+    const text = str(d?.text, 200);
+    if (!text) continue;
+    s.deeds.push({
+      day: s.day,
+      text,
+      kind: DEED_KINDS.includes(d.kind) ? d.kind : "other",
+      targets: strList(d.targets).slice(0, 6),
+      notoriety: clamp(Math.round(num(d.notoriety)), 0, 3),
+      location: s.location,
+    });
+  }
+  s.deeds = s.deeds.slice(-MAX_DEEDS);
+  for (const n of strList(result.news)) s.news.push({ day: s.day, text: n.slice(0, 240) });
+  s.news = s.news.slice(-MAX_NEWS);
+
+  if (Array.isArray(result.present_characters)) s.present = strList(result.present_characters).slice(0, 12);
+  s.options = strList(result.options).slice(0, 4);
+  if (result.journal) s.journal = [...s.journal, { day: s.day, text: String(result.journal).slice(0, 240) }].slice(-MAX_JOURNAL);
+  s.gameOver = result.game_over === true;
+  const cs = result.combat_start;
+  if (cs && str(cs.name, 60) && !s.gameOver) {
+    s.pendingCombat = { name: str(cs.name, 60), power: clamp(Math.round(num(cs.power) || findCharacter(cs.name)?.power || 20), 1, 100) };
+  } else delete s.pendingCombat;
+
+  s.log = [
+    ...s.log,
+    ...(actionText ? [{ role: "player", text: actionText }] : []),
+    { role: "gm", text: narration },
+  ].slice(-MAX_LOG);
+  return s;
+}
+
+// What a given character plausibly knows about the player: direct history, deeds toward them,
+// deeds toward their faction-mates, and anything famous enough to be in the papers.
+export function memoryOf(state, name) {
+  const c = findCharacter(name);
+  const lower = name.toLowerCase();
+  const mates = c ? new Set(CHARACTERS.filter((x) => x.faction === c.faction).map((x) => x.name.toLowerCase())) : new Set();
+  const personal = [];
+  const toFaction = [];
+  for (const d of state.deeds) {
+    const targets = d.targets.map((t) => t.toLowerCase());
+    if (targets.includes(lower)) personal.push(d);
+    else if (targets.some((t) => mates.has(t))) toFaction.push(d);
+  }
+  return {
+    relation: state.relations[name] || null,
+    standing: c ? state.factions[c.faction] ?? 0 : null,
+    personal: personal.slice(-5),
+    toFaction: toFaction.slice(-4),
+  };
+}
+
+export const allPoneglyphs = (state) => Object.values(state.poneglyphs).every(Boolean);
+
+// Where a canon character is now: moves recorded during play override the roster.
+export const whereOf = (state, c) => state.whereabouts[c.name] || c.loc;
+
+export const isWorldGov = (state) => WG_SIDE.has(state.allegiance.faction);
+
+function spend(state, cost, what) {
+  if (state.player.berries < cost) throw new Error(`You need ฿${cost.toLocaleString()} for ${what}.`);
+  const s = structuredClone(state);
+  s.player.berries -= cost;
+  return s;
+}
+
+export function buyShip(state, id) {
+  const ship = SHIPS.find((x) => x.id === id);
+  if (!ship || ship.id === state.ship.type) throw new Error("You already have that ship.");
+  if (ship.at && ship.at !== state.location) throw new Error(`${ship.name} can only be built at ${LOCATIONS[ship.at].name}.`);
+  const s = spend(state, ship.cost, ship.name);
+  s.ship = { ...s.ship, type: ship.id, hull: ship.hull, maxHull: ship.hull };
+  s.log = [...s.log, { role: "gm", text: `_You trade up to a **${ship.name}**._` }];
+  return s;
+}
+
+export function buyUpgrade(state, id) {
+  const up = SHIP_UPGRADES.find((x) => x.id === id);
+  if (!up || state.ship.upgrades.includes(id)) throw new Error("Already installed.");
+  if (up.at && up.at !== state.location) throw new Error(`${up.name} is only available at ${LOCATIONS[up.at].name}.`);
+  const s = spend(state, up.cost, up.name);
+  s.ship.upgrades.push(id);
+  s.log = [...s.log, { role: "gm", text: `_Installed **${up.name}** on your ship._` }];
+  return s;
+}
+
+export const repairCost = (state) => (state.ship.maxHull - state.ship.hull) * 20000;
+export function repairShip(state) {
+  const s = spend(state, repairCost(state), "repairs");
+  s.ship.hull = s.ship.maxHull;
+  return s;
+}
+
+export function assignRole(state, name, role) {
+  const s = structuredClone(state);
+  const m = s.crew.find((c) => c.name === name);
+  if (m && CREW_ROLES.includes(role)) m.role = role;
+  return s;
+}
+
+// Danger that follows the player: a high bounty draws Marines and hunters, grudges draw payback,
+// and the rival shows up now and then. Returns a hint for the Game Master, or "".
+export function pursuitEvent(state, rng = Math.random) {
+  if (state.rival && rng() < 0.07) {
+    return `The player's rival ${state.rival.name} "${state.rival.epithet}" ${state.rival.seen ? "shows up again" : "appears for the first time"} — someone who keeps pace with the player's growth and wants to surpass them. Set rival_seen true.`;
+  }
+  const enemies = Object.entries(state.factions).filter(([, v]) => v <= -40).sort((a, b) => a[1] - b[1]);
+  if (enemies.length && rng() < 0.12) return `Agents of the ${FACTIONS[enemies[0][0]].name} have tracked the player down seeking payback.`;
+  const b = state.player.bounty;
+  if (!isWorldGov(state) && b > 0 && rng() < clamp(Math.log10(b) / 30 - 0.1, 0, 0.3)) {
+    return b < 50e6 ? "Bounty hunters have recognized the player's wanted poster."
+      : b < 500e6 ? "A Marine patrol led by a Captain or Vice Admiral is closing in."
+        : "A Vice Admiral fleet, an Admiral or CP0 agents have come for the player.";
+  }
+  if (isWorldGov(state) && rng() < 0.1) return "Pirates or criminals the player is assigned to hunt are spotted nearby.";
+  return "";
+}
+
+// A world tick fires once a week of in-game time: news and canon characters on the move.
+export const worldTickDue = (state) => state.day - state.lastWorldTick >= 7;

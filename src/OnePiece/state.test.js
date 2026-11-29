@@ -1,0 +1,220 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { applyResult, newGame, powerOf, randomCharacter } from "./state.js";
+import { CHARACTERS } from "./data/characters.js";
+import { FACTIONS, LOCATIONS } from "./data/world.js";
+
+test("roster references valid factions and locations", () => {
+  for (const c of CHARACTERS) {
+    assert.ok(FACTIONS[c.faction], `${c.name}: bad faction ${c.faction}`);
+    assert.ok(LOCATIONS[c.loc] || c.loc === "deceased" || c.loc === "unknown", `${c.name}: bad loc ${c.loc}`);
+  }
+  assert.equal(new Set(CHARACTERS.map((c) => c.name)).size, CHARACTERS.length, "duplicate names");
+});
+
+test("random character makes a playable game", () => {
+  const s = newGame(randomCharacter());
+  assert.ok(LOCATIONS[s.location]);
+  assert.ok(powerOf(s.player) >= 1 && powerOf(s.player) < 30);
+});
+
+test("applyResult clamps untrusted AI output", () => {
+  const s = newGame(randomCharacter());
+  const before = s.player.stats.strength;
+  const next = applyResult(s, {
+    narration: "Fight!", location: "not-a-place", hp_change: -9999, berries_change: "abc",
+    stat_changes: { strength: 50, luck: 5 }, haki_changes: { conqueror: 3 },
+    crew_join: [{ name: "Nami", role: "Navigator" }, { name: "Nami" }],
+    relationship_changes: [{ name: "Buggy", change: 500 }], options: ["a", 3, "b"], journal: "x",
+  }, "I attack");
+  assert.equal(next.location, s.location);
+  assert.equal(next.player.hp, 0);
+  assert.equal(next.player.berries, s.player.berries);
+  assert.equal(next.player.stats.strength, before + 1);
+  assert.equal(next.player.haki.conqueror, 1);
+  assert.equal(next.crew.length, 1);
+  assert.equal(next.relations.Buggy.attitude, 100);
+  assert.deepEqual(next.options, ["a", "b"]);
+  assert.equal(next.log.length, 2);
+  assert.equal(s.player.hp, 100, "input state not mutated");
+});
+
+const fakeStore = () => {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+};
+
+test("save slots: write, list, load, delete, import", async () => {
+  const { writeSlot, listSlots, loadSlot, deleteSlot, importSave, activeSlotId } = await import("./state.js");
+  const store = fakeStore();
+  const a = writeSlot(newGame({ ...randomCharacter(), name: "Ann" }), store);
+  const b = writeSlot(newGame({ ...randomCharacter(), name: "Bo" }), store);
+  assert.notEqual(a.slotId, b.slotId);
+  assert.equal(listSlots(store).length, 2);
+  assert.equal(activeSlotId(store), b.slotId);
+  assert.equal(loadSlot(a.slotId, store).player.name, "Ann");
+  const c = importSave(JSON.stringify(a), store);
+  assert.notEqual(c.slotId, a.slotId, "import never overwrites");
+  assert.throws(() => importSave("{\"nope\":1}", store), /not a Grand Line Saga save/);
+  deleteSlot(a.slotId, store);
+  assert.equal(listSlots(store).length, 2);
+  assert.equal(loadSlot(a.slotId, store), null);
+});
+
+test("legacy v1 save migrates into a slot", async () => {
+  const { listSlots, loadSlot } = await import("./state.js");
+  const store = fakeStore();
+  const v1 = newGame(randomCharacter());
+  for (const k of ["deeds", "news", "allies", "factions", "slotId"]) delete v1[k];
+  v1.version = 1;
+  store.setItem("onepiece_save_v1", JSON.stringify(v1));
+  const slots = listSlots(store);
+  assert.equal(slots.length, 1);
+  const loaded = loadSlot(slots[0].id, store);
+  assert.deepEqual(loaded.deeds, []);
+  assert.equal(loaded.version, 3);
+  assert.equal(store.getItem("onepiece_save_v1"), null);
+});
+
+test("deeds drive fame, faction standing and character memory", async () => {
+  const { fameOf, memoryOf } = await import("./state.js");
+  const s = newGame(randomCharacter());
+  assert.equal(fameOf(s).label, "Unknown");
+  const next = applyResult(s, {
+    narration: "x",
+    relationship_changes: [{ name: "Charlotte Cracker", change: -40, note: "beaten" }],
+    deeds: [{ text: "Defeated Charlotte Cracker", kind: "defeated", targets: ["Charlotte Cracker"], notoriety: 3 }, { text: "", kind: "x" }],
+    faction_changes: [{ faction: "marines", change: 99 }, { faction: "fake", change: 5 }],
+    news: ["Rookie downs Sweet Commander!"],
+    bounty: 100000000,
+  }, "fight");
+  assert.equal(next.deeds.length, 1);
+  assert.equal(next.factions.bigmom, -10, "comrades notice");
+  assert.equal(next.factions.marines, 30, "faction change clamped");
+  assert.equal(next.factions.fake, undefined);
+  assert.notEqual(fameOf(next).label, "Unknown");
+  assert.equal(memoryOf(next, "Charlotte Katakuri").toFaction.length, 1, "sibling heard about it");
+  assert.equal(memoryOf(next, "Charlotte Cracker").personal.length, 1);
+  assert.equal(next.news.length, 1);
+});
+
+const seq = (...vals) => { let i = 0; return () => vals[i++ % vals.length]; };
+
+test("v2 ship string migrates to a ship object", async () => {
+  const { migrate } = await import("./state.js");
+  const old = newGame(randomCharacter());
+  delete old.ship; old.player.ship = "a battered sloop";
+  const m = migrate(old);
+  assert.equal(m.ship.type, "rowboat");
+  assert.equal(m.ship.note, "a battered sloop");
+  assert.equal(m.player.ship, undefined);
+});
+
+test("allegiance: Marine start, betrayal penalty, rank and merit", async () => {
+  const s = newGame({ ...randomCharacter(), affiliation: "Marine Recruit" });
+  assert.equal(s.allegiance.faction, "marines");
+  const promoted = applyResult(s, { narration: "x", allegiance_change: { rank: "Seaman" }, merit_change: 20 }, "a");
+  assert.equal(promoted.allegiance.rank, "Seaman");
+  assert.equal(promoted.allegiance.merit, 20);
+  const traitor = applyResult(promoted, { narration: "x", allegiance_change: { faction: "redhair", captain: "Shanks", betrayal: true } }, "a");
+  assert.equal(traitor.allegiance.faction, "redhair");
+  assert.equal(traitor.allegiance.captain, "Shanks");
+  assert.equal(traitor.factions.marines, -40);
+  assert.equal(traitor.deeds.at(-1).kind, "betrayed");
+  const bogus = applyResult(s, { narration: "x", allegiance_change: { faction: "made-up" } }, "a");
+  assert.equal(bogus.allegiance.faction, "marines");
+});
+
+test("quests: completion builds trust, bonds are validated", () => {
+  const s = newGame(randomCharacter());
+  const a = applyResult(s, { narration: "x", quests_new: [{ title: "Find the sake", giver: "Roronoa Zoro", goal: "Get rare sake", reward: "Zoro's respect" }] }, "a");
+  assert.equal(a.quests.length, 1);
+  const b = applyResult(a, { narration: "x", quests_update: [{ title: "Find the sake", status: "completed" }], relationship_changes: [{ name: "Nami", change: 5, bond: "romance" }, { name: "Usopp", change: 5, bond: "best buds" }] }, "a");
+  assert.equal(b.quests[0].status, "completed");
+  assert.equal(b.relations["Roronoa Zoro"].attitude, 15);
+  assert.equal(b.relations.Nami.bond, "romance");
+  assert.equal(b.relations.Usopp.bond, "");
+  const c = applyResult(b, { narration: "x", quests_update: [{ title: "Find the sake", status: "completed" }] }, "a");
+  assert.equal(c.relations["Roronoa Zoro"].attitude, 15, "no double reward");
+});
+
+test("Laugh Tale is gated by the four Road Poneglyphs", () => {
+  const s = newGame(randomCharacter());
+  assert.equal(applyResult(s, { narration: "x", location: "laughtale" }, "a").location, s.location);
+  const all = applyResult(s, { narration: "x", poneglyphs_obtained: ["zou", "wholecake", "onigashima", "fourth", "fake"] }, "a");
+  assert.equal(applyResult(all, { narration: "x", location: "laughtale" }, "a").location, "laughtale");
+});
+
+test("training XP levels Haki; conqueror needs awakening", () => {
+  const s = newGame(randomCharacter());
+  let t = s;
+  for (let i = 0; i < 3; i++) t = applyResult(t, { narration: "x", training: { armament: 40, conqueror: 40 } }, "a");
+  assert.equal(t.player.haki.armament, 1);
+  assert.equal(t.training.armament, 20);
+  assert.equal(t.player.haki.conqueror, 0);
+  assert.equal(t.training.conqueror, 0);
+});
+
+test("ship: buy, upgrade gating, repair", async () => {
+  const { buyShip, buyUpgrade, repairShip } = await import("./state.js");
+  const s = { ...newGame(randomCharacter()), location: "dawn" };
+  assert.throws(() => buyShip(s, "sloop"), /You need/);
+  const rich = { ...s, player: { ...s.player, berries: 50e6 } };
+  const sloop = buyShip(rich, "sloop");
+  assert.equal(sloop.ship.maxHull, 100);
+  assert.throws(() => buyUpgrade(sloop, "coating"), /Sabaody/);
+  const dmg = applyResult(sloop, { narration: "x", ship_damage: 30 }, "a");
+  assert.equal(dmg.ship.hull, 70);
+  assert.equal(repairShip(dmg).ship.hull, 100);
+});
+
+test("pursuit events follow bounty, grudges and the rival", async () => {
+  const { pursuitEvent } = await import("./state.js");
+  const s = newGame(randomCharacter());
+  assert.equal(pursuitEvent(s, () => 0.5), "");
+  assert.match(pursuitEvent(s, () => 0.01), /rival/);
+  const hated = { ...s, factions: { bigmom: -60 } };
+  assert.match(pursuitEvent(hated, seq(0.5, 0.05)), /Big Mom/);
+  const wanted = { ...s, rival: null, allegiance: { faction: "own" }, player: { ...s.player, bounty: 900e6 } };
+  assert.match(pursuitEvent(wanted, () => 0.05), /Admiral|CP0/);
+});
+
+test("dice combat follows the power scale", async () => {
+  const { startCombat, combatRound } = await import("./combat.js");
+  const s = newGame(randomCharacter());
+  // A rookie vs Kaido never wins over many seeded fights.
+  let wins = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    let x = seed;
+    const rng = () => ((x = (x * 16807) % 2147483647) / 2147483647);
+    let c = startCombat(s, { name: "Kaido", power: 94 });
+    for (let i = 0; i < 60 && !c.combat.over; i++) c = combatRound(c, "strike", rng);
+    if (c.combat.over === "won") wins++;
+    assert.ok(c.combat.over, "fight ends");
+  }
+  assert.equal(wins, 0);
+  // Conqueror's Haki one-shots a much weaker foe.
+  const strong = { ...s, player: { ...s.player, haki: { armament: 5, observation: 5, conqueror: 5 } } };
+  const ko = combatRound(startCombat(strong, { name: "Morgan", power: 15 }), "conqueror", () => 0.5);
+  assert.equal(ko.combat.over, "won");
+  // Unavailable moves do nothing.
+  const same = startCombat(s, { name: "Morgan", power: 15 });
+  assert.deepEqual(combatRound({ ...same, player: { ...same.player, fruit: "" } }, "fruit"), { ...same, player: { ...same.player, fruit: "" } });
+});
+
+test("starting island: picked island is used, bad picks fall back", async () => {
+  const { islandsFor } = await import("./state.js");
+  assert.ok(islandsFor("paradise").length > 5, "Paradise offers many islands, not just Water 7");
+  assert.equal(newGame({ ...randomCharacter(), origin: "paradise", start: "drum" }).location, "drum");
+  assert.equal(newGame({ ...randomCharacter(), origin: "east", start: "wano" }).location, "dawn");
+  for (let i = 0; i < 20; i++) {
+    const f = randomCharacter();
+    assert.ok(islandsFor(f.origin).includes(f.start));
+  }
+});
+
+test("sea chart labels never overlap each other, dots or the edge", async () => {
+  const { placeLabels, overlaps } = await import("./chartLabels.js");
+  const locs = Object.values(LOCATIONS);
+  assert.deepEqual(overlaps(locs, placeLabels(locs)), []);
+});

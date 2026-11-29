@@ -1,0 +1,211 @@
+// Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
+import { useState } from "react";
+import { CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS } from "./data/world.js";
+import { MOVES, combatRound } from "./combat.js";
+import { HAKI_KEYS, assignRole, buyShip, buyUpgrade, isWorldGov, powerOf, repairCost, repairShip } from "./state.js";
+
+export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
+
+function Bar({ value, max, label, color = "#2a9d8f" }) {
+  return (
+    <div className="op-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
+      <div style={{ width: `${max ? (value / max) * 100 : 0}%`, background: color }} /><span>{label} {value}/{max}</span>
+    </div>
+  );
+}
+
+export function Combat({ state, setState, onFinish, busy }) {
+  const c = state.combat;
+  const p = state.player;
+  return (
+    <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-fight-title">
+      <div className="op-modal-body op-combat">
+        <h2 id="op-fight-title">⚔ {p.name} vs {c.opponent}</h2>
+        <div className="op-row-between op-muted op-num"><span>Your power {powerOf(p)}</span><span>Round {c.round}</span><span>Their power {c.oppPower}</span></div>
+        <Bar label="You" value={p.hp} max={p.maxHp} />
+        <Bar label={c.opponent} value={c.oppHp} max={c.oppMaxHp} color="#ef476f" />
+        <ol className="op-combat-log" aria-live="polite">{c.log.slice(-8).map((l, i) => <li key={i}>{l}</li>)}</ol>
+        {c.over ? (
+          <button className="op-primary" disabled={busy} onClick={onFinish}>
+            {busy ? "The story continues…" : { won: "Victory! Continue", lost: "Continue…", fled: "Escaped — Continue" }[c.over]}
+          </button>
+        ) : (
+          <div className="op-moves">
+            {MOVES.filter((m) => !m.needs || m.needs(p)).map((m) => (
+              <button key={m.id} title={m.hint} onClick={() => setState(combatRound(state, m.id))}>
+                {m.label}<small>{m.hint}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        {!c.over && c.oppPower - powerOf(p) >= 15 && <p className="op-error">They're far stronger than you. Fleeing is no shame.</p>}
+      </div>
+    </div>
+  );
+}
+
+export function Quests({ state, act, busy }) {
+  const groups = ["active", "completed", "failed"].map((st) => [st, state.quests.filter((q) => q.status === st)]);
+  return (
+    <>
+      <h3>Main Quest: The Road to Laugh Tale</h3>
+      <ul className="op-checklist">
+        {ROAD_PONEGLYPHS.map((r) => (
+          <li key={r.id} className={state.poneglyphs[r.id] ? "op-good" : ""}>
+            {state.poneglyphs[r.id] ? "✓" : "○"} <b>{r.name}</b> — {r.loc ? LOCATIONS[r.loc].name : "?"}<br /><small className="op-muted">{r.note}</small>
+          </li>
+        ))}
+      </ul>
+      {groups.map(([st, list]) => (
+        <div key={st}>
+          <h3>{st === "active" ? "Requests in Progress" : st === "completed" ? "Completed" : "Failed"} ({list.length})</h3>
+          {list.length === 0 && st === "active" && <p className="op-muted">Ask characters if they need help (“Ask for a request” in their More… menu).</p>}
+          {list.map((q) => (
+            <div key={q.title} className="op-card">
+              <div className="op-row-between"><b>{q.title}</b><span className="op-muted">Day {q.day}</span></div>
+              <p>{q.goal}</p>
+              <p className="op-muted">From {q.giver || "someone"} · Reward: {q.reward || "?"}</p>
+              {st === "active" && (
+                <div className="op-row">
+                  <button disabled={busy} onClick={() => act(`I work on ${q.giver}'s request "${q.title}": ${q.goal}`)}>Work on It</button>
+                  <button disabled={busy} onClick={() => act(`I report back to ${q.giver} about "${q.title}".`)}>Report Back</button>
+                  <button className="op-danger" disabled={busy} onClick={() => {
+                    if (window.confirm(`Give up on "${q.title}"? ${q.giver} will remember.`)) act(`I give up on ${q.giver}'s request "${q.title}" and tell them so.`);
+                  }}>Abandon</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}
+
+const CREW_ACTIONS = [
+  ["Talk", (n) => `I take ${n} aside for a private talk about how they're doing.`],
+  ["Train Together", (n) => `I train together with my crewmate ${n}.`],
+  ["Give an Order", (n) => `I give my crewmate ${n} an order: `],
+  ["Throw a Party", (n) => `I throw a party for the crew in ${n}'s honor.`],
+];
+
+export function CrewShip({ state, setState, act, busy }) {
+  const [msg, setMsg] = useState("");
+  const a = state.allegiance;
+  const ship = SHIPS.find((x) => x.id === state.ship.type);
+  const tryBuy = (fn) => { try { setState(fn(state)); setMsg(""); } catch (e) { setMsg(e.message); } };
+  const ladder = RANKS[a.faction] || (FACTIONS[a.faction] ? RANKS.pirate : null);
+
+  return (
+    <>
+      <h3>Allegiance</h3>
+      <div className="op-card">
+        <b>{a.faction === "own" ? `Captain of ${state.crewName || "your own crew"}` : a.faction === "independent" ? "No flag" : FACTIONS[a.faction]?.name}</b>
+        {a.rank && <span className="op-muted"> · {a.rank}</span>}
+        {a.captain && <p className="op-muted">Serving under {a.captain}</p>}
+        {(isWorldGov(state) || a.faction === "revolutionary") && <p className="op-muted op-num">Merit {a.merit}</p>}
+        {ladder && <p className="op-muted"><small>{ladder.join(" → ")}</small></p>}
+        <div className="op-row op-wrap">
+          {a.faction !== "own" && a.faction !== "independent" && (
+            <>
+              <button disabled={busy} onClick={() => act(`I report to my superior${a.captain ? ` ${a.captain}` : ""} and ask for my next mission.`)}>Ask for Orders</button>
+              <button disabled={busy} onClick={() => act(`I request a promotion, presenting my achievements.`)}>Seek Promotion</button>
+              <button className="op-danger" disabled={busy} onClick={() => {
+                if (window.confirm("Desert your side? This counts as betrayal and everyone will remember.")) act(`I desert the ${FACTIONS[a.faction]?.name} and betray my former comrades.`);
+              }}>Desert</button>
+            </>
+          )}
+          {a.faction === "independent" && <button disabled={busy} onClick={() => act("I raise my own pirate flag and found my own crew.")}>Found Your Own Crew</button>}
+          {a.faction === "own" && !state.crewName && <button disabled={busy} onClick={() => act("I give my crew a name and design our Jolly Roger: ")}>Name Your Crew</button>}
+          {!isWorldGov(state) && <button disabled={busy} onClick={() => act("I head to the nearest Marine base and ask to enlist.")}>Enlist in the Marines</button>}
+        </div>
+      </div>
+
+      <h3>Crew ({state.crew.length})</h3>
+      {state.crew.length ? state.crew.map((m) => (
+        <div key={m.name} className="op-card">
+          <div className="op-row-between">
+            <b>{m.name}</b>
+            <select aria-label={`Role for ${m.name}`} value={CREW_ROLES.includes(m.role) ? m.role : ""} onChange={(e) => setState(assignRole(state, m.name, e.target.value))}>
+              {!CREW_ROLES.includes(m.role) && <option value="">{m.role}</option>}
+              {CREW_ROLES.map((r) => <option key={r}>{r}</option>)}
+            </select>
+          </div>
+          <Bar label="Morale" value={m.morale} max={100} color="#ffd166" />
+          <Bar label="Loyalty" value={m.loyalty} max={100} color={m.loyalty < 20 ? "#ef476f" : "#2a9d8f"} />
+          {m.loyalty < 20 && <p className="op-error">{m.name} is close to leaving — or worse.</p>}
+          <div className="op-row op-wrap">
+            {CREW_ACTIONS.map(([label, text]) => <button key={label} disabled={busy} onClick={() => act(text(m.name))}>{label}</button>)}
+            <button className="op-danger" disabled={busy} onClick={() => window.confirm(`Dismiss ${m.name} from your crew?`) && act(`I tell ${m.name} they are no longer part of my crew.`)}>Dismiss</button>
+          </div>
+        </div>
+      )) : <p className="op-muted">Sailing solo. Recruit someone from the Here tab.</p>}
+
+      <h3>Ship</h3>
+      <div className="op-card">
+        <b>{state.ship.name || "Unnamed"}</b> <span className="op-muted">· {ship?.name}</span>
+        <Bar label="Hull" value={state.ship.hull} max={state.ship.maxHull} color="#8d6e63" />
+        {state.ship.note && <p className="op-muted">{state.ship.note}</p>}
+        <div className="op-row op-wrap">
+          {state.ship.hull < state.ship.maxHull && <button onClick={() => tryBuy(repairShip)}>Repair ({berries(repairCost(state))})</button>}
+          {!state.ship.name && <button disabled={busy} onClick={() => act("I give my ship a name: ")}>Name Your Ship</button>}
+        </div>
+        <p className="op-error" aria-live="polite">{msg}</p>
+        <h4>Shipyard</h4>
+        {SHIPS.filter((x) => x.cost > (ship?.cost ?? 0)).map((x) => (
+          <div key={x.id} className="op-shop">
+            <span><b>{x.name}</b> <small className="op-muted">hull {x.hull} · {x.note}</small></span>
+            <button onClick={() => tryBuy((s) => buyShip(s, x.id))}>{berries(x.cost)}</button>
+          </div>
+        ))}
+        <h4>Upgrades</h4>
+        {SHIP_UPGRADES.map((u) => (
+          <div key={u.id} className="op-shop">
+            <span><b>{u.name}</b> <small className="op-muted">{u.note}</small></span>
+            {state.ship.upgrades.includes(u.id) ? <span className="op-good">Installed</span> : <button onClick={() => tryBuy((s) => buyUpgrade(s, u.id))}>{berries(u.cost)}</button>}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function Training({ state }) {
+  const p = state.player;
+  return (
+    <>
+      {HAKI_KEYS.map((k) => (
+        <Bar key={k} label={`${k[0].toUpperCase()}${k.slice(1)} Lv${p.haki[k]}`} value={p.haki[k] >= 5 ? 100 : state.training[k]} max={100} color="#7b2cbf" />
+      ))}
+      {p.fruit && <Bar label={state.training.awakened ? "Fruit AWAKENED" : "Fruit mastery"} value={state.training.fruit} max={100} color="#f77f00" />}
+    </>
+  );
+}
+
+// Draws a wanted poster (or a Marine ID card) onto a canvas and downloads it as a PNG.
+export function downloadPoster(state) {
+  const p = state.player;
+  const wg = isWorldGov(state);
+  const cv = document.createElement("canvas");
+  cv.width = 600; cv.height = 850;
+  const g = cv.getContext("2d");
+  g.fillStyle = wg ? "#e8eef5" : "#e9d8a6"; g.fillRect(0, 0, 600, 850);
+  g.strokeStyle = "#3d2b1f"; g.lineWidth = 8; g.strokeRect(20, 20, 560, 810);
+  g.fillStyle = "#3d2b1f"; g.textAlign = "center";
+  g.font = "bold 110px Georgia, serif"; g.fillText(wg ? (["marines", "sword"].includes(state.allegiance.faction) ? "MARINE" : "AGENT") : "WANTED", 300, 140);
+  g.fillStyle = "#cdb98a"; g.fillRect(70, 175, 460, 400);
+  g.strokeRect(70, 175, 460, 400);
+  g.fillStyle = "#3d2b1f";
+  g.font = "bold 160px Georgia, serif";
+  g.fillText(p.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase(), 300, 425);
+  g.font = "italic 28px Georgia, serif"; g.fillText(p.appearance.slice(0, 40), 300, 550);
+  g.font = "bold 40px Georgia, serif"; g.fillText(wg ? state.allegiance.rank || "OFFICER" : "DEAD OR ALIVE", 300, 630);
+  g.font = "bold 54px Georgia, serif"; g.fillText(p.name.toUpperCase().slice(0, 18), 300, 700);
+  g.font = "bold 58px Georgia, serif";
+  g.fillText(wg ? `MERIT ${state.allegiance.merit}` : `฿${p.bounty.toLocaleString()}-`, 300, 780);
+  if (p.epithet) { g.font = "italic 26px Georgia, serif"; g.fillText(`“${p.epithet}”`, 300, 815); }
+  const a = document.createElement("a");
+  a.href = cv.toDataURL("image/png");
+  a.download = `${wg ? "marine-id" : "wanted"}-${p.name.replace(/[^\w-]+/g, "_")}.png`;
+  a.click();
+}

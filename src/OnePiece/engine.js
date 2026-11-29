@@ -1,0 +1,183 @@
+// One Piece RPG engine: builds the Game Master prompt and runs one AI turn.
+import { callAI } from "../Game/AI/main.jsx";
+import { extractJsonPayload } from "../Game/AI/gameplay.js";
+import { CHARACTERS } from "./data/characters.js";
+import {
+  BONDS, CREW_ROLES, ERAS, FACTIONS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
+} from "./data/world.js";
+import {
+  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, fameOf, findCanonFruit, findCharacter, isWorldGov, memoryOf, powerOf,
+  pursuitEvent, whereOf, worldTickDue,
+} from "./state.js";
+
+const describeChar = (c) =>
+  `- ${c.name}${c.epithet ? ` "${c.epithet}"` : ""} [${FACTIONS[c.faction]?.name || c.faction}; power ${c.power}/100; bounty ${c.bounty ? c.bounty.toLocaleString() : "none/unknown"}] Personality: ${c.personality}. Abilities: ${c.abilities || "none notable"}.`;
+
+function allegianceText(state) {
+  const a = state.allegiance;
+  if (a.faction === "own") return `Captain of their own pirate crew${state.crewName ? `, the ${state.crewName}` : " (crew not yet named)"}.`;
+  if (a.faction === "independent") return "Unaffiliated — sails under no flag.";
+  const f = FACTIONS[a.faction];
+  const ladder = RANKS[a.faction] || RANKS.pirate;
+  return `Member of the ${f?.name || a.faction}${a.rank ? `, rank: ${a.rank}` : ""}${a.captain ? `, serving under ${a.captain}` : ""}. Merit ${a.merit}. Rank ladder: ${ladder.join(" → ")}.`;
+}
+
+function buildSystemPrompt(state) {
+  const p = state.player;
+  const loc = LOCATIONS[state.location];
+  const era = ERAS.find((e) => e.id === state.era) || ERAS[0];
+  const locals = CHARACTERS.filter((c) => whereOf(state, c) === state.location).slice(0, 30);
+  const present = state.present.map((n) => findCharacter(n)).filter(Boolean);
+  const crew = state.crew.map((m) => {
+    const c = findCharacter(m.name);
+    return `- ${m.name} (${m.role}; morale ${m.morale}, loyalty ${m.loyalty})${c ? `: ${c.personality}` : ""}`;
+  });
+  const relations = Object.entries(state.relations).slice(-25)
+    .map(([n, r]) => `- ${n}: ${r.attitude > 0 ? "+" : ""}${r.attitude}${r.bond ? ` [${r.bond}]` : ""} (${r.note || ""})`);
+  const fame = fameOf(state);
+  const deedLine = (d) => `Day ${d.day}: ${d.text}`;
+  const publicDeeds = state.deeds.filter((d) => d.notoriety >= 2).slice(-12);
+  const standings = Object.entries(state.factions).filter(([, v]) => v !== 0)
+    .map(([id, v]) => `- ${FACTIONS[id]?.name || id}: ${v > 0 ? "+" : ""}${v}`);
+  // Memory for everyone in the scene plus locals the player has history with.
+  const knowers = [...new Set([...present.map((c) => c.name),
+    ...locals.filter((c) => state.relations[c.name] || state.deeds.some((d) => d.targets.includes(c.name))).map((c) => c.name)])];
+  const memories = knowers.map((n) => {
+    const m = memoryOf(state, n);
+    const parts = [];
+    if (m.relation) parts.push(`attitude ${m.relation.attitude}${m.relation.bond ? ` [${m.relation.bond}]` : ""} (${m.relation.note})`);
+    if (m.standing) parts.push(`player's standing with their faction ${m.standing}`);
+    if (m.personal.length) parts.push(`what the player did to them: ${m.personal.map(deedLine).join("; ")}`);
+    if (m.toFaction.length) parts.push(`what the player did to their comrades: ${m.toFaction.map(deedLine).join("; ")}`);
+    return parts.length ? `- ${n}: ${parts.join(" | ")}` : "";
+  }).filter(Boolean);
+  const canonFruit = findCanonFruit(p.fruit);
+  const ship = SHIPS.find((x) => x.id === state.ship.type);
+  const upgrades = state.ship.upgrades.map((id) => SHIP_UPGRADES.find((u) => u.id === id)?.name).filter(Boolean);
+  const quests = state.quests.filter((q) => q.status === "active");
+  const moved = Object.entries(state.whereabouts).map(([n, l]) => `${n} → ${LOCATIONS[l]?.name || l}`);
+  const filledRoles = new Set(state.crew.map((m) => m.role));
+  const missingRoles = ["Navigator", "Cook", "Doctor", "Shipwright"].filter((r) => !filledRoles.has(r));
+
+  return `You are the Game Master of an open-world role-playing game set in the world of the anime/manga ONE PIECE. Narrate vividly in the spirit of the series: adventure, humor, friendship, loyalty, betrayal, love, dreams, and real danger.
+
+ERA: ${era.label}. ${era.note}
+The roster's locations are for Year 1524; if the era differs, move/age/revive characters to match canon for that era (e.g. Ace and Whitebeard are alive in 1522).
+
+THE PLAYER CHARACTER (the player controls ONLY this person):
+Name: ${p.name}${p.epithet ? ` "${p.epithet}"` : ""} | ${p.gender}, ${RACES.find((r) => r.id === p.race)?.name || p.race} from ${SEAS[p.origin]?.name || p.origin}
+Look: ${p.appearance} | Background: ${p.affiliation} | Fighting style: ${STYLES.find((s) => s.id === p.style)?.name || p.style}
+Dream: ${p.dream} | Devil Fruit: ${p.fruit || "none (can swim)"}${canonFruit ? ` — ${canonFruit[1]}: ${canonFruit[3]}. In this timeline the PLAYER has this fruit, so ${canonFruit[2]} never ate it and has a different (or no) power; keep their personality the same.` : ""}
+Stats (0-20): ${STAT_KEYS.map((k) => `${k} ${p.stats[k]}`).join(", ")} | Haki levels (0-5): ${HAKI_KEYS.map((k) => `${k} ${p.haki[k]}`).join(", ")}
+Training progress (XP to next level /100): ${HAKI_KEYS.map((k) => `${k} ${state.training[k]}`).join(", ")}${p.fruit ? ` | Fruit mastery ${state.training.fruit}/100${state.training.awakened ? " (AWAKENED)" : ""}` : ""}
+Combat power: ${powerOf(p)}/100 | HP ${p.hp}/${p.maxHp} | Bounty ${p.bounty.toLocaleString()} berries | Wallet ${p.berries.toLocaleString()} berries
+Items: ${p.items.join(", ") || "none"}
+Day ${state.day} of the journey.
+
+ALLEGIANCE: ${allegianceText(state)}
+${isWorldGov(state) ? "The player serves the World Government side: they earn merit and promotions (not bounties) for capturing pirates, completing missions and obeying orders. Superiors give orders; disobeying costs merit; defecting is betrayal and earns a bounty." : ""}
+
+SHIP: ${state.ship.name ? `"${state.ship.name}", ` : ""}${ship?.name} (hull ${state.ship.hull}/${state.ship.maxHull})${upgrades.length ? `; upgrades: ${upgrades.join(", ")}` : ""}${state.ship.note ? `; ${state.ship.note}` : ""}
+${missingRoles.length ? `Crew roles still missing: ${missingRoles.join(", ")} (long voyages are dangerous without them).` : ""}
+
+CURRENT LOCATION: ${loc?.name || state.location} (${SEAS[loc?.sea]?.name || ""}) — ${loc?.desc || ""}
+Canon characters here now:
+${locals.map(describeChar).join("\n") || "- (no major named characters; minor locals, Marines or pirates may appear)"}
+Characters currently in the scene:
+${present.map(describeChar).join("\n") || "- nobody notable"}
+Canon characters who have moved during this game: ${moved.join("; ") || "none"}
+
+CREW${state.crewName ? ` (${state.crewName})` : ""}:
+${crew.join("\n") || "- no crew yet"}
+
+RELATIONSHIPS (-100 hate .. +100 devoted; [bond]):
+${relations.join("\n") || "- none yet"}
+Allies: ${state.allies.join(", ") || "none"}
+${state.rival ? `RIVAL: ${state.rival.name} "${state.rival.epithet}" (an original character, ${state.rival.seen ? "already met" : "not met yet"}) — always slightly stronger than the player.` : ""}
+
+ACTIVE QUESTS (requests from characters):
+${quests.map((q) => `- "${q.title}" for ${q.giver}: ${q.goal} (reward: ${q.reward})`).join("\n") || "- none"}
+
+MAIN QUEST — Road Poneglyphs (all four reveal Laugh Tale): ${ROAD_PONEGLYPHS.map((r) => `${r.name}: ${state.poneglyphs[r.id] ? "OBTAINED" : r.note}`).join(" | ")}
+
+REPUTATION — fame: ${fame.label} (${fame.score}). ${fame.desc}
+Public deeds (reported by the World Economy News Paper; anyone may know them):
+${publicDeeds.map((d) => `- ${deedLine(d)}`).join("\n") || "- none"}
+Standing with factions (-100 .. +100):
+${standings.join("\n") || "- neutral with everyone"}
+What characters here remember about the player:
+${memories.join("\n") || "- nobody here knows the player personally"}
+
+JOURNAL (story so far):
+${state.journal.slice(-30).map((j) => `- Day ${j.day}: ${j.text}`).join("\n") || "- The adventure is just beginning."}
+
+Valid location ids: ${Object.keys(LOCATIONS).join(", ")}
+Valid faction ids: ${Object.keys(FACTIONS).join(", ")} (plus "own" = player's own crew, "independent")
+Valid bonds: ${BONDS.join(", ")} | Crew roles: ${CREW_ROLES.join(", ")} | Road Poneglyph ids: ${ROAD_PONEGLYPHS.map((r) => r.id).join(", ")}
+
+RULES:
+1. Canon characters must act exactly like themselves (personality, speech quirks, laughs, loyalties, goals). Use their real names, factions and abilities. Any named One Piece character not in the lists may also appear if it fits canon.
+2. Respect the power scale. A gap of 15+ means the weaker side almost always loses badly; Emperors, Admirals and their top officers crush rookies. Never hand out easy wins. When a real fight breaks out, DON'T resolve it in prose: set "combat_start" with the opponent's name and power (the game rolls dice). Brawls with nameless mooks can be narrated directly.
+3. Recruiting: canon characters only join if it fits their personality, loyalties and the relationship (Marines, Emperors and Straw Hats will not abandon their crews for a stranger). It usually takes trust built over several scenes.
+4. Joining others: the player may ask to join an existing crew or organization (any faction, incl. the Marines, Cipher Pol, World Government or Revolutionary Army). The leader decides in character, often after a test or trial. On acceptance use allegiance_change {faction, rank, captain}. Leaving abruptly or switching sides against former comrades is betrayal: set "betrayal": true. Members receive orders and missions from superiors and earn rank through merit.
+5. Quests: characters with problems or goals may ask the player for help. A request must fit the giver's personality and canon goals (Zoro: find a legendary sword or sake; Nami: treasure or maps; Robin: Poneglyph clues; Smoker: hunt a pirate; Big Mom: sweets or a wedding). Use quests_new / quests_update ("completed" or "failed") — the game rewards trust on completion.
+6. Loyalty & bonds: crew morale and loyalty change with how the player treats them (crew_changes). Crew with loyalty under 20 may desert or betray the player. Relationships can grow into bonds (friend, nakama, rival, romance, mentor…). Betrayal is never forgotten.
+7. Romance: tasteful and PG-13 only; characters respond according to their canon personality (most will rebuff a stranger; romance takes many scenes of trust). NEVER romance minors: ${[...MINORS].join(", ")}.
+8. Travel needs a seaworthy ship, a navigator or Log/Eternal Pose for the Grand Line, and takes days. Fish-Man Island needs a coated ship. The Calm Belt is full of Sea Kings. Laugh Tale is unreachable without all four Road Poneglyphs and someone who can read them.
+9. Growth is gradual: use "training" XP (0-40 per Haki per turn) for Haki practice and "fruit_mastery" (0-20) for Devil Fruit practice; the game levels them up. Conqueror's Haki can only be awakened through a dramatic, story-earned moment (haki_changes conqueror 1). Bounties rise only for notable crimes or famous victories.
+10. THE WORLD REMEMBERS. Characters react to the player's fame, strength, bounty, allegiance and deeds: those hurt hold grudges and their comrades seek payback; those helped are grateful; strong fighters get curious; the weak are intimidated. Low-fame players are not recognized unless people saw them.
+11. Record every meaningful act toward someone in "deeds" (notoriety 0 private, 1 local rumor, 2 newspaper, 3 world-shaking). Add "news" headlines for big events. Use faction_changes when acts affect a whole faction. Canon characters move around the world over time: record it in character_moves.
+12. Never decide the player's actions, words or feelings beyond what they wrote. End the scene at a decision point. Keep narration to 2-5 short paragraphs in Markdown; put NPC speech in quotes with their name.
+
+Reply with ONLY one JSON object, no other text. Omit any field that didn't change:
+{
+  "narration": "string (Markdown)",
+  "location": "location id", "day_advance": 0, "hp_change": 0, "berries_change": 0,
+  "bounty": 0, "epithet": "string", "stat_changes": { "strength": 0 }, "haki_changes": { "armament": 0 },
+  "training": { "armament": 0, "observation": 0, "conqueror": 0 }, "fruit_mastery": 0,
+  "devil_fruit": "string", "items_gained": [], "items_lost": [],
+  "ship": "short description of the ship's state", "ship_name": "string", "ship_damage": 0, "crew_name": "string",
+  "crew_join": [{ "name": "string", "role": "string" }], "crew_leave": ["name"],
+  "crew_changes": [{ "name": "string", "morale": 0, "loyalty": 0 }],
+  "allegiance_change": { "faction": "faction id", "rank": "string", "captain": "name", "betrayal": false },
+  "merit_change": 0,
+  "relationship_changes": [{ "name": "string", "change": 0, "note": "short reason", "bond": "bond or omit" }],
+  "faction_changes": [{ "faction": "faction id", "change": 0 }],
+  "allies_gained": ["name"], "allies_lost": ["name"],
+  "quests_new": [{ "giver": "name", "title": "short title", "goal": "what to do", "reward": "what they offer" }],
+  "quests_update": [{ "title": "exact quest title", "status": "completed | failed" }],
+  "poneglyphs_obtained": ["road poneglyph id"],
+  "character_moves": [{ "name": "canon name", "location": "location id | unknown | deceased" }],
+  "character_deaths": ["name"], "rival_seen": false,
+  "combat_start": { "name": "opponent", "power": 0 },
+  "deeds": [{ "text": "what the player did", "kind": "one of: ${DEED_KINDS.join(", ")}", "targets": ["names"], "notoriety": 0 }],
+  "news": ["World Economy News headline"],
+  "present_characters": ["names of notable characters in the scene now"],
+  "journal": "one sentence summarizing what happened",
+  "options": ["3-4 short suggested next actions"],
+  "game_over": false
+}`;
+}
+
+export async function runTurn(state, actionText, { signal, rng = Math.random } = {}) {
+  const history = state.log.slice(-12).map((e) => ({
+    role: e.role === "gm" ? "model" : "user",
+    parts: [{ text: e.text }],
+  }));
+  // Game-side events the GM must weave in: pursuers/rival and the weekly world tick.
+  const events = [];
+  const pursuit = actionText ? pursuitEvent(state, rng) : "";
+  if (pursuit) events.push(`EVENT: ${pursuit}`);
+  const tick = worldTickDue(state);
+  if (tick) events.push("WORLD TICK: a week or more has passed. Add 1-2 news headlines about canon world events and move 1-3 canon characters (character_moves) as fits the story.");
+  const message = actionText || "Begin the adventure. Describe the opening scene where my character starts.";
+  history.push({ role: "user", parts: [{ text: events.length ? `${message}\n\n[${events.join(" | ")}]` : message }] });
+
+  const raw = await callAI(buildSystemPrompt(state), history, { maxTokens: 5000, signal });
+  const text = typeof raw === "string" ? raw : raw?.rawText || "";
+  const result = extractJsonPayload(text);
+  // If the model ignored the JSON format, keep the prose as narration rather than losing the turn.
+  const next = applyResult(state, result && typeof result === "object" ? result : { narration: text }, actionText);
+  if (tick) next.lastWorldTick = next.day;
+  return next;
+}

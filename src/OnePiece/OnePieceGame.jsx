@@ -1,0 +1,603 @@
+// One Piece RPG: title screen, save slots, character creator and the main play screen.
+import { useEffect, useMemo, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import "./onepiece.css";
+import { CHARACTERS } from "./data/characters.js";
+import {
+  AFFILIATIONS, CANON_FRUITS, DREAMS, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES,
+} from "./data/world.js";
+import { runTurn } from "./engine.js";
+import { combatSummary, startCombat } from "./combat.js";
+import { placeLabels, shortName } from "./chartLabels.js";
+import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./panels.jsx";
+import {
+  STAT_KEYS, activeSlotId, computeStats, deleteSlot, fameOf, findCanonFruit, findCharacter, importSave,
+  isWorldGov, islandsFor, listSlots, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+} from "./state.js";
+import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
+import {
+  getStoredProvider, loadProviderSettingsFormState, normalizeProvider, persistProviderSetting,
+} from "../Game/AI/providerConfig.js";
+
+const attitudeLabel = (a) => (a >= 60 ? "Devoted" : a >= 25 ? "Friendly" : a > -25 ? "Neutral" : a > -60 ? "Hostile" : "Sworn enemy");
+
+// Extra things you can do with a character, beyond Meet / Fight / Recruit, grouped for the More… menu.
+const MORE_ACTIONS = [
+  ["Get to know them", [
+    ["Ask about their past", (n) => `I ask ${n} about their past and their dream.`],
+    ["Share a meal", (n) => `I invite ${n} to share a meal and drinks.`],
+    ["Offer a gift", (n) => `I offer ${n} a gift to earn their favor.`],
+    ["Ask for rumors", (n) => `I ask ${n} what rumors and news they've heard around the seas.`],
+    ["Trade with", (n) => `I offer to trade with ${n}.`],
+  ]],
+  ["Trust & loyalty", [
+    ["Ask for a request", (n) => `I ask ${n} if there's something they need done — a request or job I could take on for them.`],
+    ["Ask to join their crew", (n) => `I ask ${n} to let me join their crew or organization.`],
+    ["Propose alliance", (n) => `I propose an alliance with ${n}.`],
+    ["Swear loyalty", (n) => `I swear my loyalty to ${n}.`],
+    ["Become sworn siblings", (n) => `I propose that ${n} and I become sworn brothers/sisters, sharing a cup of sake.`],
+    ["Ask them to train me", (n) => `I ask ${n} to train me or teach me their techniques.`],
+    ["Spar with", (n) => `I ask ${n} for a friendly sparring match to test my strength.`],
+    ["Declare rivalry", (n) => `I declare ${n} my rival and promise to surpass them.`],
+  ]],
+  ["Romance", [
+    ["Flirt with", (n) => `I flirt with ${n}.`],
+    ["Ask on a date", (n) => `I ask ${n} out on a date.`],
+    ["Confess feelings", (n) => `I confess my feelings to ${n}.`],
+  ]],
+  ["Underhanded", [
+    ["Provoke", (n) => `I provoke ${n}, mocking them in front of everyone.`],
+    ["Steal from", (n) => `I try to secretly steal something valuable from ${n}.`],
+    ["Spy on", (n) => `I secretly follow and spy on ${n} to learn their plans.`],
+    ["Betray", (n) => `I betray ${n}'s trust.`],
+    ["Turn them in", (n) => `I report ${n}'s whereabouts to the Marines for the reward.`],
+  ]],
+];
+
+function AISettings({ onClose }) {
+  const [provider, setProvider] = useState(() => getStoredProvider());
+  const [settings, setSettings] = useState(() => loadProviderSettingsFormState());
+  useEffect(() => { localStorage.setItem("api_provider", normalizeProvider(provider)); }, [provider]);
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-ai-title">
+      <div className="op-modal-body">
+        <div className="op-row-between"><h2 id="op-ai-title">AI Settings</h2><button onClick={onClose}>Close</button></div>
+        <p className="op-muted">The Game Master is an AI. Pick a provider and paste your own API key (stored only in this browser).</p>
+        <ApiProviderSelector provider={provider} onProviderChange={setProvider} />
+        <ProviderSettingsPanel
+          provider={provider}
+          settings={settings}
+          onSettingChange={(k, v) => { setSettings((s) => ({ ...s, [k]: v })); persistProviderSetting(k, v); }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function fruitMode(fruit) {
+  if (!fruit) return "none";
+  if (findCanonFruit(fruit)) return `canon:${findCanonFruit(fruit)[0]}`;
+  return RANDOM_FRUITS.includes(fruit) ? "random" : "custom";
+}
+
+function Creator({ onStart, onBack }) {
+  const [form, setForm] = useState(() => ({ ...randomCharacter(), name: "" }));
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const stats = computeStats(form.race, form.style);
+  const mode = fruitMode(form.fruit);
+  const canon = findCanonFruit(form.fruit);
+  const setFruitMode = (e) => {
+    const v = e.target.value;
+    const fruit = v === "none" ? "" : v === "random" ? RANDOM_FRUITS[Math.floor(Math.random() * RANDOM_FRUITS.length)]
+      : v === "custom" ? "Custom Custom no Mi" : v.slice(6);
+    setForm((f) => ({ ...f, fruit }));
+  };
+
+  return (
+    <div className="op-screen op-creator">
+      <h1>Create Your Character</h1>
+      <div className="op-form">
+        <label>Name<input name="op-name" autoComplete="off" spellCheck={false} value={form.name} onChange={set("name")} placeholder="e.g. Rin Kurogane…" /></label>
+        <label>Gender<select value={form.gender} onChange={set("gender")}>{["Male", "Female", "Nonbinary"].map((g) => <option key={g}>{g}</option>)}</select></label>
+        <label className="op-wide">Appearance<input name="op-look" autoComplete="off" value={form.appearance} onChange={set("appearance")} /></label>
+        <label>Race<select value={form.race} onChange={set("race")}>{RACES.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+        <label>Home Sea<select value={form.origin} onChange={(e) => {
+          const origin = e.target.value;
+          const isles = islandsFor(origin);
+          setForm((f) => ({ ...f, origin, start: isles[Math.floor(Math.random() * isles.length)] }));
+        }}>{ORIGINS.map((o) => <option key={o} value={o}>{o === "fishman" ? "Fish-Man Island" : SEAS[o].name}</option>)}</select></label>
+        <label>Starting Island<select value={form.start} onChange={set("start")}>{islandsFor(form.origin).map((id) => <option key={id} value={id}>{LOCATIONS[id].name}</option>)}</select></label>
+        <label>Background<select value={form.affiliation} onChange={set("affiliation")}>{AFFILIATIONS.map((a) => <option key={a}>{a}</option>)}</select></label>
+        <label>Fighting Style<select value={form.style} onChange={set("style")}>{STYLES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="op-wide">Dream<input name="op-dream" autoComplete="off" list="op-dreams" value={form.dream} onChange={set("dream")} /></label>
+        <datalist id="op-dreams">{DREAMS.map((d) => <option key={d} value={d} />)}</datalist>
+        <label>Devil Fruit
+          <select value={mode} onChange={setFruitMode}>
+            <option value="none">None (can swim)</option>
+            <option value="random">Random original fruit</option>
+            <option value="custom">Custom fruit…</option>
+            <optgroup label="Canon fruits">
+              {CANON_FRUITS.map(([n, , owner]) => <option key={n} value={`canon:${n}`}>{n} ({owner})</option>)}
+            </optgroup>
+          </select>
+        </label>
+        {form.fruit && !canon && <label>Fruit Name<input name="op-fruit" autoComplete="off" value={form.fruit} onChange={set("fruit")} /></label>}
+        <label className="op-wide">Era<select value={form.era} onChange={set("era")}>{ERAS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select></label>
+      </div>
+      {canon && <p className="op-muted">🍇 {canon[1]} — {canon[3]}. In your story, {canon[2]} never ate it.</p>}
+      {RACES.find((r) => r.id === form.race)?.note && <p className="op-muted">{RACES.find((r) => r.id === form.race).note}</p>}
+      <div className="op-stats">{STAT_KEYS.map((k) => <span key={k}>{k} <b>{stats[k]}</b></span>)}</div>
+      <div className="op-row">
+        <button onClick={onBack}>Back</button>
+        <button onClick={() => setForm(randomCharacter())}><span aria-hidden="true">🎲</span> Randomize</button>
+        <button className="op-primary" onClick={() => onStart(newGame({ ...form, name: form.name || randomCharacter().name }))}>Set Sail!</button>
+      </div>
+    </div>
+  );
+}
+
+function SaveSlots({ onLoad, onChanged }) {
+  const [slots, setSlots] = useState(() => listSlots());
+  const refresh = () => { setSlots(listSlots()); onChanged?.(); };
+  if (!slots.length) return <p className="op-muted">No saved adventures yet.</p>;
+  return (
+    <ul className="op-slots">
+      {slots.map((s) => (
+        <li key={s.id} className="op-card">
+          <div className="op-row-between">
+            <b>{s.name}{s.epithet && ` “${s.epithet}”`}</b>
+            <span className="op-muted">Day {s.day}</span>
+          </div>
+          <div className="op-muted">{LOCATIONS[s.location]?.name} · {berries(s.bounty)} · saved {new Date(s.savedAt).toLocaleString()}</div>
+          <div className="op-row">
+            <button onClick={() => onLoad(s.id)}>Load</button>
+            <button onClick={() => exportSave(loadSlot(s.id))}>Export</button>
+            <button className="op-danger" onClick={() => {
+              if (window.confirm(`Delete the save for ${s.name}? This can't be undone (export it first to keep a copy).`)) { deleteSlot(s.id); refresh(); }
+            }}>Delete</button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function exportSave(state) {
+  if (!state) return;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 1)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `grand-line-${state.player.name.replace(/[^\w-]+/g, "_")}-day${state.day}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Island coordinates are static, so labels are placed once.
+const LABELS = placeLabels(Object.values(LOCATIONS));
+
+function SeaChart({ state, selected, onSelect, labels = false }) {
+  const counts = useMemo(() => {
+    const m = {};
+    for (const c of CHARACTERS) { const l = whereOf(state, c); m[l] = (m[l] || 0) + 1; }
+    return m;
+  }, [state]);
+  return (
+    <svg className="op-chart" viewBox="0 0 1000 600" role="group" aria-label="World sea chart">
+      <rect width="1000" height="600" fill="#0d3b66" />
+      <rect y="232" width="1000" height="38" fill="#0a2f52" /><rect y="330" width="1000" height="38" fill="#0a2f52" />
+      <rect y="270" width="1000" height="60" fill="#1d5f8f" />
+      <rect x="490" width="20" height="600" fill="#8c2f39" /><rect x="0" width="12" height="600" fill="#8c2f39" /><rect x="988" width="12" height="600" fill="#8c2f39" />
+      {[["NORTH BLUE", 240, 30], ["EAST BLUE", 760, 30], ["WEST BLUE", 240, 590], ["SOUTH BLUE", 760, 590], ["PARADISE ◀", 250, 345], ["◀ NEW WORLD", 770, 345], ["CALM BELT", 90, 226]].map(([t, x, y]) => (
+        <text key={t} x={x} y={y} className="op-chart-label" aria-hidden="true">{t}</text>
+      ))}
+      {Object.values(LOCATIONS).map((l) => {
+        const here = l.id === state.location;
+        return (
+          <g key={l.id} className="op-chart-loc" role="button" tabIndex={0} aria-label={`${l.name}${here ? " (you are here)" : ""}`}
+            aria-pressed={selected === l.id} onClick={() => onSelect(l.id)}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSelect(l.id))}>
+            <circle cx={l.x} cy={l.y} r={here ? 9 : 5 + Math.min(4, (counts[l.id] || 0) / 4)}
+              fill={here ? "#ffd166" : selected === l.id ? "#ef476f" : "#f1faee"} stroke="#000" strokeWidth="1" />
+            <title>{l.name}</title>
+            {labels && <text x={LABELS[l.id].x} y={LABELS[l.id].y} className="op-chart-name" aria-hidden="true" style={{ textAnchor: LABELS[l.id].anchor }}>{shortName(l.name)}</text>}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function CharacterCard({ c, state, act, busy, onFight }) {
+  const loc = whereOf(state, c);
+  const here = loc === state.location || state.present.includes(c.name);
+  const rel = state.relations[c.name];
+  const isCrew = state.crew.some((m) => m.name === c.name);
+  const groups = MORE_ACTIONS.filter(([g]) => g !== "Romance" || !MINORS.has(c.name));
+  return (
+    <div className="op-card">
+      <div className="op-row-between"><b>{c.name}</b><span className="op-muted op-num">power {c.power}</span></div>
+      <div className="op-muted">{c.epithet && `“${c.epithet}” · `}{FACTIONS[c.faction]?.name} · {loc === "deceased" ? "deceased" : LOCATIONS[loc]?.name || "whereabouts unknown"}{c.bounty ? ` · ${berries(c.bounty)}` : ""}</div>
+      <p>{c.personality}</p>
+      {c.abilities && <p className="op-muted"><span aria-hidden="true">⚔ </span>{c.abilities}</p>}
+      {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
+      {state.allies.includes(c.name) && <p className="op-muted">🤝 Ally</p>}
+      <div className="op-row op-wrap">
+        {here ? (
+          <>
+            <button disabled={busy} onClick={() => act(`I approach ${c.name} and try to talk with them.`)}>Meet</button>
+            <button disabled={busy} onClick={() => onFight(c)}>Fight</button>
+            {!isCrew && <button disabled={busy} onClick={() => act(`I try to convince ${c.name} to join my crew.`)}>Recruit</button>}
+            <select aria-label={`More actions with ${c.name}`} disabled={busy} value=""
+              onChange={(e) => {
+                const [g, i] = e.target.value.split(":").map(Number);
+                const a = groups[g]?.[1][i];
+                if (a) act(a[1](c.name));
+              }}>
+              <option value="">More…</option>
+              {groups.map(([g, list], gi) => (
+                <optgroup key={g} label={g}>{list.map(([label], i) => <option key={label} value={`${gi}:${i}`}>{label}</option>)}</optgroup>
+              ))}
+            </select>
+          </>
+        ) : loc !== "deceased" && (
+          <button disabled={busy} onClick={() => act(`I set out to find ${c.name}${LOCATIONS[loc] ? `, rumored to be at ${LOCATIONS[loc].name}` : ""}.`)}>Seek Out</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Codex({ state, act, busy, onFight }) {
+  const [tab, setTab] = useState("characters");
+  const [q, setQ] = useState("");
+  const [faction, setFaction] = useState("");
+  const list = CHARACTERS.filter((c) => (!faction || c.faction === faction)
+    && (!q || `${c.name} ${c.epithet}`.toLowerCase().includes(q.toLowerCase())));
+  return (
+    <div className="op-codex">
+      <div className="op-tabs" role="tablist">{["characters", "factions", "fruits", "locations", "history"].map((t) => (
+        <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "op-active" : ""} onClick={() => setTab(t)}>{t}</button>
+      ))}</div>
+      {tab === "characters" && (
+        <>
+          <div className="op-row">
+            <input type="search" name="op-codex-search" autoComplete="off" aria-label="Search characters" placeholder="Search characters…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <select aria-label="Filter by faction" value={faction} onChange={(e) => setFaction(e.target.value)}>
+              <option value="">All factions</option>
+              {Object.entries(FACTIONS).map(([id, f]) => <option key={id} value={id}>{f.name}</option>)}
+            </select>
+          </div>
+          <p className="op-muted">{list.length} characters</p>
+          {list.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={onFight} />)}
+        </>
+      )}
+      {tab === "factions" && Object.entries(FACTIONS).map(([id, f]) => (
+        <div key={id} className="op-card"><b>{f.name}</b> <span className="op-muted">· {f.type}</span><p>{f.desc}</p>
+          {state.factions[id] ? <p className="op-muted">Your standing: {state.factions[id]}</p> : null}
+          <p className="op-muted">{CHARACTERS.filter((c) => c.faction === id).map((c) => c.name).join(", ")}</p></div>
+      ))}
+      {tab === "fruits" && CANON_FRUITS.map(([n, type, owner, power]) => (
+        <div key={n} className="op-card"><b>{n}</b> <span className="op-muted">· {type}</span><p>{power}</p><p className="op-muted">Canon user: {owner}</p></div>
+      ))}
+      {tab === "locations" && Object.values(LOCATIONS).map((l) => (
+        <div key={l.id} className="op-card"><b>{l.name}</b> <span className="op-muted">· {SEAS[l.sea].name}</span><p>{l.desc}</p></div>
+      ))}
+      {tab === "history" && HISTORY.map(([when, what], i) => (
+        <div key={i} className="op-card"><b>{when}</b><p>{what}</p></div>
+      ))}
+    </div>
+  );
+}
+
+function People({ state }) {
+  const rels = Object.entries(state.relations).sort((a, b) => Math.abs(b[1].attitude) - Math.abs(a[1].attitude));
+  const standings = Object.entries(state.factions).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+  return (
+    <>
+      <h3>Allies</h3>
+      <p>{state.allies.join(", ") || <span className="op-muted">None yet.</span>}</p>
+      <h3>Relationships</h3>
+      {rels.length ? rels.map(([n, r]) => (
+        <div key={n} className="op-rel">
+          <span>{n}</span>
+          <span className={r.attitude >= 0 ? "op-good" : "op-bad"}>{r.bond && `${r.bond} · `}{attitudeLabel(r.attitude)} {r.attitude}</span>
+          {r.note && <small className="op-muted">{r.note}</small>}
+        </div>
+      )) : <p className="op-muted">You haven't made an impression on anyone yet.</p>}
+      <h3>Faction Standing</h3>
+      {standings.length ? standings.map(([id, v]) => (
+        <div key={id} className="op-rel"><span>{FACTIONS[id]?.name}</span><span className={v >= 0 ? "op-good" : "op-bad"}>{v > 0 ? "+" : ""}{v}</span></div>
+      )) : <p className="op-muted">Neutral with everyone.</p>}
+      {state.rival && (
+        <>
+          <h3>Rival</h3>
+          <p>{state.rival.seen ? `${state.rival.name} “${state.rival.epithet}”` : "Someone out there is keeping pace with you…"}</p>
+        </>
+      )}
+    </>
+  );
+}
+
+function News({ state }) {
+  const fame = fameOf(state);
+  return (
+    <>
+      <div className="op-card"><b>Fame: {fame.label}</b> <span className="op-muted op-num">({fame.score})</span><p>{fame.desc}</p></div>
+      <h3>World Economy News</h3>
+      {state.news.length ? [...state.news].reverse().map((n, i) => (
+        <div key={i} className="op-card op-paper"><small>Day {n.day}</small><p>{n.text}</p></div>
+      )) : <p className="op-muted">No headlines yet. The News Coo will find you.</p>}
+      <h3>Your Deeds</h3>
+      {state.deeds.length ? (
+        <ul className="op-journal">{[...state.deeds].reverse().map((d, i) => (
+          <li key={i}><b>Day {d.day}</b> {d.text} <span className="op-muted">{["private", "local rumor", "in the papers", "world-shaking"][d.notoriety]}</span></li>
+        ))}</ul>
+      ) : <p className="op-muted">Nothing worth telling yet.</p>}
+    </>
+  );
+}
+
+const TABS = [["here", "Here"], ["chart", "Sea Chart"], ["quests", "Quests"], ["crew", "Crew & Ship"], ["people", "People"], ["news", "News"], ["codex", "Codex"], ["journal", "Journal"]];
+
+function Play({ state, setState, onMenu, onSettings, saveError }) {
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState("here");
+  const [selectedLoc, setSelectedLoc] = useState(state.location);
+  const [chartBig, setChartBig] = useState(false);
+  const logEnd = useRef(null);
+  const inputRef = useRef(null);
+  const p = state.player;
+  const loc = LOCATIONS[state.location];
+  const fame = fameOf(state);
+
+  const act = async (text, base = state) => {
+    if (busy || base.gameOver) return;
+    // Actions that need detail (e.g. "Give an order: ") go into the box instead of being sent.
+    if (text.endsWith(": ")) { setInput(text); inputRef.current?.focus(); return; }
+    setBusy(true); setError("");
+    try {
+      setState(await runTurn(base, text));
+      setInput("");
+    } catch (e) {
+      setError(e?.message || String(e));
+    } finally { setBusy(false); }
+  };
+
+  // First scene is narrated automatically.
+  useEffect(() => { if (state.log.length === 0) act(""); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { logEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [state.log.length, busy]);
+
+  const fight = (c) => setState(startCombat({ ...state, pendingCombat: undefined }, { name: c.name, power: c.power }));
+  const finishFight = () => act(combatSummary(state), { ...state, combat: null });
+  // Suggestions are queued into the input box; nothing runs until Enter/Act.
+  const queue = (text) => {
+    setInput((cur) => {
+      const t = cur.trim();
+      return t ? `${t}${/[.!?]$/.test(t) ? "" : "."} ${text}` : text;
+    });
+    inputRef.current?.focus();
+  };
+  const nearby = CHARACTERS.filter((c) => whereOf(state, c) === state.location && !state.present.includes(c.name));
+  const present = state.present.map((n) => findCharacter(n) || { name: n, epithet: "", faction: "independent", loc: state.location, bounty: 0, power: 0, personality: "Not in the codex.", abilities: "" });
+  const sel = LOCATIONS[selectedLoc];
+  const selCard = sel && (
+    <div className="op-card">
+      <b>{sel.name}</b> <span className="op-muted">· {SEAS[sel.sea].name}</span>
+      <p>{sel.desc}</p>
+      <p className="op-muted">{CHARACTERS.filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
+      {sel.id !== state.location && <button disabled={busy} onClick={() => { setChartBig(false); act(`I set sail for ${sel.name}.`); }}><span aria-hidden="true">⛵ </span>Sail Here</button>}
+    </div>
+  );
+
+  return (
+    <div className="op-play">
+      <aside className="op-panel op-sheet" aria-label="Character sheet">
+        <h2>{p.name}</h2>
+        {p.epithet && <div className="op-epithet">“{p.epithet}”</div>}
+        <button className="op-poster" onClick={() => downloadPoster(state)} title="Download as an image">
+          {isWorldGov(state) ? <>{["marines", "sword"].includes(state.allegiance.faction) ? "MARINE" : "AGENT"}<br /><b>{state.allegiance.rank || "Officer"}</b></> : <>WANTED<br /><b className="op-num">{berries(p.bounty)}</b></>}
+          <small>Download poster</small>
+        </button>
+        <div className="op-bar" role="meter" aria-label="Health" aria-valuemin={0} aria-valuemax={p.maxHp} aria-valuenow={p.hp}>
+          <div style={{ width: `${(p.hp / p.maxHp) * 100}%` }} /><span>HP {p.hp}/{p.maxHp}</span>
+        </div>
+        <dl>
+          <dt>Side</dt><dd>{state.allegiance.faction === "own" ? `Captain${state.crewName ? ` · ${state.crewName}` : ""}` : state.allegiance.faction === "independent" ? "No flag" : `${FACTIONS[state.allegiance.faction]?.name}${state.allegiance.rank ? ` · ${state.allegiance.rank}` : ""}`}</dd>
+          <dt>Fame</dt><dd>{fame.label}</dd>
+          <dt>Power</dt><dd className="op-num">{powerOf(p)}/100</dd>
+          <dt>Wallet</dt><dd className="op-num">{berries(p.berries)}</dd>
+          <dt>Race</dt><dd>{RACES.find((r) => r.id === p.race)?.name}</dd>
+          <dt>Style</dt><dd>{STYLES.find((s) => s.id === p.style)?.name}</dd>
+          <dt>Fruit</dt><dd>{p.fruit || "none"}</dd>
+          <dt>Ship</dt><dd>{state.ship.name || state.ship.type} ({state.ship.hull}/{state.ship.maxHull})</dd>
+          <dt>Dream</dt><dd>{p.dream}</dd>
+          <dt>Day</dt><dd className="op-num">{state.day}</dd>
+        </dl>
+        <h3>Stats</h3>
+        <div className="op-stats">{STAT_KEYS.map((k) => <span key={k}>{k} <b>{p.stats[k]}</b></span>)}</div>
+        <h3>Haki &amp; Training</h3>
+        <Training state={state} />
+        <h3>Crew ({state.crew.length})</h3>
+        <ul>{state.crew.map((m) => <li key={m.name}>{m.name} — {m.role}</li>)}{state.crew.length === 0 && <li className="op-muted">Sailing solo</li>}</ul>
+        <h3>Items</h3>
+        <ul>{p.items.map((i, n) => <li key={n}>{i}</li>)}</ul>
+        <p className={saveError ? "op-error" : "op-muted"} aria-live="polite">{saveError || `Autosaved · Day ${state.day}`}</p>
+        <div className="op-col">
+          <button onClick={() => exportSave(state)}>Export Save</button>
+          <button onClick={onSettings}>AI Settings</button>
+          <button onClick={onMenu}>Save &amp; Exit to Menu</button>
+        </div>
+      </aside>
+
+      <main className="op-panel op-story">
+        <div className="op-location"><span aria-hidden="true">📍 </span>{loc?.name} <span className="op-muted">· {SEAS[loc?.sea]?.name}</span></div>
+        <div className="op-log" aria-live="polite" aria-busy={busy}>
+          {state.log.map((e, i) => (
+            <div key={i} className={e.role === "gm" ? "op-gm" : "op-you"}>
+              {e.role === "gm" ? <ReactMarkdown>{e.text}</ReactMarkdown> : <p>▶ {e.text}</p>}
+            </div>
+          ))}
+          {busy && <p className="op-muted">The Game Master is writing…</p>}
+          {state.gameOver && <p className="op-error">Your journey has ended. Start a new adventure from the main menu.</p>}
+          <div ref={logEnd} />
+        </div>
+        {state.pendingCombat && !state.combat && (
+          <div className="op-card op-alert" role="alert">
+            <b>⚔ {state.pendingCombat.name} attacks!</b> <span className="op-muted op-num">power {state.pendingCombat.power} vs your {powerOf(p)}</span>
+            <div className="op-row">
+              <button className="op-primary" onClick={() => fight(state.pendingCombat)}>Fight</button>
+              <button disabled={busy} onClick={() => act(`I try to avoid fighting ${state.pendingCombat.name} — talking my way out or running.`, { ...state, pendingCombat: undefined })}>Avoid It</button>
+            </div>
+          </div>
+        )}
+        {error && (
+          <div className="op-error" role="alert">
+            {error}
+            <div className="op-row">
+              <button onClick={onSettings}>Open AI Settings</button>
+              {state.log.length === 0 && <button onClick={() => act("")}>Retry</button>}
+            </div>
+          </div>
+        )}
+        <div className="op-row op-wrap">
+          {state.options.map((o) => <button key={o} aria-label={`Add to action: ${o}`} onClick={() => queue(o)}>+ {o}</button>)}
+          {["Explore the area", "Train hard", "Rest and recover", "Look for bounties or work", "Read the newspaper"].map((o) => (
+            <button key={o} className="op-ghost" aria-label={`Add to action: ${o}`} onClick={() => queue(o)}>+ {o}</button>
+          ))}
+        </div>
+        <form className="op-input" onSubmit={(e) => { e.preventDefault(); if (input.trim()) act(input.trim()); }}>
+          <textarea ref={inputRef} name="op-action" autoComplete="off" aria-label="Your action" value={input} onChange={(e) => setInput(e.target.value)}
+            placeholder="What do you do? Type, or pick suggestions to combine them — then press Enter or Act…"
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (input.trim()) act(input.trim()); } }} />
+          <button className="op-primary" disabled={busy || !input.trim()}>{busy ? "Writing…" : "Act"}</button>
+        </form>
+      </main>
+
+      <aside className="op-panel op-side" aria-label="World">
+        <div className="op-tabs" role="tablist">{TABS.map(([t, label]) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "op-active" : ""} onClick={() => setTab(t)}>{label}</button>
+        ))}</div>
+        {tab === "here" && (
+          <>
+            <h3>In the Scene</h3>
+            {present.length ? present.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />) : <p className="op-muted">Nobody notable.</p>}
+            <h3>Known to Be on This Island</h3>
+            {nearby.length ? nearby.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />) : <p className="op-muted">No famous names here — but anything can happen.</p>}
+          </>
+        )}
+        {tab === "chart" && (
+          <>
+            <SeaChart state={state} selected={selectedLoc} onSelect={setSelectedLoc} />
+            <button className="op-enlarge" onClick={() => setChartBig(true)}><span aria-hidden="true">⛶ </span>Enlarge Chart</button>
+            {selCard}
+          </>
+        )}
+        {tab === "quests" && <Quests state={state} act={act} busy={busy} />}
+        {tab === "crew" && <CrewShip state={state} setState={setState} act={act} busy={busy} />}
+        {tab === "people" && <People state={state} />}
+        {tab === "news" && <News state={state} />}
+        {tab === "codex" && <Codex state={state} act={act} busy={busy} onFight={fight} />}
+        {tab === "journal" && (
+          <ul className="op-journal">{[...state.journal].reverse().map((j, i) => <li key={i}><b>Day {j.day}</b> {j.text}</li>)}</ul>
+        )}
+      </aside>
+      {chartBig && (
+        <div className="op-modal" role="dialog" aria-modal="true" aria-label="Sea chart" onKeyDown={(e) => e.key === "Escape" && setChartBig(false)}>
+          <div className="op-modal-body op-chart-big">
+            <div className="op-row-between"><h2>Sea Chart</h2><button autoFocus onClick={() => setChartBig(false)}>Close</button></div>
+            <SeaChart state={state} selected={selectedLoc} onSelect={setSelectedLoc} labels />
+            {selCard}
+          </div>
+        </div>
+      )}
+      {state.combat && <Combat state={state} setState={setState} onFinish={finishFight} busy={busy} />}
+    </div>
+  );
+}
+
+export default function OnePieceGame() {
+  const [state, setState] = useState(null);
+  const [screen, setScreen] = useState("menu");
+  const [showSettings, setShowSettings] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [menuMsg, setMenuMsg] = useState("");
+  const [, bump] = useState(0);
+  const fileRef = useRef(null);
+  const activeId = activeSlotId();
+  const activeSlot = listSlots().find((s) => s.id === activeId);
+
+  // Autosave after every change. Every state here already has a slotId (set on create/load/import).
+  useEffect(() => {
+    if (!state) return;
+    try {
+      writeSlot(state);
+      setSaveError("");
+    } catch {
+      setSaveError("Couldn't save — browser storage is full. Export your save, then delete old ones.");
+    }
+  }, [state]);
+
+  const open = (id) => {
+    try {
+      const s = loadSlot(id);
+      if (s) { setState(s); setScreen("play"); }
+    } catch (e) { setMenuMsg(e.message); }
+  };
+
+  const onImport = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const s = importSave(await file.text());
+      setMenuMsg(`Imported ${s.player.name} (Day ${s.day}).`);
+      bump((n) => n + 1);
+    } catch (err) { setMenuMsg(err.message); }
+  };
+
+  return (
+    <div className="op-root">
+      {screen === "menu" && (
+        <div className="op-screen op-title">
+          <h1>ONE PIECE<small>Grand Line Saga</small></h1>
+          <p className="op-muted">An AI-narrated open-world adventure. Meet, fight and recruit the characters of the Grand Line.</p>
+          <div className="op-col">
+            {activeSlot && <button className="op-primary" onClick={() => open(activeSlot.id)}>Continue — {activeSlot.name}</button>}
+            <button onClick={() => setScreen("create")}>New Adventure</button>
+            <button onClick={() => setScreen("load")}>Load Game</button>
+            <button onClick={() => fileRef.current?.click()}>Import Save File</button>
+            <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-hidden="true" onChange={onImport} />
+            <button onClick={() => setShowSettings(true)}>AI Settings</button>
+          </div>
+          <p className="op-muted" aria-live="polite">{menuMsg}</p>
+          <p className="op-muted op-small">Non-commercial fan project. ONE PIECE © Eiichiro Oda / Shueisha / Toei Animation.</p>
+        </div>
+      )}
+      {screen === "load" && (
+        <div className="op-screen">
+          <div className="op-row-between"><h1>Load Game</h1><button onClick={() => setScreen("menu")}>Back</button></div>
+          <SaveSlots onLoad={open} onChanged={() => bump((n) => n + 1)} />
+        </div>
+      )}
+      {screen === "create" && (
+        <Creator onBack={() => setScreen("menu")} onStart={(s) => {
+          // Claim the slot before the first AI turn so autosaves never fork into a second slot.
+          try { setState(writeSlot(s)); } catch { setState({ ...s, slotId: `tmp${Date.now()}` }); }
+          setScreen("play");
+        }} />
+      )}
+      {screen === "play" && state && (
+        <Play state={state} setState={setState} saveError={saveError}
+          onSettings={() => setShowSettings(true)} onMenu={() => setScreen("menu")} />
+      )}
+      {showSettings && <AISettings onClose={() => setShowSettings(false)} />}
+    </div>
+  );
+}
