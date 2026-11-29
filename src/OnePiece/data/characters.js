@@ -311,12 +311,13 @@ const C = [
   ["Lindbergh", "South Army Commander", "revolutionary", "unknown", 316000000, 62, "Battle-loving mink inventor who loves testing new weapons", "Inventions and gadget weapons"],
   ["Morley", "West Army Commander", "revolutionary", "unknown", 293000000, 62, "Polite, jovial newkama giant who dislikes needless violence and suspects everyone has a crush on her", "Oshi Oshi no Mi (pushes earth like clay)"],
   ["Karasu", "North Army Commander", "revolutionary", "unknown", 400000000, 62, "Honorable, quiet man who mumbles through a loudspeaker mask; despises those who attack the weak", "Susu Susu no Mi (soot crows)"],
+  ["Uta", "Diva of the World", "independent", "unknown", 0, 45, "Cheerful, confident, idealistic singer raised by Shanks's crew; lives for her fans and will do anything to make them happy; calls Luffy her childhood rival; bitter about being left on Elegia", "Uta Uta no Mi (sings listeners into the Uta World, a dream she controls)"],
   ["Rosward Shalria", "", "celestial", "maryGeoise", 0, 5, "Cruel Celestial Dragon princess who treats slaves as disposable and detests the weak", "Can summon an Admiral"],
 ];
 
 // Gender for the Codex filter. Everyone not listed is male. "Other" covers characters whose canon
 // gender is fluid or self-defined (Ivankov, Inazuma, Yamato).
-export const FEMALE = new Set(["Ripley", "Ange", "Nico Olvia", "S-Snake", "Doll", "Bluegrass", "Kujaku", "Hibari", "Rosward Shalria", "Saint Manmayer Gunko", "Saint Satchels Maffey", 
+export const FEMALE = new Set(["Uta", "Ripley", "Ange", "Nico Olvia", "S-Snake", "Doll", "Bluegrass", "Kujaku", "Hibari", "Rosward Shalria", "Saint Manmayer Gunko", "Saint Satchels Maffey", 
   "Nami", "Nico Robin", "Charlotte Linlin", "Charlotte Smoothie", "Charlotte Pudding", "Charlotte Brûlée", "Charlotte Chiffon",
   "Black Maria", "Ulti", "Kalifa", "Stussy", "Lilith", "Atlas", "York", "Jewelry Bonney", "Boa Hancock", "Boa Sandersonia",
   "Boa Marigold", "Gloriosa", "Marguerite", "Shakuyaku", "Koala", "Belo Betty", "Baby 5", "Sugar", "Monet", "Viola", "Rebecca",
