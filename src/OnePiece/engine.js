@@ -6,7 +6,7 @@ import {
   BONDS, CREW_ROLES, ERAS, FACTIONS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, fameOf, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, factionFame, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, rollEvents } from "./events.js";
@@ -71,7 +71,8 @@ THE PLAYER CHARACTER (the player controls ONLY this person):
 Name: ${p.name}${p.epithet ? ` "${p.epithet}"` : ""} | ${p.gender}, ${RACES.find((r) => r.id === p.race)?.name || p.race} from ${SEAS[p.origin]?.name || p.origin}
 Look: ${p.appearance} | Background: ${p.affiliation} | Fighting style: ${STYLES.find((s) => s.id === p.style)?.name || p.style}
 Dream: ${p.dream} | Devil Fruit: ${p.fruit || "none (can swim)"}${p.extraFruits.length ? ` + ${p.extraFruits.join(" + ")} (a body that holds several fruits, like Blackbeard)` : ""}${p.bodyKnown && !p.extraFruits.length ? (p.multiFruit ? " | Doctors found the player's body could survive a second Devil Fruit." : " | Doctors confirmed a second Devil Fruit would kill the player.") : ""}${canonFruit ? ` — ${canonFruit[1]}: ${canonFruit[3]}. In this timeline the PLAYER has this fruit, so ${canonFruit[2]} never ate it and has a different (or no) power; keep their personality the same.` : ""}
-Stats (0-20): ${STAT_KEYS.map((k) => `${k} ${p.stats[k]}`).join(", ")} | Haki levels (0-5): ${HAKI_KEYS.map((k) => `${k} ${p.haki[k]}`).join(", ")}
+Level ${p.level}/20 (XP ${p.xp}/${xpToNext(p.level)}) — levels come only from real achievements, granted by the game.
+Ability scores (D&D style: 10 average, 18 exceptional, 20 peak): ${STAT_KEYS.map((k) => `${k} ${p.stats[k]} (${statMod(p.stats[k]) >= 0 ? "+" : ""}${statMod(p.stats[k])})`).join(", ")} | Haki levels (0-5, current cap ${hakiCap(p.level)} at this level): ${HAKI_KEYS.map((k) => `${k} ${p.haki[k]}`).join(", ")}
 Training progress (XP to next level /100): ${HAKI_KEYS.map((k) => `${k} ${state.training[k]}`).join(", ")}${p.fruit ? ` | Fruit mastery ${state.training.fruit}/100${state.training.awakened ? " (AWAKENED)" : ""}` : ""}
 Combat power: ${powerOf(p)}/100 | HP ${p.hp}/${p.maxHp} | Bounty ${p.bounty.toLocaleString()} berries | Wallet ${p.berries.toLocaleString()} berries
 Items: ${p.items.join(", ") || "none"}
@@ -112,6 +113,7 @@ MAIN QUEST — Road Poneglyphs (all four reveal Laugh Tale): ${ROAD_PONEGLYPHS.m
 REPUTATION — fame: ${fame.label} (${fame.score}). ${fame.desc}
 Public deeds (reported by the World Economy News Paper; anyone may know them):
 ${publicDeeds.map((d) => `- ${deedLine(d)}`).join("\n") || "- none"}
+How each faction sees the player: ${factionFame(state).map((f) => `${FACTIONS[f.faction].name}: ${f.label} (${f.tone})`).join("; ") || "nobody has an opinion yet"}
 Standing with factions (-100 .. +100):
 ${standings.join("\n") || "- neutral with everyone"}
 What characters here remember about the player:
@@ -133,7 +135,7 @@ RULES:
 6. Loyalty & bonds: crew morale and loyalty change with how the player treats them (crew_changes). Crew with loyalty under 20 may desert or betray the player. Relationships can grow into bonds (friend, nakama, rival, romance, mentor…). Betrayal is never forgotten.
 7. Romance: tasteful and PG-13 only; characters respond according to their canon personality (most will rebuff a stranger; romance takes many scenes of trust). NEVER romance minors: ${[...MINORS].join(", ")}.
 8. Ships: when the player gets a new ship in the story, set ship_type. Shipyard prices: ${SHIPS.filter((x) => x.cost).map((x) => `${x.id} ${x.cost.toLocaleString()}`).join(", ")} berries — charge about that (berries_change) unless it's a gift or stolen. Travel needs a seaworthy ship, a navigator or Log/Eternal Pose for the Grand Line, and takes days. Fish-Man Island needs a coated ship. The Calm Belt is full of Sea Kings. Laugh Tale is unreachable without all four Road Poneglyphs and someone who can read them.
-9. Growth is gradual: use "training" XP (0-40 per Haki per turn) for Haki practice and "fruit_mastery" (0-20) for Devil Fruit practice; the game levels them up. Conqueror's Haki can only be awakened through a dramatic, story-earned moment (haki_changes conqueror 1). Bounties rise only for notable crimes or famous victories, and when they do, raise "bounty" in that same turn using the canon scale: first crimes the Marines notice 5-30M; beating a known captain adds about a third to half of their bounty; defeating a Warlord- or Sweet Commander-level fighter 300M+; attacking the World Government directly (like Enies Lobby or punching a Celestial Dragon) 100-500M+; Emperor-level feats billions. Haki levels come ONLY from "training" XP (except a story-earned Conqueror's awakening); at most +1 to two stats per turn.
+9. Growth is gradual: use "training" XP (0-40 per Haki per turn) for Haki practice and "fruit_mastery" (0-20) for Devil Fruit practice; the game levels them up. Conqueror's Haki can only be awakened through a dramatic, story-earned moment (haki_changes conqueror 1). Bounties rise only for notable crimes or famous victories, and when they do, raise "bounty" in that same turn using the canon scale: first crimes the Marines notice 5-30M; beating a known captain adds about a third to half of their bounty; defeating a Warlord- or Sweet Commander-level fighter 300M+; attacking the World Government directly (like Enies Lobby or punching a Celestial Dragon) 100-500M+; Emperor-level feats billions. Haki levels come ONLY from "training" XP and can't pass the cap for the player's level (except a story-earned Conqueror's awakening). Never raise stats: they grow only when the game levels the player up; stat_changes is only for lasting injuries (negative). Training and odd jobs make the player sharper, not dramatically stronger.
 10. THE WORLD REMEMBERS. Characters react to the player's fame, strength, bounty, allegiance and deeds: those hurt hold grudges and their comrades seek payback; those helped are grateful; strong fighters get curious; the weak are intimidated. Low-fame players are not recognized unless people saw them.
 11. Record every meaningful act toward someone in "deeds" (notoriety 0 private, 1 local rumor, 2 newspaper — only what the World Economy News would really print, 3 world-shaking — rare). Add "news" headlines for big events. Use faction_changes when acts affect a whole faction. Canon characters move around the world over time: record it in character_moves.
 12. ISLAND ARCS follow One Piece structure: Setup (meet locals, learn the problem) → Rising Tension (the villain shows their cruelty, allies form) → Climax (the big fight) → Resolution (party, farewell, consequences). Advance with arc_advance true when a stage is done (usually 1-3 scenes each). End with arc_end "won" or "lost" after the climax.
@@ -186,7 +188,7 @@ export function rawReplyOf(text) {
 }
 
 export async function runTurn(state, actionText, { signal, rng = Math.random } = {}) {
-  const history = state.log.slice(-12).map((e) => ({
+  const history = state.log.filter((e) => e.role !== "scene").slice(-12).map((e) => ({
     role: e.role === "gm" ? "model" : "user",
     parts: [{ text: e.text }],
   }));

@@ -10,9 +10,11 @@ import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn } from "./events.js";
+import { SceneCard } from "./art.jsx";
 import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./panels.jsx";
 import {
-  STAT_KEYS, activeSlotId, computeStats, deleteSlot, eatFruit, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
+  STAT_KEYS, activeSlotId, computeStats, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
+  rollStats, spendStatPoint, statMod, xpToNext,
   isWorldGov, islandsFor, listSlots, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
@@ -81,6 +83,24 @@ function AISettings({ onClose }) {
   );
 }
 
+const STAT_ABBR = { strength: "STR", speed: "SPD", durability: "DUR", intellect: "INT", charisma: "CHA" };
+const fmtMod = (n) => `${n >= 0 ? "+" : ""}${n}`;
+
+function AbilityBlocks({ stats, onRaise }) {
+  return (
+    <div className="op-abilities">
+      {STAT_KEYS.map((k) => (
+        <div key={k} className="op-ability" title={k}>
+          <span>{STAT_ABBR[k]}</span>
+          <b className="op-num">{stats[k]}</b>
+          <small className="op-num">{fmtMod(statMod(stats[k]))}</small>
+          {onRaise && stats[k] < 20 && <button className="op-mini" aria-label={`Raise ${k}`} onClick={() => onRaise(k)}>+1</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function fruitMode(fruit) {
   if (!fruit) return "none";
   if (findCanonFruit(fruit)) return `canon:${findCanonFruit(fruit)[0]}`;
@@ -90,7 +110,7 @@ function fruitMode(fruit) {
 function Creator({ onStart, onBack }) {
   const [form, setForm] = useState(() => ({ ...randomCharacter(), name: "" }));
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const stats = computeStats(form.race, form.style);
+  const stats = computeStats(form.race, form.style, form.base);
   const mode = fruitMode(form.fruit);
   const canon = findCanonFruit(form.fruit);
   const setFruitMode = (e) => {
@@ -133,7 +153,12 @@ function Creator({ onStart, onBack }) {
       </div>
       {canon && <p className="op-muted">🍇 {canon[1]} — {canon[3]}. In your story, {canon[2]} never ate it.</p>}
       {RACES.find((r) => r.id === form.race)?.note && <p className="op-muted">{RACES.find((r) => r.id === form.race).note}</p>}
-      <div className="op-stats">{STAT_KEYS.map((k) => <span key={k}>{k} <b>{stats[k]}</b></span>)}</div>
+      <h3>Ability Scores</h3>
+      <AbilityBlocks stats={stats} />
+      <div className="op-row">
+        <button onClick={() => setForm((f) => ({ ...f, base: rollStats() }))}><span aria-hidden="true">🎲</span> Roll Stats (4d6)</button>
+        {form.base && <button className="op-ghost" onClick={() => setForm((f) => ({ ...f, base: undefined }))}>Use Standard Scores</button>}
+      </div>
       <div className="op-row">
         <button onClick={onBack}>Back</button>
         <button onClick={() => setForm(randomCharacter())}><span aria-hidden="true">🎲</span> Randomize</button>
@@ -314,6 +339,13 @@ function People({ state }) {
   const standings = Object.entries(state.factions).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
   return (
     <>
+      <h3>How the World Sees You</h3>
+      {factionFame(state).length ? factionFame(state).map((f) => (
+        <div key={f.faction} className="op-rel">
+          <span>{FACTIONS[f.faction].name}</span>
+          <span className={f.tone === "hated" ? "op-bad" : f.tone === "admired" ? "op-good" : ""}>{f.label} · {f.tone}</span>
+        </div>
+      )) : <p className="op-muted">Nobody has an opinion of you yet.</p>}
       <h3>Allies</h3>
       <p>{state.allies.join(", ") || <span className="op-muted">None yet.</span>}</p>
       <h3>Relationships</h3>
@@ -357,7 +389,8 @@ function News({ state }) {
   );
 }
 
-const TABS = [["here", "Here"], ["chart", "Sea Chart"], ["quests", "Quests"], ["crew", "Crew & Ship"], ["people", "People"], ["news", "News"], ["codex", "Codex"], ["journal", "Journal"]];
+const TABS = [["here", "Here"], ["chart", "Map"], ["quests", "Quests"], ["crew", "Crew"], ["world", "World"]];
+const QUICK_ACTIONS = ["Explore the area", "Train hard", "Rest and recover", "Look for bounties or work", "Read the newspaper"];
 
 function Play({ state, setState, onMenu, onSettings, saveError }) {
   const [input, setInput] = useState("");
@@ -366,6 +399,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   const [tab, setTab] = useState("here");
   const [selectedLoc, setSelectedLoc] = useState(state.location);
   const [chartBig, setChartBig] = useState(false);
+  const [worldTab, setWorldTab] = useState("news");
   const logEnd = useRef(null);
   const inputRef = useRef(null);
   const p = state.player;
@@ -414,54 +448,68 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   return (
     <div className="op-play">
       <aside className="op-panel op-sheet" aria-label="Character sheet">
-        <h2>{p.name}</h2>
-        {p.epithet && <div className="op-epithet">“{p.epithet}”</div>}
-        <button className="op-poster" onClick={() => downloadPoster(state)} title="Download as an image">
-          {isWorldGov(state) ? <>{["marines", "sword"].includes(state.allegiance.faction) ? "MARINE" : "AGENT"}<br /><b>{state.allegiance.rank || "Officer"}</b></> : <>WANTED<br /><b className="op-num">{berries(p.bounty)}</b></>}
-          <small>Download poster</small>
-        </button>
+        <header className="op-sheet-head">
+          <div>
+            <h2>{p.name}</h2>
+            <div className="op-muted"><small>Lv {p.level} · {RACES.find((r) => r.id === p.race)?.name} {STYLES.find((x) => x.id === p.style)?.name}{p.epithet && ` · “${p.epithet}”`}</small></div>
+          </div>
+          <details className="op-menu">
+            <summary aria-label="Game menu">⋮</summary>
+            <div className="op-menu-body">
+              <button onClick={() => exportSave(state)}>Export Save</button>
+              <button onClick={onSettings}>AI Settings</button>
+              <button onClick={onMenu}>Save &amp; Exit</button>
+            </div>
+          </details>
+        </header>
         <div className="op-bar" role="meter" aria-label="Health" aria-valuemin={0} aria-valuemax={p.maxHp} aria-valuenow={p.hp}>
           <div style={{ width: `${(p.hp / p.maxHp) * 100}%` }} /><span>HP {p.hp}/{p.maxHp}</span>
         </div>
-        <dl>
-          <dt>Side</dt><dd>{state.allegiance.faction === "own" ? `Captain${state.crewName ? ` · ${state.crewName}` : ""}` : state.allegiance.faction === "independent" ? "No flag" : `${FACTIONS[state.allegiance.faction]?.name}${state.allegiance.rank ? ` · ${state.allegiance.rank}` : ""}`}</dd>
-          <dt>Fame</dt><dd>{fame.label}</dd>
-          <dt>Power</dt><dd className="op-num">{powerOf(p)}/100</dd>
-          <dt>Wallet</dt><dd className="op-num">{berries(p.berries)}</dd>
-          <dt>Race</dt><dd>{RACES.find((r) => r.id === p.race)?.name}</dd>
-          <dt>Style</dt><dd>{STYLES.find((s) => s.id === p.style)?.name}</dd>
-          <dt>Fruit</dt><dd>{[p.fruit, ...p.extraFruits].filter(Boolean).join(" + ") || "none"}</dd>
-          {p.bodyKnown && <><dt>Body</dt><dd>{p.multiFruit ? "Can hold many fruits" : "One fruit only"}</dd></>}
-          <dt>Ship</dt><dd>{state.ship.name || state.ship.type} ({state.ship.hull}/{state.ship.maxHull})</dd>
-          <dt>Dream</dt><dd>{p.dream}</dd>
-          <dt>Day</dt><dd className="op-num">{state.day}</dd>
-        </dl>
-        <h3>Stats</h3>
-        <div className="op-stats">{STAT_KEYS.map((k) => <span key={k}>{k} <b>{p.stats[k]}</b></span>)}</div>
-        <h3>Haki &amp; Training</h3>
-        <Training state={state} />
-        <h3>Crew ({state.crew.length})</h3>
-        <ul>{state.crew.map((m) => <li key={m.name}>{m.name} — {m.role}</li>)}{state.crew.length === 0 && <li className="op-muted">Sailing solo</li>}</ul>
-        <h3>Items</h3>
-        <ul>{p.items.map((i, n) => (
-          <li key={n}>{i}{i.startsWith("Devil Fruit: ") && (
-            <button className="op-mini" disabled={busy} onClick={() => {
-              const fruit = i.slice("Devil Fruit: ".length);
-              const warning = !p.fruit ? ""
-                : !p.bodyKnown ? `You already ate the ${p.fruit}. Almost every body is torn apart by a second Devil Fruit — only rare ones like Blackbeard's survive, and you don't know which you have. Take the chance?`
-                : p.multiFruit ? "" : "Doctors confirmed your body can't hold a second Devil Fruit. Eating it will kill you. Eat it anyway?";
-              if (warning && !window.confirm(warning)) return;
-              const { state: eaten, outcome } = eatFruit(state, fruit);
-              act(fruitSummary(outcome, fruit), eaten);
-            }}>Eat</button>
-          )}</li>
-        ))}</ul>
-        <p className={saveError ? "op-error" : "op-muted"} aria-live="polite">{saveError || `Autosaved · Day ${state.day}`}</p>
-        <div className="op-col">
-          <button onClick={() => exportSave(state)}>Export Save</button>
-          <button onClick={onSettings}>AI Settings</button>
-          <button onClick={onMenu}>Save &amp; Exit to Menu</button>
+        <div className="op-bar op-bar-xp" role="meter" aria-label="Experience" aria-valuemin={0} aria-valuemax={xpToNext(p.level)} aria-valuenow={p.xp}>
+          <div style={{ width: `${p.level >= 20 ? 100 : (p.xp / xpToNext(p.level)) * 100}%` }} /><span>{p.level >= 20 ? "MAX LEVEL" : `XP ${p.xp}/${xpToNext(p.level)}`}</span>
         </div>
+        {p.statPoints > 0 && <p className="op-levelup" role="status">Level up! Pick a stat to raise ({p.statPoints} point{p.statPoints > 1 ? "s" : ""}).</p>}
+        <div className="op-chips">
+          <span title="Combat power">⚔ <b className="op-num">{powerOf(p)}</b></span>
+          <span title="Fame">★ {fame.label}</span>
+          <span title="Wallet" className="op-num">{berries(p.berries)}</span>
+          <span title="Day" className="op-num">Day {state.day}</span>
+        </div>
+        <AbilityBlocks stats={p.stats} onRaise={p.statPoints > 0 ? (k) => setState(spendStatPoint(state, k)) : null} />
+        <details>
+          <summary>Haki &amp; Devil Fruit</summary>
+          <Training state={state} />
+          <p><small>Fruit: {[p.fruit, ...p.extraFruits].filter(Boolean).join(" + ") || "none"}{p.bodyKnown && ` · ${p.multiFruit ? "body can hold many fruits" : "one fruit only"}`}</small></p>
+        </details>
+        <details>
+          <summary>Bounty &amp; Profile</summary>
+          <button className="op-poster" onClick={() => downloadPoster(state)} title="Download as an image">
+            {isWorldGov(state) ? <>{["marines", "sword"].includes(state.allegiance.faction) ? "MARINE" : "AGENT"}<br /><b>{state.allegiance.rank || "Officer"}</b></> : <>WANTED<br /><b className="op-num">{berries(p.bounty)}</b></>}
+            <small>Download poster</small>
+          </button>
+          <dl>
+            <dt>Side</dt><dd>{state.allegiance.faction === "own" ? `Captain${state.crewName ? ` · ${state.crewName}` : ""}` : state.allegiance.faction === "independent" ? "No flag" : `${FACTIONS[state.allegiance.faction]?.name}${state.allegiance.rank ? ` · ${state.allegiance.rank}` : ""}`}</dd>
+            <dt>Ship</dt><dd>{state.ship.name || state.ship.type} ({state.ship.hull}/{state.ship.maxHull})</dd>
+            <dt>Dream</dt><dd>{p.dream}</dd>
+          </dl>
+        </details>
+        <details>
+          <summary>Items ({p.items.length})</summary>
+          <ul>{p.items.map((i, n) => (
+            <li key={n}>{i}{i.startsWith("Devil Fruit: ") && (
+              <button className="op-mini" disabled={busy} onClick={() => {
+                const fruit = i.slice("Devil Fruit: ".length);
+                const warning = !p.fruit ? ""
+                  : !p.bodyKnown ? `You already ate the ${p.fruit}. Almost every body is torn apart by a second Devil Fruit — only rare ones like Blackbeard's survive, and you don't know which you have. Take the chance?`
+                  : p.multiFruit ? "" : "Doctors confirmed your body can't hold a second Devil Fruit. Eating it will kill you. Eat it anyway?";
+                if (warning && !window.confirm(warning)) return;
+                const { state: eaten, outcome } = eatFruit(state, fruit);
+                act(fruitSummary(outcome, fruit), eaten);
+              }}>Eat</button>
+            )}</li>
+          ))}</ul>
+        </details>
+        <p className={saveError ? "op-error" : "op-muted"} aria-live="polite"><small>{saveError || `Autosaved · Day ${state.day}`}</small></p>
       </aside>
 
       <main className="op-panel op-story">
@@ -478,11 +526,11 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </div>
         )}
         <div className="op-log" aria-live="polite" aria-busy={busy}>
-          {state.log.map((e, i) => (
+          {state.log.map((e, i) => (e.role === "scene" ? <SceneCard key={i} entry={e} character={findCharacter(e.name)} /> : (
             <div key={i} className={e.role === "gm" ? "op-gm" : "op-you"}>
               {e.role === "gm" ? <GmEntry text={e.text} busy={busy} onApply={(parsed) => setState(applyMissedTurn(state, i, parsed))} /> : <p>▶ {e.text}</p>}
             </div>
-          ))}
+          )))}
           {busy && <p className="op-muted">The Game Master is writing…</p>}
           {state.gameOver && <p className="op-error">Your journey has ended. Start a new adventure from the main menu.</p>}
           <div ref={logEnd} />
@@ -505,11 +553,12 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             </div>
           </div>
         )}
-        <div className="op-row op-wrap">
-          {state.options.map((o) => <button key={o} aria-label={`Add to action: ${o}`} onClick={() => queue(o)}>+ {o}</button>)}
-          {["Explore the area", "Train hard", "Rest and recover", "Look for bounties or work", "Read the newspaper"].map((o) => (
-            <button key={o} className="op-ghost" aria-label={`Add to action: ${o}`} onClick={() => queue(o)}>+ {o}</button>
-          ))}
+        <div className="op-suggest">
+          {state.options.map((o) => <button key={o} className="op-chip" aria-label={`Add to action: ${o}`} onClick={() => queue(o)}>+ {o}</button>)}
+          <select aria-label="Add a quick action" value="" onChange={(e) => e.target.value && queue(e.target.value)}>
+            <option value="">Quick action…</option>
+            {QUICK_ACTIONS.map((o) => <option key={o}>{o}</option>)}
+          </select>
         </div>
         <form className="op-input" onSubmit={(e) => { e.preventDefault(); if (input.trim()) act(input.trim()); }}>
           <textarea ref={inputRef} name="op-action" autoComplete="off" aria-label="Your action" value={input} onChange={(e) => setInput(e.target.value)}
@@ -539,11 +588,15 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </>
         )}
         {tab === "quests" && <Quests state={state} setState={setState} act={act} busy={busy} />}
-        {tab === "crew" && <CrewShip state={state} setState={setState} act={act} busy={busy} />}
-        {tab === "people" && <People state={state} />}
-        {tab === "news" && <News state={state} />}
-        {tab === "codex" && <Codex state={state} act={act} busy={busy} onFight={fight} />}
-        {tab === "journal" && (
+        {tab === "crew" && <><CrewShip state={state} setState={setState} act={act} busy={busy} /><People state={state} /></>}
+        {tab === "world" && (
+          <div className="op-tabs op-subtabs" role="tablist">{[["news", "News"], ["journal", "Journal"], ["codex", "Codex"]].map(([t, label]) => (
+            <button key={t} role="tab" aria-selected={worldTab === t} className={worldTab === t ? "op-active" : ""} onClick={() => setWorldTab(t)}>{label}</button>
+          ))}</div>
+        )}
+        {tab === "world" && worldTab === "news" && <News state={state} />}
+        {tab === "world" && worldTab === "codex" && <Codex state={state} act={act} busy={busy} onFight={fight} />}
+        {tab === "world" && worldTab === "journal" && (
           <>
             {state.arcs.length > 0 && (
               <>

@@ -3,7 +3,7 @@
 // tests); the AI only narrates. Pure JS.
 import { CHARACTERS } from "./data/characters.js";
 import { LOCATIONS, RANDOM_FRUITS } from "./data/world.js";
-import { applyResult, clamp, fameOf, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
+import { applyResult, clamp, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -112,6 +112,7 @@ export function applyEventResult(state, result) {
   if (s.arc && ["won", "lost"].includes(result?.arc_end)) {
     const won = result.arc_end === "won";
     s.arcs.push({ title: s.arc.title, location: s.arc.location, villain: s.arc.villain, outcome: result.arc_end, day: s.day });
+    if (won) gainXp(s, 100 + s.arc.villainPower * 2);
     deed(`${won ? "Ended" : "Lost"} the "${s.arc.title}" arc at ${LOCATIONS[s.arc.location]?.name}${won ? `, defeating ${s.arc.villain}` : ""}`, won ? "defeated" : "lost_to", [s.arc.villain], won ? 2 : 1);
     s.arc = null;
   }
@@ -133,6 +134,7 @@ export function applyEventResult(state, result) {
     s.majorEvents.push({ title: s.bigEvent.title, outcome, day: s.day });
     s.news.push({ day: s.day, text: `${s.bigEvent.title.toUpperCase()} ENDS: ${outcome}` });
     deed(`Took part in the ${s.bigEvent.title}: ${outcome}`, "other", [], 3);
+    gainXp(s, 120);
     s.lastBigEventDay = s.day;
     s.bigEvent = null;
   }

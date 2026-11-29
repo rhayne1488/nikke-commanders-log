@@ -137,3 +137,53 @@
 .op-poster-big > span { font-size: 2.6rem; font-weight: bold; letter-spacing: 0.15em; }
 .op-poster-big s { opacity: 0.6; }
 .op-bounty-new { font-size: 1.6rem; color: #8c2f39; }
+
+/* ── Decluttered layout ── */
+.op-root, .op-root * { scrollbar-width: thin; scrollbar-color: #2b5580 transparent; }
+.op-root ::-webkit-scrollbar { width: 6px; height: 6px; }
+.op-root ::-webkit-scrollbar-thumb { background: #2b5580; border-radius: 3px; }
+.op-root ::-webkit-scrollbar-track { background: transparent; }
+.op-play { grid-template-columns: 250px minmax(0, 1fr) 340px; }
+.op-sheet { display: flex; flex-direction: column; gap: 8px; }
+.op-sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+.op-sheet-head h2 { font-size: 1.25rem; line-height: 1.2; }
+.op-menu { position: relative; }
+.op-menu > summary { list-style: none; cursor: pointer; padding: 0.1rem 0.6rem; border: 1px solid var(--op-line); border-radius: 8px; font-size: 1.1rem; }
+.op-menu > summary::-webkit-details-marker { display: none; }
+.op-menu-body { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; gap: 4px; min-width: 150px; padding: 6px; background: var(--op-panel); border: 1px solid var(--op-line); border-radius: 10px; box-shadow: 0 8px 20px rgba(0, 0, 0, .4); }
+.op-bar-xp { height: 14px; }
+.op-bar-xp div { background: #7b2cbf; }
+.op-bar-xp span { line-height: 14px; font-size: 0.7rem; }
+.op-levelup { margin: 0; padding: 0.35rem 0.5rem; border-radius: 8px; background: #3d2a00; color: var(--op-gold); font-size: 0.85rem; }
+.op-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.op-chips span { font-size: 0.78rem; padding: 0.15rem 0.45rem; border-radius: 99px; background: #133a60; }
+.op-abilities { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.op-ability { display: flex; flex-direction: column; align-items: center; padding: 4px 0; border: 1px solid var(--op-line); border-radius: 8px; background: #102f50; }
+.op-ability span { font-size: 0.65rem; letter-spacing: 0.08em; color: var(--op-muted); }
+.op-ability b { font-size: 1.15rem; line-height: 1.1; }
+.op-ability small { font-size: 0.7rem; color: var(--op-gold); }
+.op-ability .op-mini { margin: 2px 0 0; padding: 0 0.3rem; font-size: 0.7rem; }
+.op-sheet details { border-top: 1px solid var(--op-line); padding-top: 6px; }
+.op-sheet details > summary { cursor: pointer; color: var(--op-gold); font-size: 0.9rem; }
+.op-sheet details[open] > summary { margin-bottom: 6px; }
+.op-sheet ul { font-size: 0.88rem; }
+.op-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.op-root .op-chip { font-size: 0.85rem; padding: 0.3rem 0.65rem; border-radius: 99px; }
+.op-suggest select { font-size: 0.85rem; padding: 0.3rem 0.5rem; }
+.op-subtabs { border-bottom: 1px solid var(--op-line); padding-bottom: 6px; }
+.op-side h3 { font-size: 0.95rem; }
+.op-log { max-width: 75ch; margin: 0 auto; width: 100%; }
+
+/* ── Scene art ── */
+.op-scene-card, .op-meet-card { margin: 0.6rem 0; border: 1px solid var(--op-line); border-radius: 12px; overflow: hidden; background: #0b2440; }
+.op-scene { display: block; width: 100%; height: auto; }
+.op-scene-card figcaption { padding: 0.5rem 0.7rem; }
+.op-meet-card { display: flex; gap: 0.7rem; align-items: center; padding: 0.5rem; }
+.op-portrait { width: 84px; height: auto; flex-shrink: 0; }
+.op-meet-card figcaption { min-width: 0; }
+
+@media (max-width: 1000px) {
+  .op-play { grid-template-columns: 1fr; }
+}
+.op-side > .op-tabs { flex-wrap: nowrap; }
+.op-side > .op-tabs button { flex: 1; min-width: 0; padding: 0.3rem 0.2rem; font-size: 0.85rem; }

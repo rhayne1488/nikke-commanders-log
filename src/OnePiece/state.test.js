@@ -30,12 +30,12 @@ test("applyResult clamps untrusted AI output", () => {
   assert.equal(next.location, s.location);
   assert.equal(next.player.hp, 0);
   assert.equal(next.player.berries, s.player.berries);
-  assert.equal(next.player.stats.strength, before + 1);
+  assert.equal(next.player.stats.strength, before, "the AI cannot raise stats; only level-ups can");
   assert.equal(next.player.haki.conqueror, 1);
   assert.equal(next.crew.length, 1);
   assert.equal(next.relations.Buggy.attitude, 100);
   assert.deepEqual(next.options, ["a", "b"]);
-  assert.equal(next.log.length, 2);
+  assert.equal(next.log.filter((e) => e.role !== "scene").length, 2);
   assert.equal(s.player.hp, 100, "input state not mutated");
 });
 
@@ -335,8 +335,9 @@ test("loyalty: Blackbeard's crew never fully trusts you; big deeds bond for life
 test("game-decided notes appear after the turn's narration", () => {
   const s = { ...newGame(randomCharacter()), player: { ...newGame(randomCharacter()).player, multiFruit: false, bodyKnown: false } };
   const next = applyResult(s, { narration: "Dr. Kureha examines you.", body_examined: true }, "I ask for an exam");
-  assert.deepEqual(next.log.map((e) => e.role), ["player", "gm", "gm"]);
-  assert.match(next.log[2].text, /Diagnosis/);
+  const story = next.log.filter((e) => e.role !== "scene");
+  assert.deepEqual(story.map((e) => e.role), ["player", "gm", "gm"]);
+  assert.match(story[2].text, /Diagnosis/);
 });
 
 test("AI JSON with bare keys (notoriety: 1) is repaired, strings untouched", async () => {
@@ -403,7 +404,7 @@ test("a turn that failed to parse can be applied later, in place", async () => {
   let s = newGame(randomCharacter());
   s = { ...s, log: [{ role: "gm", text: "Start." }, { role: "player", text: "Buy a ship" }, { role: "gm", text: "{ raw json }" }, { role: "player", text: "Look around" }, { role: "gm", text: "Later." }] };
   const fixed = applyMissedTurn(s, 2, { narration: "Paulie sells you a caravel.", ship_type: "caravel", location: "shells", berries_change: -50 });
-  assert.deepEqual(fixed.log.map((e) => e.text), ["Start.", "Buy a ship", "Paulie sells you a caravel.", "Look around", "Later."]);
+  assert.deepEqual(fixed.log.filter((e) => e.role !== "scene").map((e) => e.text), ["Start.", "Buy a ship", "Paulie sells you a caravel.", "Look around", "Later."]);
   assert.equal(fixed.ship.type, "caravel");
   assert.equal(fixed.location, "shells");
   assert.equal(fixed.player.berries, s.player.berries - 50);
@@ -436,10 +437,10 @@ test("growth per turn is capped: +2 stats, Haki only via training, one level-up"
     haki_changes: { armament: 1, observation: 1 },
     training: { armament: 40, observation: 40 } }, "a");
   const statGain = STAT_KEYS.reduce((t, k) => t + greedy.player.stats[k] - s.player.stats[k], 0);
-  assert.equal(statGain, 2);
+  assert.equal(statGain, 0, "stats only grow by levelling");
   assert.equal(greedy.player.haki.armament + greedy.player.haki.observation, 0, "no direct Haki levels");
   assert.equal(greedy.training.armament + greedy.training.observation, 40, "40 XP per turn total");
-  assert.ok(powerOf(greedy.player) - before <= 2);
+  assert.equal(powerOf(greedy.player), before);
   const awaken = applyResult(s, { narration: "x", haki_changes: { conqueror: 1 } }, "a");
   assert.equal(awaken.player.haki.conqueror, 1, "story awakening of Conqueror's still works");
   let t = { ...s, training: { ...s.training, armament: 90, observation: 90 } };
@@ -456,4 +457,83 @@ test("fame follows bounty and rank, not just headlines", async () => {
   assert.equal(fameOf({ ...s, deeds, player: { ...s.player, bounty: 3e9 } }).label, "Legend");
   const admiral = { ...s, deeds, allegiance: { faction: "marines", rank: "Admiral", captain: "", merit: 0 } };
   assert.equal(fameOf(admiral).label, "Legend");
+});
+
+test("levels: XP only from achievements, stat points on level-up, Haki capped by level", async () => {
+  const { gainXp, spendStatPoint, hakiCap, rollStats, statMod, migrate } = await import("./state.js");
+  const { startCombat, combatRound } = await import("./combat.js");
+  const s = { ...newGame(randomCharacter()), location: "dawn" };
+  assert.equal(s.player.level, 1);
+  // Training spam: lots of XP but Haki can't pass the level-1 cap, and no level XP at all.
+  let t = s;
+  for (let i = 0; i < 20; i++) t = applyResult(t, { narration: "x", training: { armament: 40 } }, "train");
+  assert.equal(t.player.haki.armament, hakiCap(1));
+  assert.equal(t.player.level, 1);
+  // A quest pays XP; enough XP levels you up and grants a stat point to spend.
+  const lv = structuredClone(s);
+  assert.equal(gainXp(lv, 100), 1);
+  assert.equal(lv.player.level, 2);
+  assert.equal(lv.player.maxHp, 110);
+  const spent = spendStatPoint(lv, "strength");
+  assert.equal(spent.player.stats.strength, lv.player.stats.strength + 1);
+  assert.equal(spent.player.statPoints, 0);
+  assert.equal(spendStatPoint(spent, "strength").player.stats.strength, spent.player.stats.strength, "no points left");
+  // Beating a stronger foe teaches more than beating a weaker one.
+  const win = (power) => {
+    let c = startCombat(s, { name: "Foe", power });
+    c = { ...c, combat: { ...c.combat, oppHp: 1 } };
+    let i = 0;
+    return combatRound(c, "strike", () => (i++ % 2 ? 0 : 0.99)).combat.xp; // player rolls 20, foe rolls 1
+  };
+  assert.ok(win(40) > win(5));
+  // D&D-style rolls and modifiers.
+  const rolled = rollStats(() => 0.99);
+  assert.ok(Object.values(rolled).every((v) => v === 18));
+  assert.equal(statMod(10), 0);
+  assert.equal(statMod(18), 4);
+  assert.equal(statMod(8), -1);
+  // Old saves: small stats are rescaled and a level is estimated.
+  const old = structuredClone(s);
+  delete old.player.level; delete old.player.statScale;
+  old.player.stats = { strength: 6, speed: 5, durability: 4, intellect: 3, charisma: 4 };
+  const m = migrate(old);
+  assert.equal(m.player.stats.strength, 14);
+  assert.ok(m.player.level >= 1 && m.player.level <= 20);
+});
+
+test("a fresh rookie is weak and power 100 needs a high level", async () => {
+  const { MAX_LEVEL } = await import("./state.js");
+  const s = newGame({ ...randomCharacter(), fruit: "" });
+  assert.ok(powerOf(s.player) < 25, `rookie power ${powerOf(s.player)}`);
+  const grinder = { ...s.player, haki: { armament: 1, observation: 1, conqueror: 0 } };
+  assert.ok(powerOf(grinder) < 30, "grinding at level 1 stays weak");
+  const veteran = { ...s.player, level: MAX_LEVEL, haki: { armament: 5, observation: 5, conqueror: 5 } };
+  assert.equal(powerOf(veteran), 100);
+});
+
+test("fame differs by faction: the family you hurt knows you best", async () => {
+  const { fameWith, factionFame, fameOf } = await import("./state.js");
+  let s = newGame(randomCharacter());
+  s = applyResult(s, { narration: "x", bounty: 5000000,
+    relationship_changes: [{ name: "Charlotte Cracker", change: -60 }],
+    deeds: [{ text: "Beat Cracker", kind: "defeated", targets: ["Charlotte Cracker"], notoriety: 2 }] }, "a");
+  const bigmom = fameWith(s, "bigmom");
+  assert.ok(bigmom.score > fameOf(s).score, "Big Mom's family knows you better than the world does");
+  assert.equal(bigmom.tone, "known");
+  assert.ok(fameWith(s, "bigmom").score > fameWith(s, "redhair").score);
+  const ids = factionFame(s).map((f) => f.faction);
+  assert.ok(ids.includes("bigmom") && ids.includes("marines"));
+});
+
+test("scene cards: arrival on first visit (+15 XP), portrait on first meeting, never twice", () => {
+  let s = { ...newGame(randomCharacter()), location: "dawn" };
+  s = applyResult(s, { narration: "Opening." }, "");
+  assert.deepEqual(s.log.map((e) => e.role), ["scene", "gm"], "first island gets a postcard");
+  const xp = s.player.xp;
+  s = applyResult(s, { narration: "Sail.", location: "shells", present_characters: ["Koby", "Some Nobody"] }, "Sail");
+  assert.deepEqual(s.log.slice(-4).map((e) => e.kind || e.role), ["player", "arrival", "gm", "meet"].map((k) => k === "player" ? "player" : k === "gm" ? "gm" : k));
+  assert.equal(s.log.at(-1).name, "Koby", "only famous characters get a portrait");
+  assert.equal(s.player.xp, xp + 15, "discovering an island is worth a little XP");
+  s = applyResult(s, { narration: "Back.", location: "dawn", present_characters: ["Koby"] }, "Back");
+  assert.deepEqual(s.log.slice(-2).map((e) => e.role), ["player", "gm"], "no repeat cards");
 });

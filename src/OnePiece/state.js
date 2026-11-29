@@ -41,19 +41,64 @@ export const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const strList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()) : []);
 
-export function computeStats(raceId, styleId) {
-  const stats = Object.fromEntries(STAT_KEYS.map((k) => [k, 2]));
+// Stats are D&D-style ability scores: 10 is average, 18 exceptional, 20 the limit.
+export const DEFAULT_BASE = Object.fromEntries(STAT_KEYS.map((k) => [k, 11]));
+export const statMod = (score) => Math.floor((num(score) - 10) / 2);
+
+// 4d6, drop the lowest, for each stat.
+export function rollStats(rng = Math.random) {
+  const d6 = () => 1 + Math.floor(rng() * 6);
+  return Object.fromEntries(STAT_KEYS.map((k) => {
+    const dice = [d6(), d6(), d6(), d6()].sort((a, b) => a - b);
+    return [k, dice[1] + dice[2] + dice[3]];
+  }));
+}
+
+export function computeStats(raceId, styleId, base = DEFAULT_BASE) {
+  const stats = Object.fromEntries(STAT_KEYS.map((k) => [k, clamp(num(base[k]) || 11, 3, 18)]));
   for (const src of [RACES.find((r) => r.id === raceId), STYLES.find((s) => s.id === styleId)]) {
-    for (const [k, v] of Object.entries(src?.bonus || {})) stats[k] = clamp(stats[k] + v, 0, 20);
+    for (const [k, v] of Object.entries(src?.bonus || {})) stats[k] = clamp(stats[k] + v, 1, 20);
   }
   return stats;
 }
 
+// Power is mostly your level, which only real achievements raise, so grinding can't reach 100.
 export function powerOf(player) {
   const statSum = STAT_KEYS.reduce((s, k) => s + num(player.stats?.[k]), 0);
   const haki = HAKI_KEYS.reduce((s, k) => s + num(player.haki?.[k]), 0);
   const fruits = (player.fruit ? 1 : 0) + (player.extraFruits?.length || 0);
-  return clamp(Math.round(statSum * 0.6 + haki * 4 + fruits * 6), 1, 100);
+  return clamp(Math.round((player.level || 1) * 3 + statSum * 0.25 + haki * 2.5 + fruits * 4), 1, 100);
+}
+
+// ── Levels (1-20). XP comes only from achievements: fights against strong foes, arcs, quests, events. ──
+export const MAX_LEVEL = 20;
+export const xpToNext = (level) => 100 * level;
+// A level-1 rookie can only reach Haki 1; Haki 5 needs level 16.
+export const hakiCap = (level) => Math.min(5, 1 + Math.floor((level || 1) / 4));
+
+// Adds XP and levels up as needed (+10 max HP and one stat point per level). Mutates s.
+export function gainXp(s, amount) {
+  const p = s.player;
+  if (amount <= 0 || p.level >= MAX_LEVEL) return 0;
+  p.xp += Math.round(amount);
+  let gained = 0;
+  while (p.level < MAX_LEVEL && p.xp >= xpToNext(p.level)) {
+    p.xp -= xpToNext(p.level);
+    p.level += 1;
+    p.maxHp += 10;
+    p.hp = Math.min(p.maxHp, p.hp + 10);
+    p.statPoints += 1;
+    gained += 1;
+  }
+  if (p.level >= MAX_LEVEL) p.xp = 0;
+  return gained;
+}
+
+export function spendStatPoint(state, key) {
+  const s = structuredClone(state);
+  const p = s.player;
+  if (p.statPoints > 0 && STAT_KEYS.includes(key) && p.stats[key] < 20) { p.stats[key] += 1; p.statPoints -= 1; }
+  return s;
 }
 
 // Fame: public deeds (notoriety 2-3 reach the newspapers) plus bounty.
@@ -128,7 +173,8 @@ export function newGame(form) {
       dream: form.dream,
       fruit: form.fruit || "",
       epithet: "",
-      stats: computeStats(form.race, form.style),
+      stats: computeStats(form.race, form.style, form.base),
+      statScale: 2, level: 1, xp: 0, statPoints: 0,
       haki: { armament: 0, observation: 0, conqueror: 0 },
       hp: 100, maxHp: 100,
       bounty: 0, berries: 5000,
@@ -145,7 +191,22 @@ export function migrate(raw) {
   }
   const s = structuredClone(raw);
   const p = s.player;
-  p.stats = Object.fromEntries(STAT_KEYS.map((k) => [k, clamp(num(p.stats?.[k]), 0, 20)]));
+  // Saves from before levels: old 0-20 "small" stats get +8 to land on the D&D scale, and a level
+  // is estimated from their old power.
+  if (typeof p.level !== "number") {
+    const oldSum = STAT_KEYS.reduce((t, k) => t + num(p.stats?.[k]), 0);
+    const oldHaki = HAKI_KEYS.reduce((t, k) => t + num(p.haki?.[k]), 0);
+    const oldPower = oldSum * 0.6 + oldHaki * 4 + (p.fruit ? 6 : 0);
+    p.level = clamp(Math.round(oldPower / 5), 1, MAX_LEVEL);
+    p.maxHp = 100 + (p.level - 1) * 10;
+  }
+  if (p.statScale !== 2) {
+    p.stats = Object.fromEntries(STAT_KEYS.map((k) => [k, num(p.stats?.[k]) + 8]));
+    p.statScale = 2;
+  }
+  p.xp = Math.max(0, num(p.xp));
+  p.statPoints = Math.max(0, num(p.statPoints));
+  p.stats = Object.fromEntries(STAT_KEYS.map((k) => [k, clamp(num(p.stats?.[k]), 1, 20)]));
   p.haki = Object.fromEntries(HAKI_KEYS.map((k) => [k, clamp(num(p.haki?.[k]), 0, 5)]));
   p.maxHp = num(p.maxHp) || 100;
   p.hp = clamp(num(p.hp ?? p.maxHp), 0, p.maxHp);
@@ -181,6 +242,9 @@ export function migrate(raw) {
   s.bigEvent = s.bigEvent && typeof s.bigEvent.title === "string" ? s.bigEvent : null;
   s.lastBigEventDay = num(s.lastBigEventDay);
   s.bountyJump = s.bountyJump && typeof s.bountyJump.to === "number" ? s.bountyJump : null;
+  // Scene cards: older saves count what they already know as seen, so nothing floods in.
+  if (!Array.isArray(s.visited)) s.visited = (raw.log?.length ? [s.location] : []);
+  if (!Array.isArray(s.met)) s.met = [...new Set([...Object.keys(s.relations || {}), ...(Array.isArray(s.present) ? s.present : [])])];
   if (!LOCATIONS[s.location]) s.location = "dawn";
   s.day = Math.max(1, num(s.day) || 1);
   s.era = s.era || "present";
@@ -287,13 +351,9 @@ export function applyResult(state, result, actionText) {
   if (str(result.crew_name, 60)) s.crewName = str(result.crew_name, 60);
   s.ship.hull = clamp(s.ship.hull - clamp(Math.round(num(result.ship_damage)), -s.ship.maxHull, s.ship.maxHull), 0, s.ship.maxHull);
 
-  // Growth is slow on purpose: at most +2 stat points per turn in total.
-  let statBudget = 2;
+  // Stats only grow by levelling up; the story can only lower them (lasting injuries).
   for (const [k, v] of Object.entries(result.stat_changes || {})) {
-    if (!STAT_KEYS.includes(k)) continue;
-    let d = clamp(Math.round(num(v)), -2, 1);
-    if (d > 0) { d = Math.min(d, statBudget); statBudget -= d; }
-    p.stats[k] = clamp(p.stats[k] + d, 0, 20);
+    if (STAT_KEYS.includes(k)) p.stats[k] = clamp(p.stats[k] + clamp(Math.round(num(v)), -2, 0), 1, 20);
   }
   // Haki levels come from training XP. The only direct gain is a story-earned Conqueror's awakening.
   for (const [k, v] of Object.entries(result.haki_changes || {})) {
@@ -352,7 +412,7 @@ export function applyResult(state, result, actionText) {
     const xp = Math.min(clamp(Math.round(num(v)), 0, 40), xpBudget);
     xpBudget -= xp;
     s.training[k] += xp;
-    if (s.training[k] >= 100 && p.haki[k] < 5 && !levelled) { s.training[k] -= 100; p.haki[k] += 1; levelled = true; }
+    if (s.training[k] >= 100 && p.haki[k] < hakiCap(p.level) && !levelled) { s.training[k] -= 100; p.haki[k] += 1; levelled = true; }
     s.training[k] = p.haki[k] >= 5 ? 0 : Math.min(s.training[k], 99);
   }
   if (p.fruit) {
@@ -431,11 +491,21 @@ export function applyResult(state, result, actionText) {
     s.pendingCombat = { name: str(cs.name, 60), power: clamp(Math.round(num(cs.power) || findCharacter(cs.name)?.power || 20), 1, 100) };
   } else delete s.pendingCombat;
 
+  // Scene cards: a postcard on the first arrival at an island, a portrait on first meeting a famous name.
+  const arrival = !s.visited.includes(s.location);
+  if (arrival) {
+    s.visited.push(s.location);
+    if (state.log.length) gainXp(s, 15);
+  }
+  const meets = s.present.filter((n) => findCharacter(n) && !s.met.includes(n));
+  s.met.push(...meets);
   s.log = [
     ...s.log,
     ...(actionText ? [{ role: "player", text: actionText }] : []),
+    ...(arrival ? [{ role: "scene", kind: "arrival", loc: s.location }] : []),
     { role: "gm", text: narration },
     ...notes.map((text) => ({ role: "gm", text })),
+    ...meets.map((name) => ({ role: "scene", kind: "meet", name })),
   ].slice(-MAX_LOG);
   return s;
 }
@@ -609,6 +679,7 @@ export function findActiveQuest(state, title) {
 // Marks a quest completed/failed and pays out the trust, deed and crew effects. Mutates s.
 function settleQuest(s, q, status) {
   q.status = status;
+  if (status === "completed") gainXp(s, 40);
   if (!q.giver) return;
   const done = status === "completed";
   const prev = s.relations[q.giver] || { attitude: 0, note: "", bond: "" };
@@ -629,4 +700,25 @@ export function completeQuest(state, title) {
   const q = s.quests.find((x) => x.title === title && x.status === "active");
   if (q) settleQuest(s, q, "completed");
   return s;
+}
+
+// How one faction sees the player: general fame, plus what the player did to that faction's
+// people, plus standing. Big Mom's family knows exactly who beat Cracker even if the world doesn't.
+export function fameWith(state, factionId) {
+  const members = new Set(CHARACTERS.filter((c) => c.faction === factionId).map((c) => c.name.toLowerCase()));
+  const direct = state.deeds.filter((d) => d.targets.some((t) => members.has(t.toLowerCase())))
+    .reduce((t, d) => t + (d.notoriety + 1) * 8, 0);
+  const standing = state.factions[factionId] || 0;
+  const score = Math.round(renownOf(state) + Math.min(60, direct) + Math.abs(standing) / 4);
+  const [, label] = [...FAME_TIERS].reverse().find(([min]) => score >= min);
+  const tone = standing >= 25 ? "admired" : standing <= -25 ? "hated" : "known";
+  return { faction: factionId, score, label, tone, direct: direct > 0 };
+}
+
+// Factions with an opinion: anyone you've dealt with, plus the Marines once you're wanted.
+export function factionFame(state) {
+  const ids = new Set(Object.keys(state.factions).filter((id) => state.factions[id]));
+  for (const d of state.deeds) for (const t of d.targets) { const c = findCharacter(t); if (c) ids.add(c.faction); }
+  if (state.player.bounty > 0) ids.add("marines");
+  return [...ids].filter((id) => FACTIONS[id]).map((id) => fameWith(state, id)).sort((a, b) => b.score - a.score);
 }
