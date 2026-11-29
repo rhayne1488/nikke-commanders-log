@@ -269,7 +269,7 @@ export function migrate(raw) {
     name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
     morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true,
   }));
-  for (const k of ["relations", "factions"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
+  for (const k of ["relations", "factions", "recruitTries"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
   s.slotId = typeof s.slotId === "string" ? s.slotId : "";
   s.version = SAVE_VERSION;
@@ -759,4 +759,62 @@ export function factionFame(state) {
   for (const d of state.deeds) for (const t of d.targets) { const c = findCharacter(t, state.era); if (c) ids.add(c.faction); }
   if (state.player.bounty > 0) ids.add("marines");
   return [...ids].filter((id) => FACTIONS[id]).map((id) => fameWith(state, id)).sort((a, b) => b.score - a.score);
+}
+
+// ── Recruiting is decided by dice, like fights. ──
+// How tightly a crew holds its people (subtracted from the chance). Straw Hats and Red Hair almost
+// never leave; Blackbeard's crew and small rookie crews leave easily.
+export const COHESION = {
+  strawhat: 95, redhair: 90, roger: 90, whitebeard: 75, heart: 80, kid: 75, kuja: 65, wano: 60, mink: 55,
+  bigmom: 70, marines: 60, sword: 55, cp: 60, worldgov: 55, knights: 85, celestial: 90, revolutionary: 55,
+  donquixote: 55, beasts: 40, blackbeard: 25, crossguild: 40, buggy: 25, baroque: 25, worstgen: 30,
+  fishman: 40, elbaf: 45, alabasta: 50, drum: 35, skypiea: 35, dressrosa: 35, germa: 60, sunpirates: 45,
+  vegapunk: 45, impeldown: 40, kamabakka: 35, thriller: 25, arlong: 30, water7: 25, eastblue: 0, independent: 0,
+};
+const BOND_PULL = { nakama: 25, "sworn brother/sister": 25, friend: 15, romance: 15, student: 10, mentor: 5, rival: -10, "sworn enemy": -60, betrayed: -80 };
+export const RECRUIT_COOLDOWN = 5;
+
+// 0-95%: relationship + bond + fame, minus crew cohesion and how much stronger they are than you.
+export function recruitChance(state, name) {
+  const c = findCharacter(name, state.era);
+  if (c && (c.loc === "deceased" || c.age === "child")) return 0;
+  const rel = state.relations[name] || { attitude: 0, bond: "" };
+  const cohesion = c ? COHESION[c.faction] ?? 30 : 0;
+  const gap = c ? Math.max(0, c.power - powerOf(state.player)) : 0;
+  return clamp(Math.round(20 + rel.attitude * 0.6 + (BOND_PULL[rel.bond] || 0) + fameOf(state).score / 4 - cohesion - gap), 0, 95);
+}
+
+export const recruitWait = (state, name) => Math.max(0, (state.recruitTries[name] ?? -99) + RECRUIT_COOLDOWN - state.day);
+
+// Rolls the recruit. Success: they leave their old crew for yours (and that crew resents it).
+// Returns { state, outcome: "joined" | "refused" | "wait", chance, roll, from }.
+export function attemptRecruit(state, name, rng = Math.random) {
+  const chance = recruitChance(state, name);
+  if (recruitWait(state, name) > 0) return { state, outcome: "wait", chance };
+  const s = structuredClone(state);
+  const c = findCharacter(name, s.era);
+  const from = c && !["independent", "eastblue"].includes(c.faction) ? c.faction : null;
+  const roll = Math.floor(rng() * 100);
+  s.recruitTries[name] = s.day;
+  if (roll >= chance) {
+    const prev = s.relations[name] || { attitude: 0, note: "", bond: "" };
+    s.relations[name] = { ...prev, attitude: clamp(prev.attitude - 5, -100, 100), note: "Turned down joining your crew" };
+    return { state: s, outcome: "refused", chance, roll, from };
+  }
+  if (!s.crew.some((m) => m.name === name)) {
+    s.crew.push({ name, role: "Crewmate", morale: 70, loyalty: Math.min(60, loyaltyRule(name, s.era).cap), story: "untold", bonded: false });
+  }
+  s.whereabouts[name] = s.location;
+  if (from) {
+    s.factions[from] = clamp((s.factions[from] || 0) - 15, -100, 100);
+    s.deeds.push({ day: s.day, text: `Convinced ${name} to leave the ${FACTIONS[from]?.name || from} and join your crew`, kind: "recruited", targets: [name], notoriety: 2, location: s.location });
+  }
+  return { state: s, outcome: "joined", chance, roll, from };
+}
+
+export function recruitSummary({ outcome, chance, from }, name) {
+  const old = from ? ` leaving the ${FACTIONS[from]?.name || from}` : "";
+  return outcome === "joined"
+    ? `[RECRUIT — decided by the game, ${chance}% chance: SUCCESS] I asked ${name} to join my crew and they said YES${old}. They are already in my crew (don't add crew_join). Narrate the moment in their voice${from ? ", what it costs them to leave, and how their old crew reacts" : ""}.`
+    : `[RECRUIT — decided by the game, ${chance}% chance: REFUSED] I asked ${name} to join my crew and they said no — for now. Narrate their refusal in character with their real reason (loyalty to their crew, doubts about my strength or dream…) and hint at what might change their mind.`;
 }

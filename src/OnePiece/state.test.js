@@ -664,3 +664,30 @@ test("the era shapes the roster: Romance Dawn, timeskip, Roger", async () => {
   const next = applyResult(s, { narration: "x", present_characters: ["Roronoa Zoro"] }, "a");
   assert.equal(next.met[0], "Roronoa Zoro");
 });
+
+test("recruiting is dice: crews aren't an automatic no, but loyal crews are hard", async () => {
+  const { recruitChance, attemptRecruit, recruitWait, recruitSummary } = await import("./state.js");
+  let s = { ...newGame(randomCharacter()), location: "egghead" };
+  s = applyResult(s, { narration: "x", relationship_changes: [{ name: "Jewelry Bonney", change: 100, bond: "friend" }, { name: "Roronoa Zoro", change: 100, bond: "friend" }] }, "a");
+  const bonney = recruitChance(s, "Jewelry Bonney");
+  const zoro = recruitChance(s, "Roronoa Zoro");
+  assert.ok(bonney >= 25, `Bonney at 100 should be a real chance, got ${bonney}%`);
+  assert.ok(zoro < 10, `a Straw Hat almost never leaves, got ${zoro}%`);
+  assert.ok(recruitChance({ ...s, player: { ...s.player, level: 15 } }, "Jewelry Bonney") > bonney, "a stronger captain is easier to follow");
+  // Success: joins, leaves her crew, her old faction resents it.
+  const yes = attemptRecruit(s, "Jewelry Bonney", () => 0);
+  assert.equal(yes.outcome, "joined");
+  assert.ok(yes.state.crew.some((m) => m.name === "Jewelry Bonney"));
+  assert.equal(yes.state.factions.worstgen, s.factions.worstgen - 15, "her old crew resents it");
+  assert.equal(yes.state.deeds.at(-1).kind, "recruited");
+  assert.match(recruitSummary(yes, "Jewelry Bonney"), /SUCCESS/);
+  // Refusal: small hit, then a cooldown before asking again.
+  const no = attemptRecruit(s, "Jewelry Bonney", () => 0.99);
+  assert.equal(no.outcome, "refused");
+  assert.equal(recruitWait(no.state, "Jewelry Bonney"), 5);
+  assert.equal(attemptRecruit(no.state, "Jewelry Bonney", () => 0).outcome, "wait");
+  assert.equal(attemptRecruit({ ...no.state, day: no.state.day + 5 }, "Jewelry Bonney", () => 0).outcome, "joined");
+  // Children and the dead can't be recruited.
+  assert.equal(recruitChance({ ...s, era: "roger" }, "Nico Robin"), 0);
+  assert.equal(recruitChance(s, "Portgas D. Ace"), 0);
+});

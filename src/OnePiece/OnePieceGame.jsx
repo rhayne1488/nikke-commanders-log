@@ -14,7 +14,7 @@ import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./p
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  isWorldGov, islandsFor, listSlots, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  attemptRecruit, isWorldGov, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -271,7 +271,12 @@ function CharacterCard({ c, state, act, busy, onFight }) {
           <>
             <button disabled={busy} onClick={() => act(`I approach ${c.name} and try to talk with them.`)}>Meet</button>
             <button disabled={busy} onClick={() => onFight(c)}>Fight</button>
-            {!isCrew && <button disabled={busy} onClick={() => act(`I try to convince ${c.name} to join my crew.`)}>Recruit</button>}
+            {!isCrew && (recruitWait(state, c.name) > 0
+              ? <button disabled title="They just turned you down">Ask again in {recruitWait(state, c.name)}d</button>
+              : <button disabled={busy} title="Chance they say yes" onClick={() => {
+                const r = attemptRecruit(state, c.name);
+                act(recruitSummary(r, c.name), r.state);
+              }}>Recruit ({recruitChance(state, c.name)}%)</button>)}
             <select aria-label={`More actions with ${c.name}`} disabled={busy} value=""
               onChange={(e) => {
                 const [g, i] = e.target.value.split(":").map(Number);
