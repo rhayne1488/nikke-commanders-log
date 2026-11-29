@@ -214,3 +214,5 @@
 .op-intent-charge { background: #4a3a12; color: #ffd166; }
 .op-intent-unleash { background: #5a1620; color: #ffb3c1; font-weight: bold; }
 .op-intent-guard { background: #1d3b5a; }
+.op-titles { display: flex; flex-wrap: wrap; gap: 4px; }
+.op-titles span { font-size: 0.8rem; padding: 0.15rem 0.5rem; border-radius: 99px; background: #3d2a00; color: var(--op-gold); border: 1px solid #8a6d1d; }

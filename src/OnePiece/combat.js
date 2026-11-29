@@ -3,7 +3,7 @@
 import { FRUIT_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
 import { CANON_FRUITS, FACTIONS } from "./data/world.js";
-import { clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
+import { claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(60 + power * 1.5);
@@ -189,6 +189,10 @@ export function combatRound(state, moveId, rng = Math.random) {
       log.push(`✨ Trial passed! Your ${c.trial} Haki reaches level ${pl.haki[c.trial]}.`);
     }
     // Beating someone weaker teaches little; beating someone stronger teaches a lot.
+    if (!c.trial) {
+      c.seats = claimSeats(s, c.opponent);
+      for (const seat of c.seats) log.push(`👑 You take ${c.opponent}'s place: ${{ emperor: "Emperor of the Sea", admiral: "Admiral", fleetAdmiral: "Fleet Admiral" }[seat]}!`);
+    }
     c.xp = c.trial ? 20 : clamp(Math.round(50 + (c.oppPower - (c.startPower ?? pPow)) * 5), 5, 400);
     const levels = gainXp(s, c.xp);
     log.push(`+${c.xp} XP${levels ? ` — LEVEL UP! You are now level ${pl.level}.` : ""}`);
@@ -308,7 +312,7 @@ export function combatSummary(state) {
   const outcome = c.died ? `I was KILLED by ${c.opponent} — narrate my death and set game_over true`
     : { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
   const used = Object.keys(c.used || {});
-  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
+  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
 }
 
 // ── Haki trials: a fight against someone stronger; winning raises the Haki level. ──

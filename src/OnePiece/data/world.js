@@ -430,3 +430,14 @@ export const SHOP = [
   { id: "impactdial", name: "Impact Dial", cost: 3000000, desc: "Skypiean shell: +2 to hit, +10% damage.", slot: "dial", dmg: 0.1, hit: 2 },
   { id: "cuffs", name: "Seastone Cuffs", cost: 5000000, desc: "+15% to capture defeated foes.", slot: "cuffs" },
 ];
+
+// ── The world's great seats per era. Beating a seat-holder in a fight can take their seat. ──
+export const SEATS = {
+  present: { emperor: ["Shanks", "Marshall D. Teach", "Monkey D. Luffy", "Buggy"], admiral: ["Borsalino", "Issho", "Aramaki"], fleetAdmiral: ["Sakazuki"], warlord: [] },
+  timeskip: { emperor: ["Shanks", "Marshall D. Teach", "Kaido", "Charlotte Linlin"], admiral: ["Borsalino", "Issho", "Aramaki"], fleetAdmiral: ["Sakazuki"], warlord: ["Dracule Mihawk", "Donquixote Doflamingo", "Bartholomew Kuma", "Boa Hancock", "Buggy", "Edward Weevil", "Trafalgar D. Water Law"] },
+  romance: { emperor: ["Shanks", "Edward Newgate", "Kaido", "Charlotte Linlin"], admiral: ["Kuzan", "Sakazuki", "Borsalino"], fleetAdmiral: ["Sengoku"], warlord: ["Dracule Mihawk", "Crocodile", "Donquixote Doflamingo", "Bartholomew Kuma", "Gecko Moria", "Boa Hancock", "Jinbe"] },
+  roger: { emperor: ["Edward Newgate", "Charlotte Linlin", "Shiki", "Kaido"], admiral: ["Sengoku"], fleetAdmiral: ["Kong"], warlord: [] },
+};
+// The Warlord system only exists in these eras (abolished at Levely, 1524).
+export const WARLORD_ERAS = new Set(["romance", "timeskip"]);
+export const SEAT_TITLES = { emperor: "Emperor of the Sea", admiral: "Admiral", fleetAdmiral: "Fleet Admiral", warlord: "Warlord of the Sea", pirateKing: "Pirate King" };

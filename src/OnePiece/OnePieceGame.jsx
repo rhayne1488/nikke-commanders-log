@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import {
-  AFFILIATIONS, CANON_FRUITS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
+  AFFILIATIONS, CANON_FRUITS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat, startTrial } from "./combat.js";
@@ -14,7 +14,7 @@ import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./p
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  attemptRecruit, callForHelp, callWait, contacts, isWorldGov, applyMedkit, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  answerWarlordOffer, attemptRecruit, callForHelp, callWait, contacts, isWorldGov, applyMedkit, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -515,6 +515,9 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </div>
         )}
         {p.statPoints > 0 && <p className="op-levelup" role="status">Level up! Pick a stat to raise ({p.statPoints} point{p.statPoints > 1 ? "s" : ""}).</p>}
+        {titlesOf(state).length > 0 && (
+          <div className="op-titles">{titlesOf(state).map((t) => <span key={t}>👑 {SEAT_TITLES[t]}</span>)}</div>
+        )}
         <div className="op-chips">
           <span title="Combat power">⚔ <b className="op-num">{powerOf(p)}</b></span>
           <span title="Fame">★ {fame.label}</span>
@@ -587,6 +590,16 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           {state.gameOver && <p className="op-error">Your journey has ended. Start a new adventure from the main menu.</p>}
           <div ref={logEnd} />
         </div>
+        {state.warlordOffer && (
+          <div className="op-card op-alert" role="alert">
+            <b>📜 The World Government offers you a seat among the Seven Warlords of the Sea.</b>
+            <p className="op-muted"><small>Accept: your bounty is frozen and the Marines leave you alone — but you serve the Government when called, and betraying it costs the title. Refuse: you stay free.</small></p>
+            <div className="op-row">
+              <button className="op-primary" disabled={busy} onClick={() => act("I accept the seat among the Seven Warlords.", answerWarlordOffer(state, true))}>Accept</button>
+              <button disabled={busy} onClick={() => act("I refuse the World Government's offer to become a Warlord.", answerWarlordOffer(state, false))}>Refuse</button>
+            </div>
+          </div>
+        )}
         {state.pendingCombat && !state.combat && (
           <div className="op-card op-alert" role="alert">
             <b>⚔ {state.pendingCombat.name} attacks!</b> <span className="op-muted op-num">power {state.pendingCombat.power} vs your {powerOf(p)}</span>

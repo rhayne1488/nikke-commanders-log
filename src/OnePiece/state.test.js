@@ -960,3 +960,41 @@ test("voyages: rare sea events, resolved in code", async () => {
   const easy = { ...s, difficulty: "easy" };
   assert.equal(applyVoyage(easy, "water7", () => 0.15), easy, "easy seas are calmer");
 });
+
+test("titles: beat an Emperor to take their seat; Marines take Admiral seats; Warlord offers", async () => {
+  const { startCombat, combatRound } = await import("./combat.js");
+  const { titlesOf, isWarlord, warlordOfferDue, answerWarlordOffer, controlOf, fameOf } = await import("./state.js");
+  const win = (s, name, power) => {
+    const c = startCombat(s, { name, power });
+    return combatRound({ ...c, combat: { ...c.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
+  };
+  // A pirate beats Buggy (an Emperor in 1524): takes the seat, territory and a 1B+ bounty.
+  const pirate = { ...newGame({ ...randomCharacter(), affiliation: "Rookie Pirate (own crew)" }), location: "karaibari" };
+  const after = win(pirate, "Buggy", 30);
+  assert.deepEqual(titlesOf(after), ["emperor"]);
+  assert.ok(after.seats.emperor.includes(after.player.name) && !after.seats.emperor.includes("Buggy"));
+  assert.ok(after.player.bounty >= 1e9);
+  assert.equal(controlOf(after, "karaibari"), "own", "Cross Guild's island is yours");
+  assert.equal(fameOf(after).label, "Legend");
+  assert.ok(after.combat.log.some((l) => /Emperor of the Sea/.test(l)));
+  // A Marine beats an Admiral: takes the seat and rank. A pirate beating an Admiral doesn't.
+  const marine = { ...newGame({ ...randomCharacter(), affiliation: "Marine Recruit" }), location: "newmarineford" };
+  const adm = win(marine, "Issho", 88);
+  assert.deepEqual(titlesOf(adm), ["admiral"]);
+  assert.equal(adm.allegiance.rank, "Admiral");
+  assert.deepEqual(titlesOf(win(pirate, "Issho", 88)), []);
+  // Warlords exist only in some eras; a 100M+ pirate may be offered a seat; bounty freezes.
+  const rookieEra = { ...newGame({ ...randomCharacter(), era: "romance", affiliation: "Rookie Pirate (own crew)" }), player: { ...newGame(randomCharacter()).player, bounty: 150e6 } };
+  assert.equal(warlordOfferDue({ ...rookieEra, era: "present", seats: { ...rookieEra.seats } }, () => 0), false, "abolished in 1524");
+  assert.equal(warlordOfferDue(rookieEra, () => 0), true);
+  const warlord = answerWarlordOffer(rookieEra, true);
+  assert.ok(isWarlord(warlord) && warlord.seats.warlord.length === 7);
+  assert.equal(applyResult(warlord, { narration: "x", bounty: 900e6 }, "a").player.bounty, 150e6, "bounty frozen");
+  assert.equal(isWarlord(applyResult(warlord, { narration: "x", warlord_revoked: true }, "a")), false);
+  // Beating a Warlord strips their title.
+  const stripped = win({ ...rookieEra, location: "alabasta", player: { ...rookieEra.player, haki: { armament: 1, observation: 0, conqueror: 0 } } }, "Crocodile", 78); // he is a Logia
+  assert.ok(!stripped.seats.warlord.includes("Crocodile"));
+  // Reaching Laugh Tale makes you Pirate King.
+  const king = applyResult({ ...pirate, poneglyphs: { zou: true, wholecake: true, onigashima: true, fourth: true } }, { narration: "x", location: "laughtale" }, "a");
+  assert.ok(titlesOf(king).includes("pirateKing"));
+});

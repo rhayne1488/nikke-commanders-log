@@ -2,10 +2,10 @@
 import { callAI } from "../Game/AI/main.jsx";
 import { extractJsonPayload } from "../Game/AI/gameplay.js";
 import {
-  BONDS, CREW_ROLES, ERAS, FACTIONS, SHOP, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
+  BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, isWarlord, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, applyVoyage, rollEvents } from "./events.js";
@@ -89,6 +89,8 @@ Named techniques the player knows (use these names when they fight): ${knownTech
 Day ${state.day} of the journey.
 
 ALLEGIANCE: ${allegianceText(state)}
+TITLES: ${titlesOf(state).map((t) => SEAT_TITLES[t]).join(", ") || "none"}${isWarlord(state) ? " — as a Warlord the player's bounty is frozen and the Marines leave them alone, but the World Government can call on them and revoke the title if they defy it." : ""}
+WORLD ORDER (these seats are game-tracked; people only lose them when the game says so): Four Emperors: ${state.seats.emperor.join(", ") || "none"} | Fleet Admiral: ${state.seats.fleetAdmiral.join(", ")} | Admirals: ${state.seats.admiral.join(", ")} | Seven Warlords: ${WARLORD_ERAS.has(state.era) ? state.seats.warlord.join(", ") || "vacant" : "the system doesn't exist in this era"}${state.seats.pirateKing?.length ? ` | Pirate King: ${state.seats.pirateKing[0]}` : ""}
 ${isWorldGov(state) ? "The player serves the World Government side: they earn merit and promotions (not bounties) for capturing pirates, completing missions and obeying orders. Superiors give orders; disobeying costs merit; defecting is betrayal and earns a bounty." : ""}
 
 SHIP: ${state.ship.name ? `"${state.ship.name}", ` : ""}${ship?.name} (hull ${state.ship.hull}/${state.ship.maxHull})${upgrades.length ? `; upgrades: ${upgrades.join(", ")}` : ""}${state.ship.note ? `; ${state.ship.note}` : ""}
@@ -185,7 +187,7 @@ Reply with ONLY one valid JSON object (every key in double quotes), no other tex
   "character_moves": [{ "name": "canon name", "location": "location id | unknown | deceased" }],
   "character_deaths": ["name"], "rival_seen": false,
   "combat_start": { "name": "opponent", "power": 0 },
-  "control_changes": [{ "location": "location id", "faction": "faction id | own | none" }],
+  "control_changes": [{ "location": "location id", "faction": "faction id | own | none" }], "warlord_revoked": false,
   "technique_learned": { "name": "string", "desc": "string" },
   "arc_start": { "title": "arc title", "villain": "name", "villain_power": 0, "hook": "the island's problem" },
   "arc_advance": false, "arc_end": "won | lost",

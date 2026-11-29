@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, RANDOM_FRUITS, WG_MEMBERS } from "./data/world.js";
-import { applyResult, clamp, controlOf, difficultyOf, powerOf, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
+import { applyResult, clamp, controlOf, difficultyOf, isWarlord, powerOf, warlordOfferDue, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -88,6 +88,10 @@ export function rollEvents(state, rng = Math.random) {
   if (tick) {
     hints.push("WORLD TICK: a week or more has passed. Add 1-2 news headlines about canon world events and move 1-3 canon characters (character_moves) as fits the story.");
     if (rng() < 0.6) { const r = spawnRumor(s, rng); if (r) hints.push(r); }
+    if (warlordOfferDue(s, rng)) {
+      s.warlordOffer = s.day;
+      hints.push("WARLORD OFFER: a World Government envoy (CP agent or Vice Admiral) arrives offering the player a seat among the Seven Warlords of the Sea — a frozen bounty and immunity, in exchange for serving the Government when called. Present the offer; the player answers with the game's Accept/Refuse buttons.");
+    }
   }
 
   // Island arc: every island gets one; the climax is the villain fight.
@@ -223,7 +227,7 @@ export function majorActs(s) {
 }
 export function marineHeat(s) {
   const none = { chance: 0, level: "none", tier: "", tierIndex: 0, days: 0 };
-  if (isWorldGov(s)) return none;
+  if (isWorldGov(s) || isWarlord(s)) return none;
   const acts = majorActs(s);
   if (!acts.length) return none;
   const since = s.day - Math.min(...acts.map((d) => d.day));

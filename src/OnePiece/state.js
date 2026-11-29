@@ -4,7 +4,7 @@ import { CHARACTERS } from "./data/characters.js";
 import { ERA_CHANGES } from "./data/eras.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  CHARACTER_LOYALTY, CONTROL, DIFFICULTIES, LOYALTY_RULES, SHOP, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+  CHARACTER_LOYALTY, CONTROL, DIFFICULTIES, LOYALTY_RULES, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -149,7 +149,9 @@ export function renownOf(state) {
   const bounty = state.player.bounty > 1e6 ? (Math.log10(state.player.bounty) - 6) * 25 : 0;
   const ladder = RANKS[state.allegiance?.faction];
   const rank = ladder ? Math.max(0, ladder.indexOf(state.allegiance.rank)) * 7 : 0;
-  return Math.round(deeds + Math.max(bounty, rank));
+  const seats = titlesOf(state);
+  const title = seats.includes("pirateKing") || seats.includes("emperor") ? 60 : seats.includes("warlord") ? 20 : 0;
+  return Math.round(deeds + Math.max(bounty, rank) + title);
 }
 const FAME_TIERS = [
   [0, "Unknown", "Nobody has heard of you."],
@@ -289,6 +291,8 @@ export function migrate(raw) {
   p.gear = p.gear && typeof p.gear === "object" ? p.gear : {};
   if (!s.calls || typeof s.calls !== "object") s.calls = {};
   s.hakiTrial = typeof s.hakiTrial === "string" ? s.hakiTrial : null;
+  if (!s.seats || typeof s.seats !== "object") s.seats = structuredClone(SEATS[s.era] || SEATS.present);
+  s.seats.pirateKing ??= [];
   // Older saves may hold loose AI names ("Nami (Cat Burglar)") that showed up as duplicates.
   s.present = [...new Set((Array.isArray(s.present) ? s.present : []).map((n) => canonName(n, s.era || "present")))];
   p.techniques = Array.isArray(p.techniques) ? p.techniques.filter((t) => t && typeof t.name === "string") : [];
@@ -373,7 +377,7 @@ export function applyResult(state, result, actionText) {
   p.berries = Math.max(0, p.berries + Math.round(num(result.berries_change)));
   // A bounty rise pops a new wanted poster; the next turn tells the GM so people react.
   if (s.bountyJump?.told) s.bountyJump = null;
-  if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "") {
+  if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "" && !isWarlord(s)) {
     const next = Math.round(num(result.bounty));
     if (next > p.bounty) s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
     p.bounty = next;
@@ -582,7 +586,16 @@ export function applyResult(state, result, actionText) {
   } else delete s.pendingCombat;
 
   // Scene cards: a postcard on the first arrival at an island, a portrait on first meeting a famous name.
+  if (result.warlord_revoked === true && isWarlord(s)) {
+    s.seats.warlord = s.seats.warlord.filter((n) => n !== p.name);
+    s.news.push({ day: s.day, text: `The World Government REVOKES ${p.name}'s Warlord title!` });
+  }
   if (s.location !== state.location) s.arrivedDay = s.day; // island heat starts over
+  if (s.location === "laughtale" && !s.seats.pirateKing.includes(p.name) && !isWorldGov(s)) {
+    s.seats.pirateKing = [p.name];
+    s.news.push({ day: s.day, text: `${p.name.toUpperCase()} HAS REACHED LAUGH TALE — A NEW PIRATE KING!` });
+    s.deeds.push({ day: s.day, text: "Reached Laugh Tale and became the Pirate King", kind: "other", targets: [], notoriety: 3, location: s.location });
+  }
   const arrival = !s.visited.includes(s.location);
   if (arrival) {
     s.visited.push(s.location);
@@ -690,7 +703,7 @@ export function pursuitEvent(state, rng = Math.random) {
   if (enemies.length && rng() < 0.06) return `Agents of the ${FACTIONS[enemies[0][0]].name} have tracked the player down seeking payback.`;
   const b = state.player.bounty;
   // Rare: about 1 turn in 20 at 8M, 1 in 10 at 1B.
-  if (!isWorldGov(state) && b > 0 && rng() < clamp(Math.log10(b) / 40 - 0.12, 0, 0.12)) {
+  if (!isWorldGov(state) && !isWarlord(state) && b > 0 && rng() < clamp(Math.log10(b) / 40 - 0.12, 0, 0.12)) {
     return b < 50e6 ? "Bounty hunters have recognized the player's wanted poster."
       : b < 1e9 ? "A Marine patrol led by a Captain or Vice Admiral is closing in."
         : "A Vice Admiral fleet, an Admiral or CP0 agents have come for the player.";
@@ -954,4 +967,63 @@ export function callForHelp(state, name) {
   const from = c ? whereOf(s, c) : null;
   const days = LOCATIONS[from] && from !== s.location ? sendOnTheWay(s, name, from, s.location) : 0;
   return { state: s, days };
+}
+
+// ── Titles & seats ──
+export const titlesOf = (s) => Object.entries(s.seats || {}).filter(([, list]) => list.includes(s.player.name)).map(([seat]) => seat);
+export const isWarlord = (s) => (s.seats?.warlord || []).includes(s.player.name);
+
+// After beating someone in a fight: take an Emperor's seat (pirates) or an Admiral's (Marines);
+// a beaten Warlord loses their title. Returns the seats taken. Mutates s.
+export function claimSeats(s, defeated) {
+  const me = s.player.name;
+  const marine = s.allegiance.faction === "marines";
+  const pirate = !isWorldGov(s) && !isWarlord(s);
+  const taken = [];
+  const take = (seat) => {
+    const list = s.seats[seat];
+    const i = list.indexOf(defeated);
+    if (i < 0 || list.includes(me)) return;
+    list[i] = me;
+    taken.push(seat);
+  };
+  if (pirate) take("emperor");
+  if (marine) { take("fleetAdmiral"); if (!taken.length) take("admiral"); }
+  const w = s.seats.warlord.indexOf(defeated);
+  if (w >= 0) { s.seats.warlord.splice(w, 1); s.news.push({ day: s.day, text: `${defeated} stripped of the Warlord title after defeat!` }); }
+  const canon = findCharacter(defeated, s.era);
+  for (const seat of taken) {
+    if (seat === "emperor") {
+      s.player.bounty = Math.max(s.player.bounty, canon?.bounty || 0, 1000000000);
+      // Their territory is yours now.
+      if (canon) for (const loc of Object.keys(LOCATIONS)) if (controlOf(s, loc) === canon.faction) s.control[loc] = "own";
+      if (!s.allegiance.faction || s.allegiance.faction === "independent") s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain" };
+    }
+    if (seat === "admiral" || seat === "fleetAdmiral") s.allegiance.rank = seat === "admiral" ? "Admiral" : "Fleet Admiral";
+    const title = { emperor: "a new EMPEROR OF THE SEA", admiral: "the Navy's newest ADMIRAL", fleetAdmiral: "the new FLEET ADMIRAL" }[seat];
+    s.news.push({ day: s.day, text: `${me.toUpperCase()} DEFEATS ${defeated.toUpperCase()} — ${title}!` });
+    s.deeds.push({ day: s.day, text: `Defeated ${defeated} and took their place as ${title.replace(/^(a|the) /, "")}`, kind: "defeated", targets: [defeated], notoriety: 3, location: s.location });
+  }
+  return taken;
+}
+
+// The World Government courts strong pirates with a Warlord seat (only in eras that have them).
+export function warlordOfferDue(s, rng = Math.random) {
+  if (!WARLORD_ERAS.has(s.era) || isWorldGov(s) || isWarlord(s) || s.warlordOffer || s.player.bounty < 100000000) return false;
+  if (s.warlordRefused != null && s.day - s.warlordRefused < 60) return false; // they wait after a refusal
+  return rng() < (s.seats.warlord.length < 7 ? 0.25 : 0.1);
+}
+export function answerWarlordOffer(state, accept) {
+  const s = structuredClone(state);
+  s.warlordOffer = null;
+  if (!accept) {
+    s.warlordRefused = s.day;
+    s.news.push({ day: s.day, text: `${s.player.name} turns down a seat among the Seven Warlords!` });
+    return s;
+  }
+  if (s.seats.warlord.length >= 7) s.seats.warlord.shift(); // the Government drops its least useful Warlord
+  s.seats.warlord.push(s.player.name);
+  s.news.push({ day: s.day, text: `${s.player.name.toUpperCase()} JOINS THE SEVEN WARLORDS OF THE SEA! Bounty frozen.` });
+  s.deeds.push({ day: s.day, text: "Accepted a seat among the Seven Warlords of the Sea", kind: "allied", targets: [], notoriety: 3, location: s.location });
+  return s;
 }
