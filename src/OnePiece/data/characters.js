@@ -288,11 +288,35 @@ const C = [
   // ── Others ──
   ["Laboon", "", "independent", "twincape", 0, 40, "Giant whale waiting for the Rumbar Pirates", ""],
   ["Duval", "", "independent", "sabaody", 0, 15, "Former bandit 'handsome' after Sanji's kick", ""],
+  // ── Added from the Egghead / Elbaph chapters and earlier gaps ──
+  ["Saint Manmayer Gurou", "", "knights", "maryGeoise", 0, 84, "Low-morals World Noble and Knight of God; Gunko's father, who never cared for her and only retrieved her when ordered", "Depths Covenant; Knight of God combat skill"],
+  ["Jarul", "Elder of Elbaph", "elbaf", "elbaf", 0, 60, "Ancient giant who prizes Elbaph's warrior spirit yet backed Harald's peaceful reforms; dotes on his great-great-granddaughter Ylva", "Giant strength; veteran warrior"],
+  ["Ripley", "Biology Teacher", "elbaf", "elbaf", 0, 45, "Laid-back, foul-mouthed giant teacher at the Walrus School who scolds students for the manners she lacks; follows Harald's peaceful ideals", "Giant warrior"],
+  ["Ange", "Language Teacher", "elbaf", "elbaf", 0, 30, "Polite, knowledgeable giantess; Saul's dutiful assistant and librarian of the Walrus School; mourns Harald", "Scholar"],
+  ["Clou D. Clover", "Professor", "independent", "deceased", 0, 20, "Kind head scholar of Ohara who taught young Robin; died revealing the Void Century", "Archaeology; reads history"],
+  ["Nico Olvia", "", "independent", "deceased", 79000000, 15, "Robin's brave scholar mother who chose the truth of history over safety", "Archaeology; reads Poneglyphs"],
+  ["Joy Boy", "", "independent", "deceased", 0, 99, "The legendary man of the Void Century who left a promise unkept and made people laugh", "The first Nika"],
+  ["Emet", "Iron Giant", "independent", "unknown", 0, 75, "Ancient, sentient robot loyal to Joy Boy; apologizes for failing him and seeks him out of nostalgia", "Giant ancient body; energy blasts"],
+  ["S-Bear", "Seraphim", "marines", "unknown", 0, 70, "Obeys whoever holds the authority chip; no personality beyond orders", "Nikyu Nikyu no Mi clone powers; Lineage Factor of Kuma"],
+  ["S-Hawk", "Seraphim", "marines", "unknown", 0, 72, "Obedient child-sized clone of Mihawk, aggressive to targets; Zoro thinks it has more humanity than the original", "Supa Supa no Mi (blade body); master swordplay"],
+  ["S-Shark", "Seraphim", "marines", "unknown", 0, 68, "Aggressive clone of Jinbe; follows Vegapunk's orders", "Suke Suke no Mi (invisibility); Fish-Man Karate"],
+  ["S-Snake", "Seraphim", "marines", "unknown", 0, 70, "Clone of Hancock who gets flustered when praised and plays cute to charm opponents", "Mero Mero no Mi (petrification)"],
+  ["Doll", "Vice Admiral", "marines", "newmarineford", 0, 55, "Unsympathetic, by-the-book Vice Admiral with a soft spot for children", "Marine combat; Haki"],
+  ["Bluegrass", "Vice Admiral", "marines", "newmarineford", 0, 55, "Values Marine military power; looks after her subordinates and rescues captured allies", "Marine combat; Haki"],
+  ["Kujaku", "Rear Admiral", "sword", "unknown", 0, 50, "Domineering, flirtatious and verbally abusive even to superiors; Tsuru's granddaughter; SWORD member", "Whip; Haki"],
+  ["Hibari", "", "sword", "unknown", 0, 30, "Emotional, kind young Marine who risks herself for allies; bashful around Koby; Hiroshima dialect", "Marksmanship"],
+  ["Morgans", "Big News", "independent", "unknown", 0, 45, "Excitable albatross journalist, president of the World Economy News Paper; shouts 'Big News!' and decides what the world reads", "Tori Tori no Mi, Model: Albatross"],
+  ["Caribou", "Wet-Haired", "independent", "unknown", 210000000, 30, "Violent, god-fearing pirate who buries people alive and asks his god to forgive his enemies; craves the fame of killing big names", "Numa Numa no Mi (swamp body)"],
+  ["Foxy", "Silver Fox", "independent", "unknown", 24000000, 18, "Shameless cheater who steals crewmates in rigged Davy Back Fights; sulks when insulted", "Noro Noro no Mi (Noro Noro beam slows)"],
+  ["Lindbergh", "South Army Commander", "revolutionary", "unknown", 316000000, 62, "Battle-loving mink inventor who loves testing new weapons", "Inventions and gadget weapons"],
+  ["Morley", "West Army Commander", "revolutionary", "unknown", 293000000, 62, "Polite, jovial newkama giant who dislikes needless violence and suspects everyone has a crush on her", "Oshi Oshi no Mi (pushes earth like clay)"],
+  ["Karasu", "North Army Commander", "revolutionary", "unknown", 400000000, 62, "Honorable, quiet man who mumbles through a loudspeaker mask; despises those who attack the weak", "Susu Susu no Mi (soot crows)"],
+  ["Rosward Shalria", "", "celestial", "maryGeoise", 0, 5, "Cruel Celestial Dragon princess who treats slaves as disposable and detests the weak", "Can summon an Admiral"],
 ];
 
 // Gender for the Codex filter. Everyone not listed is male. "Other" covers characters whose canon
 // gender is fluid or self-defined (Ivankov, Inazuma, Yamato).
-export const FEMALE = new Set(["Saint Manmayer Gunko", "Saint Satchels Maffey", 
+export const FEMALE = new Set(["Ripley", "Ange", "Nico Olvia", "S-Snake", "Doll", "Bluegrass", "Kujaku", "Hibari", "Rosward Shalria", "Saint Manmayer Gunko", "Saint Satchels Maffey", 
   "Nami", "Nico Robin", "Charlotte Linlin", "Charlotte Smoothie", "Charlotte Pudding", "Charlotte Brûlée", "Charlotte Chiffon",
   "Black Maria", "Ulti", "Kalifa", "Stussy", "Lilith", "Atlas", "York", "Jewelry Bonney", "Boa Hancock", "Boa Sandersonia",
   "Boa Marigold", "Gloriosa", "Marguerite", "Shakuyaku", "Koala", "Belo Betty", "Baby 5", "Sugar", "Monet", "Viola", "Rebecca",
@@ -300,7 +324,7 @@ export const FEMALE = new Set(["Saint Manmayer Gunko", "Saint Satchels Maffey",
   "Curly Dadan", "Kuina", "Nefertari Vivi", "Dr. Kureha", "Conis", "Aisa", "Kokoro", "Perona", "Camie", "Shirahoshi", "Otohime",
   "Carrot", "Wanda", "Kozuki Hiyori", "Tama", "Kikunojo", "Vinsmoke Reiju", "Catarina Devon",
 ]);
-export const OTHER_GENDER = new Set(["Emporio Ivankov", "Inazuma", "Yamato"]);
+export const OTHER_GENDER = new Set(["Morley", "Emporio Ivankov", "Inazuma", "Yamato"]);
 
 export const CHARACTERS = C.map(([name, epithet, faction, loc, bounty, power, personality, abilities]) => ({
     name, epithet, faction, loc, bounty, power, personality, abilities,
