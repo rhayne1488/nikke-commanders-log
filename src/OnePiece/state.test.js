@@ -1173,3 +1173,9 @@ test("training bands: easy below 75% of the teacher, focused-only above, slow ne
   assert.equal(trainingBand(s, "Curly Dadan", "strength"), "peak");
   assert.equal(trainCrew({ ...s, day: s.day + 1 }, "Curly Dadan", "strength").state.crew.find((m) => m.name === "Curly Dadan").power, me + 1);
 });
+
+test("every character has a gender for the Codex filter", () => {
+  assert.ok(CHARACTERS.every((c) => ["male", "female", "other"].includes(c.gender)));
+  assert.equal(CHARACTERS.find((c) => c.name === "Nami").gender, "female");
+  assert.equal(CHARACTERS.find((c) => c.name === "Emporio Ivankov").gender, "other");
+});

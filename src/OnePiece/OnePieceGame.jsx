@@ -315,8 +315,15 @@ function Codex({ state, act, busy, onFight }) {
   const [tab, setTab] = useState("characters");
   const [q, setQ] = useState("");
   const [faction, setFaction] = useState("");
+  const [gender, setGender] = useState("");
+  const [status, setStatus] = useState("");
+  const [sort, setSort] = useState("name");
+  const statusOf = (c) => { const w = whereOf(state, c); return w === "deceased" || w === "captured" ? w : LOCATIONS[w] ? "alive" : "unknown"; };
   const list = rosterFor(state.era).filter((c) => (!faction || c.faction === faction)
-    && (!q || `${c.name} ${c.epithet}`.toLowerCase().includes(q.toLowerCase())));
+    && (!gender || c.gender === gender)
+    && (!status || statusOf(c) === status)
+    && (!q || `${c.name} ${c.epithet}`.toLowerCase().includes(q.toLowerCase())))
+    .sort(sort === "power" ? (a, b) => b.power - a.power : sort === "bounty" ? (a, b) => b.bounty - a.bounty : (a, b) => a.name.localeCompare(b.name));
   return (
     <div className="op-codex">
       <div className="op-tabs" role="tablist">{["characters", "factions", "fruits", "locations", "history"].map((t) => (
@@ -329,6 +336,17 @@ function Codex({ state, act, busy, onFight }) {
             <select aria-label="Filter by faction" value={faction} onChange={(e) => setFaction(e.target.value)}>
               <option value="">All factions</option>
               {Object.entries(FACTIONS).map(([id, f]) => <option key={id} value={id}>{f.name}</option>)}
+            </select>
+          </div>
+          <div className="op-row op-wrap">
+            <select aria-label="Filter by gender" value={gender} onChange={(e) => setGender(e.target.value)}>
+              <option value="">All genders</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option>
+            </select>
+            <select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">Any status</option><option value="alive">Alive (known location)</option><option value="unknown">Whereabouts unknown</option><option value="captured">Captured</option><option value="deceased">Deceased</option>
+            </select>
+            <select aria-label="Sort characters" value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="name">Sort: Name</option><option value="power">Sort: Strongest</option><option value="bounty">Sort: Highest bounty</option>
             </select>
           </div>
           <p className="op-muted">{list.length} characters</p>

@@ -285,6 +285,19 @@ const C = [
   ["Duval", "", "independent", "sabaody", 0, 15, "Former bandit 'handsome' after Sanji's kick", ""],
 ];
 
+// Gender for the Codex filter. Everyone not listed is male. "Other" covers characters whose canon
+// gender is fluid or self-defined (Ivankov, Inazuma, Yamato).
+export const FEMALE = new Set([
+  "Nami", "Nico Robin", "Charlotte Linlin", "Charlotte Smoothie", "Charlotte Pudding", "Charlotte Brûlée", "Charlotte Chiffon",
+  "Black Maria", "Ulti", "Kalifa", "Stussy", "Lilith", "Atlas", "York", "Jewelry Bonney", "Boa Hancock", "Boa Sandersonia",
+  "Boa Marigold", "Gloriosa", "Marguerite", "Shakuyaku", "Koala", "Belo Betty", "Baby 5", "Sugar", "Monet", "Viola", "Rebecca",
+  "Tashigi", "Hina", "Tsuru", "Miss Valentine", "Miss Goldenweek", "Zala", "Alvida", "Nojiko", "Bell-mère", "Kaya", "Makino",
+  "Curly Dadan", "Kuina", "Nefertari Vivi", "Dr. Kureha", "Conis", "Aisa", "Kokoro", "Perona", "Camie", "Shirahoshi", "Otohime",
+  "Carrot", "Wanda", "Kozuki Hiyori", "Tama", "Kikunojo", "Vinsmoke Reiju", "Catarina Devon",
+]);
+export const OTHER_GENDER = new Set(["Emporio Ivankov", "Inazuma", "Yamato"]);
+
 export const CHARACTERS = C.map(([name, epithet, faction, loc, bounty, power, personality, abilities]) => ({
     name, epithet, faction, loc, bounty, power, personality, abilities,
+    gender: FEMALE.has(name) ? "female" : OTHER_GENDER.has(name) ? "other" : "male",
   }));
