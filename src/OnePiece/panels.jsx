@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { CREW_ROLES, FACTIONS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS } from "./data/world.js";
 import { MOVES, combatRound } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyShip, buyUpgrade, isWorldGov, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyShip, buyUpgrade, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -142,7 +142,9 @@ export function CrewShip({ state, setState, act, busy }) {
           <Bar label="Morale" value={m.morale} max={100} color="#ffd166" />
           <Bar label="Loyalty" value={m.loyalty} max={100} color={m.loyalty < 20 ? "#ef476f" : "#2a9d8f"} />
           <p className="op-muted"><small>{m.story === "told" ? "📖 Shared their past and dream" : m.morale >= 60 && m.loyalty >= 50 ? "Might open up soon…" : "Hasn't opened up yet — raise morale and loyalty"}</small></p>
-          {m.loyalty < 20 && <p className="op-error">{m.name} is close to leaving — or worse.</p>}
+          {m.bonded ? <p className="op-good"><small>♾ Bonded for life — will never leave or betray you.</small></p>
+            : loyaltyRule(m.name).cap < 100 && <p className="op-muted"><small>Loyalty can never pass {loyaltyRule(m.name).cap}. {loyaltyRule(m.name).note}</small></p>}
+          {!m.bonded && m.loyalty < 20 && <p className="op-error">{m.name} is close to leaving — or worse.</p>}
           <div className="op-row op-wrap">
             {CREW_ACTIONS.map(([label, text]) => <button key={label} disabled={busy} onClick={() => act(text(m.name))}>{label}</button>)}
             <button className="op-danger" disabled={busy} onClick={() => window.confirm(`Dismiss ${m.name} from your crew?`) && act(`I tell ${m.name} they are no longer part of my crew.`)}>Dismiss</button>

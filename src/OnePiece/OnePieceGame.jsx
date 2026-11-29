@@ -12,7 +12,7 @@ import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES } from "./events.js";
 import { Combat, CrewShip, Quests, Training, berries, downloadPoster } from "./panels.jsx";
 import {
-  STAT_KEYS, activeSlotId, computeStats, deleteSlot, fameOf, findCanonFruit, findCharacter, importSave,
+  STAT_KEYS, activeSlotId, computeStats, deleteSlot, eatFruit, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   isWorldGov, islandsFor, listSlots, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
@@ -30,6 +30,7 @@ const MORE_ACTIONS = [
     ["Offer a gift", (n) => `I offer ${n} a gift to earn their favor.`],
     ["Ask for rumors", (n) => `I ask ${n} what rumors and news they've heard around the seas.`],
     ["Trade with", (n) => `I offer to trade with ${n}.`],
+    ["Ask for a medical exam", (n) => `I ask ${n} to examine my body — could it survive a second Devil Fruit?`],
   ]],
   ["Trust & loyalty", [
     ["Ask for a request", (n) => `I ask ${n} if there's something they need done — a request or job I could take on for them.`],
@@ -416,7 +417,8 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           <dt>Wallet</dt><dd className="op-num">{berries(p.berries)}</dd>
           <dt>Race</dt><dd>{RACES.find((r) => r.id === p.race)?.name}</dd>
           <dt>Style</dt><dd>{STYLES.find((s) => s.id === p.style)?.name}</dd>
-          <dt>Fruit</dt><dd>{p.fruit || "none"}</dd>
+          <dt>Fruit</dt><dd>{[p.fruit, ...p.extraFruits].filter(Boolean).join(" + ") || "none"}</dd>
+          {p.bodyKnown && <><dt>Body</dt><dd>{p.multiFruit ? "Can hold many fruits" : "One fruit only"}</dd></>}
           <dt>Ship</dt><dd>{state.ship.name || state.ship.type} ({state.ship.hull}/{state.ship.maxHull})</dd>
           <dt>Dream</dt><dd>{p.dream}</dd>
           <dt>Day</dt><dd className="op-num">{state.day}</dd>
@@ -432,8 +434,12 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           <li key={n}>{i}{i.startsWith("Devil Fruit: ") && (
             <button className="op-mini" disabled={busy} onClick={() => {
               const fruit = i.slice("Devil Fruit: ".length);
-              if (p.fruit && !window.confirm(`You already ate the ${p.fruit}. A second Devil Fruit kills its eater. Eat it anyway?`)) return;
-              act(`I eat the ${fruit}.`);
+              const warning = !p.fruit ? ""
+                : !p.bodyKnown ? `You already ate the ${p.fruit}. Almost every body is torn apart by a second Devil Fruit — only rare ones like Blackbeard's survive, and you don't know which you have. Take the chance?`
+                : p.multiFruit ? "" : "Doctors confirmed your body can't hold a second Devil Fruit. Eating it will kill you. Eat it anyway?";
+              if (warning && !window.confirm(warning)) return;
+              const { state: eaten, outcome } = eatFruit(state, fruit);
+              act(fruitSummary(outcome, fruit), eaten);
             }}>Eat</button>
           )}</li>
         ))}</ul>

@@ -346,3 +346,35 @@ export const ROAD_PONEGLYPHS = [
   { id: "onigashima", name: "Kaido's Road Poneglyph", loc: "onigashima", note: "Hidden in Onigashima's Treasure Room." },
   { id: "fourth", name: "The Fourth Road Poneglyph", loc: null, note: "Whereabouts unknown. Rumors point to the Emperors' crews." },
 ];
+
+// ── Loyalty ──
+// How hard people are to win over. rate scales loyalty gains; cap is the most they will ever give.
+// Only cap 100 can become "bonded for life". Character entries override their faction.
+export const LOYALTY_RULES = {
+  blackbeard: { rate: 0.4, cap: 55, note: "Blackbeard Pirates follow their own ambitions and betray whenever it pays." },
+  celestial: { rate: 0.3, cap: 30, note: "A Celestial Dragon sees you as beneath them." },
+  knights: { rate: 0.3, cap: 40, note: "God's Knights serve the Holy Land, not people." },
+  cp: { rate: 0.5, cap: 70, note: "Trained to put the World Government first." },
+  worldgov: { rate: 0.5, cap: 70, note: "The World Government always comes first." },
+  donquixote: { rate: 0.6, cap: 80, note: "Their real family is Doflamingo's." },
+  beasts: { rate: 0.6, cap: 85, note: "Respect only raw strength." },
+  bigmom: { rate: 0.6, cap: 85, note: "Family first, always." },
+  marines: { rate: 0.7, cap: 90, note: "Justice comes before any friend." },
+};
+export const CHARACTER_LOYALTY = {
+  "Marshall D. Teach": { rate: 0.2, cap: 20, note: "Teach is loyal to no one but his dream." },
+  "Donquixote Doflamingo": { rate: 0.3, cap: 35, note: "Doflamingo only uses people." },
+  "Charlotte Linlin": { rate: 0.3, cap: 40, note: "Big Mom's moods rule her." },
+  "Kaido": { rate: 0.4, cap: 60, note: "Kaido respects only those who might kill him." },
+  "Sakazuki": { rate: 0.1, cap: 10, note: "Absolute Justice has no room for you." },
+  "Imu": { rate: 0, cap: 0, note: "Imu cannot be swayed." },
+  "Crocodile": { rate: 0.5, cap: 70, note: "Crocodile trusts no one." },
+  "Kuzan": { rate: 0.4, cap: 50, note: "Kuzan's true goals are his own." },
+  "Rob Lucci": { rate: 0.3, cap: 50, note: "Lucci serves Dark Justice." },
+  "Caesar Clown": { rate: 0.4, cap: 40, note: "Caesar sells out anyone to save himself." },
+  "York": { rate: 0.4, cap: 30, note: "York's greed comes first." },
+  "Spandam": { rate: 0.3, cap: 30, note: "Spandam's only loyalty is to himself." },
+  "Buggy": { rate: 0.8, cap: 75, note: "Buggy will run the moment things look bad." },
+  "Bartolomeo": { rate: 1.5, cap: 100, note: "Already a superfan of anyone brave enough." },
+  "Tony Tony Chopper": { rate: 1.3, cap: 100, note: "Opens his heart quickly to kind people." },
+};

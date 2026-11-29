@@ -6,7 +6,7 @@ import {
   BONDS, CREW_ROLES, ERAS, FACTIONS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, fameOf, findCanonFruit, findCharacter, isWorldGov, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, fameOf, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, rollEvents } from "./events.js";
@@ -31,7 +31,9 @@ function buildSystemPrompt(state) {
   const present = state.present.map((n) => findCharacter(n)).filter(Boolean);
   const crew = state.crew.map((m) => {
     const c = findCharacter(m.name);
-    return `- ${m.name} (${m.role}; morale ${m.morale}, loyalty ${m.loyalty})${c ? `: ${c.personality}` : ""}`;
+    const rule = loyaltyRule(m.name);
+    const trust = m.bonded ? " [BONDED FOR LIFE — never deserts or betrays]" : rule.cap < 100 ? ` [loyalty can never exceed ${rule.cap}: ${rule.note}]` : "";
+    return `- ${m.name} (${m.role}; morale ${m.morale}, loyalty ${m.loyalty})${trust}${c ? `: ${c.personality}` : ""}`;
   });
   const relations = Object.entries(state.relations).slice(-25)
     .map(([n, r]) => `- ${n}: ${r.attitude > 0 ? "+" : ""}${r.attitude}${r.bond ? ` [${r.bond}]` : ""} (${r.note || ""})`);
@@ -68,7 +70,7 @@ The roster's locations are for Year 1524; if the era differs, move/age/revive ch
 THE PLAYER CHARACTER (the player controls ONLY this person):
 Name: ${p.name}${p.epithet ? ` "${p.epithet}"` : ""} | ${p.gender}, ${RACES.find((r) => r.id === p.race)?.name || p.race} from ${SEAS[p.origin]?.name || p.origin}
 Look: ${p.appearance} | Background: ${p.affiliation} | Fighting style: ${STYLES.find((s) => s.id === p.style)?.name || p.style}
-Dream: ${p.dream} | Devil Fruit: ${p.fruit || "none (can swim)"}${canonFruit ? ` — ${canonFruit[1]}: ${canonFruit[3]}. In this timeline the PLAYER has this fruit, so ${canonFruit[2]} never ate it and has a different (or no) power; keep their personality the same.` : ""}
+Dream: ${p.dream} | Devil Fruit: ${p.fruit || "none (can swim)"}${p.extraFruits.length ? ` + ${p.extraFruits.join(" + ")} (a body that holds several fruits, like Blackbeard)` : ""}${p.bodyKnown && !p.extraFruits.length ? (p.multiFruit ? " | Doctors found the player's body could survive a second Devil Fruit." : " | Doctors confirmed a second Devil Fruit would kill the player.") : ""}${canonFruit ? ` — ${canonFruit[1]}: ${canonFruit[3]}. In this timeline the PLAYER has this fruit, so ${canonFruit[2]} never ate it and has a different (or no) power; keep their personality the same.` : ""}
 Stats (0-20): ${STAT_KEYS.map((k) => `${k} ${p.stats[k]}`).join(", ")} | Haki levels (0-5): ${HAKI_KEYS.map((k) => `${k} ${p.haki[k]}`).join(", ")}
 Training progress (XP to next level /100): ${HAKI_KEYS.map((k) => `${k} ${state.training[k]}`).join(", ")}${p.fruit ? ` | Fruit mastery ${state.training.fruit}/100${state.training.awakened ? " (AWAKENED)" : ""}` : ""}
 Combat power: ${powerOf(p)}/100 | HP ${p.hp}/${p.maxHp} | Bounty ${p.bounty.toLocaleString()} berries | Wallet ${p.berries.toLocaleString()} berries
@@ -137,7 +139,9 @@ RULES:
 12. ISLAND ARCS follow One Piece structure: Setup (meet locals, learn the problem) → Rising Tension (the villain shows their cruelty, allies form) → Climax (the big fight) → Resolution (party, farewell, consequences). Advance with arc_advance true when a stage is done (usually 1-3 scenes each). End with arc_end "won" or "lost" after the climax.
 13. DEVIL FRUITS: rumored fruits are real but the seeker races the player; if the seeker gets there first, set fruit_lost. When the player obtains one, set fruit_found (it goes to their items uneaten). Eating a second Devil Fruit kills the eater (canon) unless they are a special case like Blackbeard.
 14. BIG EVENTS last several scenes. Show their scale through news and famous characters. When it ends, set big_event_end to a one-sentence outcome shaped by the player's choices.
-15. Never decide the player's actions, words or feelings beyond what they wrote. End the scene at a decision point. Keep narration to 2-5 short paragraphs in Markdown; put NPC speech in quotes with their name.
+15. EATING DEVIL FRUITS: when the player eats one, end the narration at the moment they swallow and set devil_fruit — the GAME rolls whether a second fruit kills them. Never decide it yourself. Only skilled doctors or scientists (Vegapunk, Dr. Kureha, Chopper, Law, Crocus, Marco, Hogback, Caesar) can examine the player's body for this; when one does, set body_examined true and leave the verdict to the game.
+16. CREW LOYALTY: bonded crew never desert or betray. People with a loyalty cap never fully trust the player and may betray them when it profits them. Use crew_bonded only for huge acts for that person (saving their life, freeing their home, fulfilling their dream).
+17. Never decide the player's actions, words or feelings beyond what they wrote. End the scene at a decision point. Keep narration to 2-5 short paragraphs in Markdown; put NPC speech in quotes with their name.
 
 Reply with ONLY one JSON object, no other text. Omit any field that didn't change:
 {
@@ -148,7 +152,7 @@ Reply with ONLY one JSON object, no other text. Omit any field that didn't chang
   "devil_fruit": "string", "items_gained": [], "items_lost": [],
   "ship": "short description of the ship's state", "ship_name": "string", "ship_damage": 0, "crew_name": "string",
   "crew_join": [{ "name": "string", "role": "string" }], "crew_leave": ["name"],
-  "crew_changes": [{ "name": "string", "morale": 0, "loyalty": 0 }],
+  "crew_changes": [{ "name": "string", "morale": 0, "loyalty": 0 }], "crew_bonded": ["name"], "body_examined": false,
   "allegiance_change": { "faction": "faction id", "rank": "string", "captain": "name", "betrayal": false },
   "merit_change": 0,
   "relationship_changes": [{ "name": "string", "change": 0, "note": "short reason", "bond": "bond or omit" }],

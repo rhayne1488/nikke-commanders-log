@@ -273,7 +273,8 @@ test("crew moment once per crewmate; personal quest boosts loyalty", async () =>
   assert.ok(!rollEvents(told, () => 0.1).hints.some((h) => h.startsWith("CREW MOMENT")));
   const q = applyResult(told, { narration: "x", quests_new: [{ giver: "Gin", title: "Repay Krieg's debt", goal: "x", reward: "y" }] }, "a");
   const done = applyResult(q, { narration: "x", quests_update: [{ title: "Repay Krieg's debt", status: "completed" }] }, "a");
-  assert.equal(done.crew[0].loyalty, 85);
+  assert.equal(done.crew[0].loyalty, 100);
+  assert.equal(done.crew[0].bonded, true, "personal quest bonds for life");
 });
 
 test("big events: rare, one at a time, end with an outcome", async () => {
@@ -288,4 +289,52 @@ test("big events: rare, one at a time, end with an outcome", async () => {
   assert.equal(over.majorEvents.length, 1);
   assert.equal(over.deeds.at(-1).notoriety, 3);
   assert.equal(rollEvents(over, () => 0.01).state.bigEvent, null, "cooldown");
+});
+
+test("second Devil Fruit: special body survives, normal body dies; exam reveals", async () => {
+  const { eatFruit, fruitSummary } = await import("./state.js");
+  const base = newGame({ ...randomCharacter(), fruit: "" });
+  const first = eatFruit(base, "Kaze Kaze no Mi");
+  assert.equal(first.outcome, "first");
+  assert.equal(first.state.player.fruit, "Kaze Kaze no Mi");
+  const normal = { ...first.state, player: { ...first.state.player, multiFruit: false } };
+  const dead = eatFruit(normal, "Oto Oto no Mi");
+  assert.equal(dead.outcome, "died");
+  assert.equal(applyResult(dead.state, { narration: "x" }, "a").gameOver, true, "death sticks even if the AI forgets");
+  const special = { ...first.state, player: { ...first.state.player, multiFruit: true, items: ["Devil Fruit: Oto Oto no Mi"] } };
+  const lived = eatFruit(special, "Oto Oto no Mi");
+  assert.equal(lived.outcome, "survived");
+  assert.deepEqual(lived.state.player.extraFruits, ["Oto Oto no Mi"]);
+  assert.equal(lived.state.player.bodyKnown, true);
+  assert.deepEqual(lived.state.player.items, []);
+  assert.ok(powerOf(lived.state.player) > powerOf(special.player));
+  assert.match(fruitSummary("died", "X"), /game_over true/);
+  // The story path rolls the same dice.
+  assert.equal(applyResult(normal, { narration: "x", devil_fruit: "Oto Oto no Mi" }, "a").gameOver, true);
+  assert.equal(applyResult(normal, { narration: "x", body_examined: true }, "a").player.bodyKnown, true);
+  // The trait is fixed per save.
+  assert.equal(typeof base.player.multiFruit, "boolean");
+});
+
+test("loyalty: Blackbeard's crew never fully trusts you; big deeds bond for life", () => {
+  let s = newGame(randomCharacter());
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Van Augur" }, { name: "Gin" }] }, "a");
+  const [augur, gin] = s.crew;
+  assert.equal(augur.loyalty, 50);
+  for (let i = 0; i < 10; i++) s = applyResult(s, { narration: "x", crew_changes: [{ name: "Van Augur", loyalty: 30 }, { name: "Gin", loyalty: 30 }] }, "a");
+  assert.equal(s.crew[0].loyalty, 55, "Blackbeard Pirates cap at 55");
+  assert.equal(s.crew[1].loyalty, 100);
+  s = applyResult(s, { narration: "x", crew_bonded: ["Van Augur", "Gin"] }, "a");
+  assert.equal(s.crew[0].bonded, false, "can't bond a Blackbeard pirate");
+  assert.equal(s.crew[1].bonded, true);
+  s = applyResult(s, { narration: "x", crew_changes: [{ name: "Gin", loyalty: -30 }] }, "a");
+  assert.equal(s.crew[1].loyalty, 100, "bonded loyalty is permanent");
+  assert.ok(augur && gin);
+});
+
+test("game-decided notes appear after the turn's narration", () => {
+  const s = { ...newGame(randomCharacter()), player: { ...newGame(randomCharacter()).player, multiFruit: false, bodyKnown: false } };
+  const next = applyResult(s, { narration: "Dr. Kureha examines you.", body_examined: true }, "I ask for an exam");
+  assert.deepEqual(next.log.map((e) => e.role), ["player", "gm", "gm"]);
+  assert.match(next.log[2].text, /Diagnosis/);
 });

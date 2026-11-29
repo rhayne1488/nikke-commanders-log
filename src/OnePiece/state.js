@@ -3,7 +3,7 @@
 import { CHARACTERS } from "./data/characters.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  RANDOM_FRUITS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+  CHARACTER_LOYALTY, LOYALTY_RULES, RANDOM_FRUITS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -52,7 +52,8 @@ export function computeStats(raceId, styleId) {
 export function powerOf(player) {
   const statSum = STAT_KEYS.reduce((s, k) => s + num(player.stats?.[k]), 0);
   const haki = HAKI_KEYS.reduce((s, k) => s + num(player.haki?.[k]), 0);
-  return clamp(Math.round(statSum * 0.6 + haki * 4 + (player.fruit ? 6 : 0)), 1, 100);
+  const fruits = (player.fruit ? 1 : 0) + (player.extraFruits?.length || 0);
+  return clamp(Math.round(statSum * 0.6 + haki * 4 + fruits * 6), 1, 100);
 }
 
 // Fame: public deeds (notoriety 2-3 reach the newspapers) plus bounty.
@@ -128,6 +129,7 @@ export function newGame(form) {
       hp: 100, maxHp: 100,
       bounty: 0, berries: 5000,
       items: ["a few days of food"],
+      multiFruit: rollMultiFruit(), bodyKnown: false, extraFruits: [],
     },
   });
 }
@@ -147,6 +149,9 @@ export function migrate(raw) {
   p.berries = Math.max(0, num(p.berries));
   p.items = strList(p.items);
   for (const k of ["epithet", "fruit", "appearance", "dream", "gender", "affiliation"]) p[k] = typeof p[k] === "string" ? p[k] : "";
+  if (typeof p.multiFruit !== "boolean") p.multiFruit = rollMultiFruit();
+  p.bodyKnown = p.bodyKnown === true;
+  p.extraFruits = strList(p.extraFruits);
   // v2 kept the ship as a free-text string on the player.
   if (!s.ship || typeof s.ship !== "object") {
     s.ship = { name: "", type: "rowboat", note: typeof p.ship === "string" ? p.ship : "", hull: 40, maxHull: 40, upgrades: [] };
@@ -178,7 +183,7 @@ export function migrate(raw) {
   for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "majorEvents"]) if (!Array.isArray(s[k])) s[k] = [];
   s.crew = s.crew.filter((m) => m && typeof m.name === "string").map((m) => ({
     name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
-    morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold",
+    morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true,
   }));
   for (const k of ["relations", "factions"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
@@ -256,7 +261,18 @@ export function applyResult(state, result, actionText) {
     p.bounty = next;
   }
   if (str(result.epithet, 60)) p.epithet = str(result.epithet, 60);
-  if (str(result.devil_fruit, 80) && !p.fruit) p.fruit = str(result.devil_fruit, 80);
+  const notes = []; // game-decided outcomes, shown right after this turn's narration
+  const ate = str(result.devil_fruit, 80);
+  if (ate && ate !== p.fruit && !p.extraFruits.includes(ate)) {
+    const outcome = eatInto(s, ate);
+    if (outcome !== "first") notes.push(FRUIT_OUTCOME_TEXT[outcome]);
+  }
+  if (result.body_examined === true && !p.bodyKnown) {
+    p.bodyKnown = true;
+    notes.push(p.multiFruit
+      ? "_**Diagnosis:** your body is abnormal — like Blackbeard's, it could hold more than one Devil Fruit._"
+      : "_**Diagnosis:** your body is normal. A second Devil Fruit would kill you._");
+  }
   if (str(result.ship, 120)) s.ship.note = str(result.ship, 120);
   if (str(result.ship_name, 60)) s.ship.name = str(result.ship_name, 60);
   if (str(result.crew_name, 60)) s.crewName = str(result.crew_name, 60);
@@ -278,14 +294,19 @@ export function applyResult(state, result, actionText) {
   for (const m of Array.isArray(result.crew_join) ? result.crew_join : []) {
     const name = str(m?.name, 60);
     if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
-      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: 50, story: "untold" });
+      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name).cap), story: "untold", bonded: false });
     }
   }
   for (const m of Array.isArray(result.crew_changes) ? result.crew_changes : []) {
     const member = s.crew.find((c) => c.name.toLowerCase() === str(m?.name, 60).toLowerCase());
     if (!member) continue;
     member.morale = clamp(member.morale + clamp(Math.round(num(m.morale)), -30, 30), 0, 100);
-    member.loyalty = clamp(member.loyalty + clamp(Math.round(num(m.loyalty)), -30, 30), 0, 100);
+    changeLoyalty(member, clamp(Math.round(num(m.loyalty)), -30, 30));
+  }
+  // Something big done for a crewmate (saving their life, freeing their home…) bonds them for life.
+  for (const name of strList(result.crew_bonded)) {
+    const member = s.crew.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    if (member) bond(s, member);
   }
 
   // Allegiance: rank/merit changes, joining another crew or organization, betrayal.
@@ -347,7 +368,8 @@ export function applyResult(state, result, actionText) {
       // A crewmate's personal quest is the strongest bond there is.
       const mate = s.crew.find((m) => m.name === q.giver);
       if (mate) {
-        mate.loyalty = clamp(mate.loyalty + (done ? 25 : -15), 0, 100);
+        changeLoyalty(mate, done ? 25 : -15);
+        if (done) bond(s, mate);
         mate.morale = clamp(mate.morale + (done ? 15 : -10), 0, 100);
       }
     }
@@ -394,7 +416,8 @@ export function applyResult(state, result, actionText) {
   if (Array.isArray(result.present_characters)) s.present = strList(result.present_characters).slice(0, 12);
   s.options = strList(result.options).slice(0, 4);
   if (result.journal) s.journal = [...s.journal, { day: s.day, text: String(result.journal).slice(0, 240) }].slice(-MAX_JOURNAL);
-  s.gameOver = result.game_over === true;
+  s.gameOver = s.gameOver || result.game_over === true;
+  if (s.pendingDeath) { s.gameOver = true; delete s.pendingDeath; }
   const cs = result.combat_start;
   if (cs && str(cs.name, 60) && !s.gameOver) {
     s.pendingCombat = { name: str(cs.name, 60), power: clamp(Math.round(num(cs.power) || findCharacter(cs.name)?.power || 20), 1, 100) };
@@ -404,6 +427,7 @@ export function applyResult(state, result, actionText) {
     ...s.log,
     ...(actionText ? [{ role: "player", text: actionText }] : []),
     { role: "gm", text: narration },
+    ...notes.map((text) => ({ role: "gm", text })),
   ].slice(-MAX_LOG);
   return s;
 }
@@ -497,3 +521,65 @@ export function pursuitEvent(state, rng = Math.random) {
 
 // A world tick fires once a week of in-game time: news and canon characters on the move.
 export const worldTickDue = (state) => state.day - state.lastWorldTick >= 7;
+
+// ── Devil Fruits: one in twenty bodies can hold more than one fruit, like Blackbeard's. ──
+// Rolled once at creation and never changes; hidden until the player survives a second fruit
+// or a skilled doctor examines them.
+export const MULTI_FRUIT_CHANCE = 0.05;
+function rollMultiFruit() { return Math.random() < MULTI_FRUIT_CHANCE; }
+
+export const FRUIT_OUTCOME_TEXT = {
+  survived: "_Your body convulses… and holds. Two powers now live inside you — just like Blackbeard. The world will never be the same._",
+  died: "_The second fruit tears your body apart from the inside. Your journey ends here._",
+};
+
+// Eats a fruit (from items or the story). First fruit: you get it. More: special body = you gain it,
+// normal body = you die. Returns the new state and "first" | "survived" | "died".
+export function eatFruit(state, fruit) {
+  const s = structuredClone(state);
+  return { state: s, outcome: eatInto(s, fruit) };
+}
+
+function eatInto(s, fruit) {
+  const p = s.player;
+  p.items = p.items.filter((i) => i !== `Devil Fruit: ${fruit}`);
+  if (!p.fruit) { p.fruit = fruit; return "first"; }
+  const deed = (text, notoriety) => s.deeds.push({ day: s.day, text, kind: "other", targets: [], notoriety, location: s.location });
+  if (p.multiFruit) {
+    p.extraFruits.push(fruit);
+    p.bodyKnown = true;
+    deed(`Ate the ${fruit} on top of the ${p.fruit} and survived`, 3);
+    return "survived";
+  }
+  p.hp = 0;
+  s.pendingDeath = true;
+  deed(`Died eating a second Devil Fruit, the ${fruit}`, 2);
+  return "died";
+}
+
+export function fruitSummary(outcome, fruit) {
+  return {
+    first: `[DEVIL FRUIT — resolved by the game] I ate the ${fruit}. Narrate the awful taste and the first strange sign of its power. I can no longer swim.`,
+    survived: `[DEVIL FRUIT — resolved by the game] I ate the ${fruit} even though I already had a Devil Fruit — and my body SURVIVED, like Blackbeard's. Narrate this shocking, world-changing moment and how witnesses react.`,
+    died: `[DEVIL FRUIT — resolved by the game] I ate the ${fruit} even though I already had a Devil Fruit. My body could not hold two. Narrate my death with weight and set game_over true.`,
+  }[outcome];
+}
+
+// ── Loyalty: some people are slow to trust, some never fully will. ──
+export function loyaltyRule(name) {
+  const c = findCharacter(name);
+  return CHARACTER_LOYALTY[name] || (c && LOYALTY_RULES[c.faction]) || { rate: 1, cap: 100, note: "" };
+}
+
+function changeLoyalty(member, delta) {
+  if (member.bonded) { member.loyalty = 100; return; }
+  const { rate, cap } = loyaltyRule(member.name);
+  member.loyalty = clamp(member.loyalty + (delta > 0 ? Math.round(delta * rate) : delta), 0, cap);
+}
+
+function bond(s, member) {
+  if (member.bonded || loyaltyRule(member.name).cap < 100) return;
+  member.bonded = true;
+  member.loyalty = 100;
+  s.deeds.push({ day: s.day, text: `${member.name} swore lifelong loyalty`, kind: "other", targets: [member.name], notoriety: 1, location: s.location });
+}
