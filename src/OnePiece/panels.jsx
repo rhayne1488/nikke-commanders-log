@@ -375,7 +375,12 @@ export function SideChat({ state, onClose }) {
   return (
     <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-chat-title" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="op-modal-body op-sidechat">
-        <div className="op-row-between"><h2 id="op-chat-title">💬 Private Chat</h2><button onClick={onClose}>Close</button></div>
+        <div className="op-row-between"><h2 id="op-chat-title">💬 Private Chat</h2>
+          <div className="op-row">
+            <button disabled={busy || !history.length} onClick={() => { setDirection(history.at(-2).parts[0].text); setHistory(history.slice(0, -2)); }}>↶ Undo</button>
+            <button onClick={onClose}>Close</button>
+          </div>
+        </div>
         <div className="op-row op-wrap">
           {[0, 1].map((i) => (
             <select key={i} aria-label={`Character ${i + 1}`} value={pair[i]} onChange={pick(i)}>
