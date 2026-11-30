@@ -307,9 +307,9 @@ function StoryScene({ text, state }) {
       </div>
       {right.length > 0 && <p className="op-vn-name">{right.join(" & ")}</p>}
       <div key={i} className="op-vn-box" onClick={next}>
-        {here[0] && isFeatured(here[0]) && (
-          <WikiPhoto name={here[0]} alt={here[0]} pixel res={40} className="op-vn-face" fallback={null} />
-        )}
+        {here[0] && (isFeatured(here[0])
+          ? <WikiPhoto name={here[0]} alt={here[0]} pixel className="op-vn-face" fallback={<PixelSprite name={here[0]} className="op-vn-face op-vn-face-sprite" />} />
+          : <PixelSprite name={here[0]} className="op-vn-face op-vn-face-sprite" />)}
         <div><ReactMarkdown>{beats[i]}</ReactMarkdown></div>
       </div>
       <div className="op-row op-vn-ctrl">

@@ -178,8 +178,7 @@ export function Quests({ state, setState, act, busy }) {
 function Face({ name, era }) {
   const c = name && findCharacter(name, era);
   if (!c) return null;
-  // Crewmates and quest givers are the people you keep seeing, so they always get the pixel portrait.
-  return <WikiPhoto name={c.name} alt="" className="op-thumb" pixel fallback={<PortraitArt c={c} />} />;
+  return <WikiPhoto name={c.name} alt="" className="op-thumb" fallback={<PortraitArt c={c} />} />;
 }
 
 const CREW_ACTIONS = [

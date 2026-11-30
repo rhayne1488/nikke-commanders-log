@@ -113,8 +113,8 @@ export function PortraitArt({ c }) {
   );
 }
 
-// Major characters (anyone with a sprite) and the strongest (power 70+, where the big villains live)
-// are shown as pixel-art portraits; everyone else keeps the plain wiki picture.
+// Major characters (anyone with a hand-made sprite) and the strongest (power 70+, where the big
+// villains live) get a pixel-art portrait in story scenes; everyone else is shown by their sprite.
 const STRONG = new Set(CHARACTERS.filter((c) => c.power >= 70).map((c) => c.name));
 export const isFeatured = (name) => Boolean(RECIPES[name] || STRONG.has(name));
 
@@ -131,17 +131,19 @@ function PixelPortrait({ url, alt, className, res, fallback }) {
       const c = ref.current;
       if (!c) return;
       const { naturalWidth: w, naturalHeight: h } = img;
-      // Wiki infobox art is usually full-body: zoom on the upper middle, where the head and shoulders are.
-      const sw = h / w > 1.15 ? w * 0.56 : w * 0.8;
+      // Wiki infobox art is usually full-body: the taller the picture, the tighter the head-and-shoulders crop.
+      const a = h / w;
+      const sw = w * (a > 1.8 ? 0.52 : a > 1.3 ? 0.62 : 0.78);
       const sh = Math.min(h, sw * 1.25);
       c.width = res;
       c.height = Math.round(res * 1.25);
       const ctx = c.getContext("2d");
       ctx.imageSmoothingQuality = "high";
+      ctx.filter = "saturate(1.35) contrast(1.15)"; // punchier, flatter colors before the colors are cut down
       ctx.drawImage(img, (w - sw) / 2, h * 0.01, sw, sh, 0, 0, c.width, c.height);
     };
     img.onerror = () => setBroken(true);
-    img.src = url;
+    img.src = url.replace(/scale-to-width-down\/\d+/, "scale-to-width-down/600");
     return () => { img.onload = null; img.onerror = null; };
   }, [url, res]);
   if (broken) return fallback;
@@ -149,12 +151,12 @@ function PixelPortrait({ url, alt, className, res, fallback }) {
 }
 
 // A wiki picture with the drawn art as fallback (no picture on the wiki, offline, or it fails to load).
-// pixel: true/false forces the pixel-art portrait on or off; left out, featured characters get it.
-export function WikiPhoto({ name, alt, className, fallback, pixel, res = 26 }) {
+// pixel: show it as a pixel-art portrait (story scenes) instead of the plain picture.
+export function WikiPhoto({ name, alt, className, fallback, pixel = false, res = 60 }) {
   const url = useWikiImage(name);
   const [broken, setBroken] = useState(false);
   if (!url || broken) return fallback;
-  if (pixel ?? isFeatured(name)) return <PixelPortrait url={url} alt={alt} className={className} res={res} fallback={fallback} />;
+  if (pixel) return <PixelPortrait url={url} alt={alt} className={className} res={res} fallback={fallback} />;
   return <img className={className} src={url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />;
 }
 
@@ -188,7 +190,7 @@ function ArrivalCard({ loc }) {
 function MeetCard({ character }) {
   return (
     <figure className="op-meet-card">
-      <WikiPhoto name={character.name} alt={character.name} className="op-portrait op-photo" res={42} fallback={<PortraitArt c={character} />} />
+      <WikiPhoto name={character.name} alt={character.name} className="op-portrait op-photo" fallback={<PortraitArt c={character} />} />
       <figcaption>
         <small className="op-muted">First meeting</small><br />
         <b>{character.name}</b>{character.epithet && <i> “{character.epithet}”</i>}<br />

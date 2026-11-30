@@ -305,5 +305,6 @@
 /* Pixel-art portraits (wiki art drawn at low resolution, scaled up with hard edges) */
 .op-pixelated { image-rendering: pixelated; filter: url(#op-posterize) saturate(1.25) contrast(1.08); background: #0b2440; }
 canvas.op-thumb, canvas.op-portrait { height: auto; aspect-ratio: 4 / 5; }
-.op-vn-face { width: 104px; flex-shrink: 0; border: 2px solid #000; border-radius: 6px; }
-@media (max-width: 420px) { .op-vn-face { width: 88px; } }
+.op-vn-face { width: 120px; flex-shrink: 0; border: 2px solid #000; border-radius: 6px; }
+.op-vn-face-sprite { padding: 8px 14px; background: linear-gradient(#8fd3fe, #ffe6b3); }
+@media (max-width: 420px) { .op-vn-face { width: 104px; } }
