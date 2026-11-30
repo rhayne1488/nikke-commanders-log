@@ -500,15 +500,8 @@ export function applyResult(state, result, actionText) {
   // Allegiance: rank/merit changes, joining another crew or organization, betrayal.
   const al = result.allegiance_change;
   if (al && typeof al === "object") {
-    const next = str(al.faction, 40);
-    const prev = s.allegiance.faction;
-    if (next && (FACTIONS[next] || next === "own" || next === "independent") && next !== prev) {
-      if (al.betrayal === true && FACTIONS[prev]) {
-        s.factions[prev] = clamp((s.factions[prev] || 0) - 40, -100, 100);
-        s.deeds.push({ day: s.day, text: `Betrayed the ${FACTIONS[prev].name}`, kind: "betrayed", targets: [], notoriety: 2, location: s.location });
-      }
-      s.allegiance = { faction: next, rank: "", captain: "", merit: 0 };
-    }
+    const next = factionId(s, al.faction);
+    if (next && next !== s.allegiance.faction) switchSide(s, next, al.betrayal === true);
     if (str(al.rank, 40)) s.allegiance.rank = str(al.rank, 40);
     if (typeof al.captain === "string") s.allegiance.captain = str(al.captain, 60);
   }
@@ -1464,4 +1457,47 @@ function pardonWorldGov(s) {
   s.news.push({ day: s.day, text: `WORLD GOVERNMENT WITHDRAWS THE ฿${s.player.bounty.toLocaleString()} BOUNTY ON ${s.player.name.toUpperCase()}, NOW IN ITS SERVICE.` });
   s.player.bounty = 0;
   s.bountyJump = null;
+}
+
+// ── Changing sides ──
+// The AI often writes a faction in plain words ("None", "the Marines", "my own crew"). Map those to a
+// faction id; leaving with nowhere to go means your own crew if you have one, else independent.
+export function factionId(s, value) {
+  const v = str(value, 60).toLowerCase().replace(/^the\s+/, "");
+  if (!v) return "";
+  if (FACTIONS[v] || v === "own" || v === "independent") return v;
+  const named = Object.entries(FACTIONS).find(([, f]) => f.name.toLowerCase().replace(/^the\s+/, "") === v);
+  if (named) return named[0];
+  const free = s.crew.length || (s.fleet || []).length ? "own" : "independent";
+  // Leaving words first: "severed from the Marines" means out, not in.
+  if (/\b(none|no one|nobody|no faction|no affiliation|unaffiliated|independent|rogue|deserter|expelled|severed|discharged|former|ex-|freelance|cut off|left)/.test(v)) return free;
+  if (/\b(marines?|navy)\b/.test(v)) return "marines";
+  if (/\b(own|my) (crew|pirates?)\b|\bpirate captain\b|^pirates?$/.test(v)) return "own";
+  const partial = Object.entries(FACTIONS).find(([, f]) => v.length > 3 && f.name.toLowerCase().includes(v));
+  return partial ? partial[0] : "";
+}
+
+// Moves the player to another side. Betrayal costs standing with the side you left. Mutates s.
+export function switchSide(s, next, betrayal = false) {
+  const prev = s.allegiance.faction;
+  if (betrayal && FACTIONS[prev]) {
+    s.factions[prev] = clamp((s.factions[prev] || 0) - 40, -100, 100);
+    s.deeds.push({ day: s.day, text: `Betrayed the ${FACTIONS[prev].name}`, kind: "betrayed", targets: [], notoriety: 2, location: s.location });
+  }
+  s.allegiance = { faction: next, rank: next === "own" ? "Captain" : "", captain: "", merit: 0 };
+}
+
+// Leaving your side from the Allegiance card: deserting (betrayal) or having been expelled (not).
+// Returns the new state and the turn text for the Game Master.
+export function leaveSide(state, deserted) {
+  const prev = state.allegiance.faction;
+  if (!FACTIONS[prev]) return { state, summary: "" };
+  const s = structuredClone(state);
+  const next = s.crew.length || s.fleet.length ? "own" : "independent";
+  switchSide(s, next, deserted);
+  const name = FACTIONS[prev].name;
+  const summary = deserted
+    ? `[ALLEGIANCE — resolved by the game] I desert the ${name} and betray my former comrades. I'm no longer one of them${next === "own" ? "; I lead my own crew now" : ""}. Narrate it and how they react; don't change my allegiance again.`
+    : `[ALLEGIANCE — resolved by the game] I've been expelled from the ${name}; I'm no longer one of them${next === "own" ? " and lead my own crew now" : ""}. Narrate where that leaves me; don't change my allegiance again.`;
+  return { state: s, summary };
 }

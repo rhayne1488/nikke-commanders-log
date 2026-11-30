@@ -1564,3 +1564,20 @@ test("killing a wanted foe pays their bounty like capturing does (if you can cla
   const wanted = fight(30000000); // a wanted pirate can't walk into a Marine base to cash it in
   assert.equal(wanted.combat.fate.reward, undefined);
 });
+
+test("leaving a side: plain-word AI changes stick, and the Allegiance buttons resolve it in the game", async () => {
+  const { factionId, leaveSide } = await import("./state.js");
+  const marine = () => { const s = migrate(newGame({ ...randomCharacter(), affiliation: "Pirate" })); s.allegiance = { faction: "marines", rank: "Captain", captain: "Garp", merit: 30 }; s.crew = []; s.fleet = []; return s; };
+  const s = marine();
+  assert.equal(factionId(s, "None"), "independent");
+  assert.equal(factionId(s, "The Marines"), "marines");
+  assert.equal(factionId(s, "Severed from the Marines"), "independent");
+  assert.equal(applyResult(s, { narration: "You are cast out.", allegiance_change: { faction: "None" } }, "x").allegiance.faction, "independent");
+  const expelled = leaveSide(s, false).state;
+  assert.equal(expelled.allegiance.faction, "independent");
+  assert.ok(!expelled.deeds.some((d) => d.kind === "betrayed"), "being expelled isn't betrayal");
+  const withCrew = marine(); withCrew.crew = [{ name: "Koby", role: "Crewmate", morale: 60, loyalty: 60, bounty: 0, power: 30, haki: {} }];
+  const deserted = leaveSide(withCrew, true).state;
+  assert.equal(deserted.allegiance.faction, "own");
+  assert.ok(deserted.deeds.some((d) => d.kind === "betrayed"));
+});

@@ -4,7 +4,7 @@ import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSION
 import { sideChat } from "./engine.js";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -228,8 +228,15 @@ export function CrewShip({ state, setState, act, busy }) {
               <button disabled={busy} onClick={() => act(`I report to my superior${a.captain ? ` ${a.captain}` : ""} and ask for my next mission.`)}>Ask for Orders</button>
               <button disabled={busy} onClick={() => act(`I request a promotion, presenting my achievements.`)}>Seek Promotion</button>
               <button className="op-danger" disabled={busy} onClick={() => {
-                if (window.confirm("Desert your side? This counts as betrayal and everyone will remember.")) act(`I desert the ${FACTIONS[a.faction]?.name} and betray my former comrades.`);
+                if (!window.confirm("Desert your side? This counts as betrayal and everyone will remember.")) return;
+                const { state: left, summary } = leaveSide(state, true);
+                act(summary, left);
               }}>Desert</button>
+              <button disabled={busy} title="If the story already threw you out, make it official." onClick={() => {
+                if (!window.confirm(`Mark yourself as no longer part of the ${FACTIONS[a.faction]?.name}?`)) return;
+                const { state: left, summary } = leaveSide(state, false);
+                act(summary, left);
+              }}>I've Been Expelled</button>
             </>
           )}
           {a.faction === "independent" && <button disabled={busy} onClick={() => act("I raise my own pirate flag and found my own crew.")}>Found Your Own Crew</button>}
