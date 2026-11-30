@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, RANDOM_FRUITS, WG_MEMBERS } from "./data/world.js";
-import { applyResult, clamp, controlOf, difficultyOf, isWarlord, powerOf, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
+import { applyResult, clamp, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -107,6 +107,8 @@ export function rollEvents(state, rng = Math.random) {
     hints.push("WORLD TICK: a week or more has passed. Add 1-2 news headlines about canon world events and move 1-3 canon characters (character_moves) as fits the story.");
     if (rng() < 0.6) { const r = spawnRumor(s, rng); if (r) hints.push(r); }
     const report = runFleetWeek(s, rng);
+    const emp = runEmperorWeek(s, rng);
+    report.push(...emp.lines); hints.push(...emp.hints);
     if (s.fleet.some((u) => u.order === "intel")) { const r = spawnRumor(s, rng); if (r) report.push("Your scouts report a Devil Fruit rumor."); if (r) hints.push(r); }
     if (report.length) {
       for (const line of report) s.news.push({ day: s.day, text: `Fleet: ${line}` });

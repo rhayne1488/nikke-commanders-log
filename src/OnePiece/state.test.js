@@ -1294,3 +1294,32 @@ test("bounties follow the canon scale: ~3B for a new Emperor, never past 6B", as
   assert.equal(old.player.bounty, t.player.bounty, "old 10B saves get squeezed once");
   assert.equal(migrate(old).player.bounty, old.player.bounty, "and only once");
 });
+
+test("bounty log, tribute, rival Emperors and peace talks", async () => {
+  const { runEmperorWeek, makePeace, atWarWithWG, peaceWait, awardVictory, claimSeats } = await import("./state.js");
+  let s = newGame(randomCharacter());
+  s.allegiance = { ...s.allegiance, faction: "own" };
+  s.player.bounty = 1500000000;
+  awardVictory(s, "Kaido", 94, 92);
+  assert.equal(s.bountyLog.at(-1).why, "Defeated Kaido");
+  claimSeats(s, "Shanks");
+  assert.ok(s.seats.emperor.includes(s.player.name));
+  // Tribute from ruled islands; a rival Emperor takes one when the dice say so.
+  s.control = { dawn: "own", syrup: "own" };
+  const before = s.player.berries;
+  const quiet = runEmperorWeek(s, () => 0.99);
+  assert.equal(s.player.berries - before, 20e6);
+  assert.equal(quiet.hints.length, 0);
+  const hit = runEmperorWeek(s, () => 0.1);
+  assert.match(hit.hints[0], /RIVAL EMPEROR/);
+  assert.equal(Object.keys(s.control).filter((l) => s.control[l] === "own").length, 1, "one island seized");
+  // War and peace.
+  s.deeds.push({ day: s.day, text: "Beat Issho", kind: "defeated", targets: ["Issho"], notoriety: 3, location: s.location });
+  assert.ok(atWarWithWG(s));
+  assert.equal(peaceWait(s), 7);
+  assert.ok(atWarWithWG(makePeace(s)), "no talks while the wounds are fresh");
+  s.day += 7;
+  const calm = makePeace(s);
+  assert.equal(atWarWithWG(calm), false);
+  assert.equal(atWarWithWG(migrate(calm)), false, "peace survives a save");
+});

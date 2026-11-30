@@ -335,6 +335,8 @@ export function migrate(raw) {
   }));
   if (s.crew.length) becomeCaptain(s);
   s.flagSeed = num(s.flagSeed);
+  s.wgPeaceDay = num(s.wgPeaceDay);
+  if (!Array.isArray(s.bountyLog)) s.bountyLog = [];
   for (const k of ["relations", "factions", "recruitTries", "fates", "enroute"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
   s.slotId = typeof s.slotId === "string" ? s.slotId : "";
@@ -409,6 +411,7 @@ export function applyResult(state, result, actionText) {
     // Bounties only go up: the AI sometimes repeats an older figure, which must not undo a raise.
     const next = Math.round(canonBounty(num(result.bounty)) / 1000) * 1000;
     if (next > p.bounty) {
+      logBounty(s, p.bounty, next, str(result.journal, 90) || actionText);
       s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
       p.bounty = next;
     }
@@ -1011,9 +1014,41 @@ export function callForHelp(state, name) {
 export const titlesOf = (s) => Object.entries(s.seats || {}).filter(([, list]) => list.includes(s.player.name)).map(([seat]) => seat);
 export const isWarlord = (s) => (s.seats?.warlord || []).includes(s.player.name);
 export const isEmperor = (s) => (s.seats?.emperor || []).includes(s.player.name);
-// War with the World Government: the player beat one of its people in the last 30 days.
-export const atWarWithWG = (s) => s.deeds.some((d) => d.kind === "defeated" && s.day - d.day <= 30
-  && d.targets.some((t) => WG_SIDE.has(findCharacter(t, s.era)?.faction)));
+// War with the World Government: the player beat one of its people in the last 30 days
+// (since the last peace deal).
+const lastWgStrike = (s) => Math.max(-Infinity, ...s.deeds.filter((d) => d.kind === "defeated" && d.day > num(s.wgPeaceDay)
+  && d.targets.some((t) => WG_SIDE.has(findCharacter(t, s.era)?.faction))).map((d) => d.day));
+export const atWarWithWG = (s) => s.day - lastWgStrike(s) <= 30;
+// Peace talks open once a week has passed without a new strike.
+export const peaceWait = (s) => Math.max(0, lastWgStrike(s) + 7 - s.day);
+export function makePeace(state) {
+  const s = structuredClone(state);
+  if (!isEmperor(s) || !atWarWithWG(s) || peaceWait(s) > 0) return s;
+  s.wgPeaceDay = s.day;
+  s.news.push({ day: s.day, text: `TRUCE! THE WORLD GOVERNMENT AND EMPEROR ${s.player.name.toUpperCase()} END HOSTILITIES.` });
+  return s;
+}
+// Weekly: islands you rule pay tribute; rival Emperors make moves against a player Emperor.
+export function runEmperorWeek(s, rng = Math.random) {
+  const lines = [], hints = [];
+  const mine = Object.keys(LOCATIONS).filter((l) => controlOf(s, l) === "own");
+  if (mine.length) {
+    const t = mine.length * (isEmperor(s) ? 10e6 : 5e6);
+    s.player.berries += t;
+    lines.push(`Your ${mine.length} island${mine.length > 1 ? "s" : ""} paid ฿${t.toLocaleString()} in tribute.`);
+  }
+  const rival = isEmperor(s) && rng() < 0.3 && s.seats.emperor.filter((n) => n !== s.player.name)[Math.floor(rng() * 3)];
+  const c = rival && findCharacter(rival, s.era);
+  if (c) {
+    if (mine.length && rng() < 0.4 && FACTIONS[c.faction]) {
+      const loc = mine[Math.floor(rng() * mine.length)];
+      s.control[loc] = c.faction;
+      s.news.push({ day: s.day, text: `${rival.toUpperCase()}'S CREW SEIZES ${LOCATIONS[loc].name.toUpperCase()} FROM EMPEROR ${s.player.name.toUpperCase()}!` });
+      hints.push(`RIVAL EMPEROR: ${rival}'s crew took ${LOCATIONS[loc].name} from the player (the game already changed control). Report it; the player can sail there to take it back.`);
+    } else hints.push(`RIVAL EMPEROR: ${rival} reacts to the player's rise in a way true to them (${c.personality}) — a messenger, a demand, a show of force near the player's waters, or a visit. Keep it a move, not a full war.`);
+  }
+  return { lines, hints };
+}
 // Emperors are a balancing power: the World Government leaves them alone unless at war.
 export const wgTruce = (s) => isEmperor(s) && !atWarWithWG(s);
 
@@ -1038,7 +1073,7 @@ export function claimSeats(s, defeated) {
   const canon = findCharacter(defeated, s.era);
   for (const seat of taken) {
     if (seat === "emperor") {
-      raiseBounty(s, BOUNTY_SOFT); // a new Emperor's poster: about ฿3B, like Luffy and Buggy
+      raiseBounty(s, BOUNTY_SOFT, "Became an Emperor of the Sea"); // a new Emperor's poster: about ฿3B, like Luffy and Buggy
       // Their territory is yours now.
       if (canon) for (const loc of Object.keys(LOCATIONS)) if (controlOf(s, loc) === canon.faction) s.control[loc] = "own";
       if (!s.allegiance.faction || s.allegiance.faction === "independent") s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain" };
@@ -1184,10 +1219,12 @@ export function victoryBounty(s, foe, foePower, myPower) {
   if (gap <= -15) return Math.round(fameB * 0.05);
   return Math.round(Math.max(base + fameB * 0.15, fameB * 0.7 - s.player.bounty));
 }
-export function raiseBounty(s, to) {
+const logBounty = (s, from, to, why) => { s.bountyLog = [...(s.bountyLog || []), { day: s.day, from, to, why: String(why || "").slice(0, 90) }].slice(-12); };
+export function raiseBounty(s, to, why = "") {
   const p = s.player;
   const next = Math.round(canonBounty(to) / 1000) * 1000;
   if (next <= p.bounty) return;
+  logBounty(s, p.bounty, next, why);
   s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
   p.bounty = next;
   for (const m of s.crew) m.bounty = Math.min(Math.max(m.bounty, Math.round(next * crewShare(s, m))), crewBountyCap(s));
@@ -1196,7 +1233,7 @@ export function awardVictory(s, foe, foePower, myPower) {
   if (isWorldGov(s)) { const merit = Math.round(foePower / 5) + (findCharacter(foe, s.era) ? 5 : 0); s.allegiance.merit += merit; return { merit }; }
   if (isWarlord(s)) return {};
   const add = victoryBounty(s, foe, foePower, myPower);
-  if (add > 0) raiseBounty(s, s.player.bounty + add);
+  if (add > 0) raiseBounty(s, s.player.bounty + add, `Defeated ${foe}`);
   return { bounty: add };
 }
 

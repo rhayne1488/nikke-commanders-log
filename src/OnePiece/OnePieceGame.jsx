@@ -571,6 +571,13 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             {isWorldGov(state) ? <>{["marines", "sword"].includes(state.allegiance.faction) ? "MARINE" : "AGENT"}<br /><b>{state.allegiance.rank || "Officer"}</b></> : <>WANTED<br /><b className="op-num">{berries(p.bounty)}</b></>}
             <small>Download poster</small>
           </button>
+          {state.bountyLog?.length > 0 && !isWorldGov(state) && (
+            <ul className="op-journal" aria-label="Why your bounty rose">
+              {[...state.bountyLog].reverse().slice(0, 5).map((b, i) => (
+                <li key={i}><b className="op-num">+{berries(b.to - b.from)}</b> <small className="op-muted">Day {b.day}</small><br /><small>{b.why}</small></li>
+              ))}
+            </ul>
+          )}
           <dl>
             <dt>Side</dt><dd>{state.allegiance.faction === "own" ? `Captain${state.crewName ? ` · ${state.crewName}` : ""}` : state.allegiance.faction === "independent" ? "No flag" : `${FACTIONS[state.allegiance.faction]?.name}${state.allegiance.rank ? ` · ${state.allegiance.rank}` : ""}`}</dd>
             <dt>Ship</dt><dd>{state.ship.name || state.ship.type} ({state.ship.hull}/{state.ship.maxHull})</dd>

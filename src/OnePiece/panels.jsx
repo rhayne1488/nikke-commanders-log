@@ -4,7 +4,7 @@ import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, RANKS, 
 import { sideChat } from "./engine.js";
 import { JollyRoger, PortraitArt, WikiPhoto } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, isEmperor, makePeace, peaceWait, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -168,9 +168,18 @@ export function CrewShip({ state, setState, act, busy }) {
             <figcaption className="op-row op-wrap">
               <small className="op-muted">Your Jolly Roger, drawn from {state.crewName ? "your crew's name" : "your name"}.</small>
               <button className="op-mini" onClick={() => setState({ ...state, flagSeed: (state.flagSeed || 0) + 1 })}>🎲 New Design</button>
+              <button className="op-mini" onClick={(e) => downloadCrewSheet(state, e.currentTarget.closest("figure").querySelector("svg"))}>⬇ Crew Sheet</button>
             </figcaption>
           </figure>
         )}
+        {isEmperor(state) && (atWarWithWG(state) ? (
+          <div className="op-row op-wrap">
+            <span className="op-bad">⚔ At war with the World Government</span>
+            <button disabled={busy || peaceWait(state) > 0} title={peaceWait(state) ? "They won't talk while the wounds are fresh" : ""} onClick={() =>
+              act("[TRUCE — resolved by the game] A World Government envoy and I agree to end hostilities. The Navy stands down; I remain an Emperor. Narrate the talks and the terms.", makePeace(state))
+            }>{peaceWait(state) ? `Truce talks in ${peaceWait(state)}d` : "🕊 Negotiate a Truce"}</button>
+          </div>
+        ) : <p className="op-good"><small>🕊 As an Emperor you're a balancing power: the World Government leaves you alone unless you strike it.</small></p>)}
         <div className="op-row op-wrap">
           {a.faction !== "own" && a.faction !== "independent" && (
             <>
@@ -340,6 +349,38 @@ export function downloadPoster(state) {
   a.href = cv.toDataURL("image/png");
   a.download = `${wg ? "marine-id" : "wanted"}-${p.name.replace(/[^\w-]+/g, "_")}.png`;
   a.click();
+}
+
+// A shareable card: flag, crew, combined bounty and fleet.
+export function downloadCrewSheet(state, flagSvg) {
+  const people = [{ name: state.player.name, role: "Captain", bounty: state.player.bounty }, ...state.crew];
+  const total = people.reduce((n, m) => n + (m.bounty || 0), 0);
+  const cv = document.createElement("canvas");
+  cv.width = 900; cv.height = 340 + Math.max(people.length, Math.min(state.fleet.length, 8)) * 30;
+  const g = cv.getContext("2d");
+  const draw = (img) => {
+    g.fillStyle = "#e9d8a6"; g.fillRect(0, 0, cv.width, cv.height);
+    g.strokeStyle = "#3d2b1f"; g.lineWidth = 8; g.strokeRect(16, 16, cv.width - 32, cv.height - 32);
+    if (img) g.drawImage(img, 40, 40, 330, 220);
+    g.fillStyle = "#3d2b1f"; g.font = "bold 44px Georgia, serif";
+    g.fillText((state.crewName || `${state.player.name}'s Crew`).slice(0, 22), 400, 95);
+    g.font = "26px Georgia, serif";
+    g.fillText(`Combined bounty: ฿${total.toLocaleString()}`, 400, 145);
+    g.fillText(`${people.length} aboard · ${state.fleet.length} fleet unit${state.fleet.length === 1 ? "" : "s"}`, 400, 185);
+    if (isEmperor(state)) g.fillText("Emperor of the Sea", 400, 225);
+    g.font = "22px Georgia, serif";
+    people.forEach((m, i) => g.fillText(`${m.name} — ${m.role} · ฿${(m.bounty || 0).toLocaleString()}`, 40, 310 + i * 30, 500));
+    state.fleet.slice(0, 8).forEach((u, i) => g.fillText(`⚓ ${u.name} (${u.size})`, 560, 310 + i * 30, 300));
+    const a = document.createElement("a");
+    a.href = cv.toDataURL("image/png");
+    a.download = `crew-${(state.crewName || state.player.name).replace(/[^\w-]+/g, "_")}.png`;
+    a.click();
+  };
+  if (!flagSvg) return draw(null);
+  const img = new Image();
+  img.onload = () => draw(img);
+  img.onerror = () => draw(null);
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(flagSvg))}`;
 }
 
 // A training day with the whole crew.
