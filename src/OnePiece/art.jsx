@@ -2,6 +2,7 @@
 // arrival at each location, and a portrait card for the first meeting with a famous character.
 import { useEffect, useRef, useState } from "react";
 import { CHARACTERS } from "./data/characters.js";
+import { PORTRAIT_TONE } from "./data/portraitTone.js";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
 import { useWikiImage } from "./wikiImages.js";
 import { RECIPES, SPRITE_H, SPRITE_W, spriteOf } from "./sprites.js";
@@ -121,7 +122,7 @@ export const isFeatured = (name) => Boolean(RECIPES[name] || STRONG.has(name));
 // The wiki picture redrawn as pixel art: drawn into a tiny canvas (a head-and-shoulders crop) and
 // scaled back up with hard pixel edges. The wiki doesn't allow reading the pixels (no CORS), so the
 // chunky, punchier look comes from the low resolution plus a CSS posterize filter, not pixel edits.
-function PixelPortrait({ url, alt, className, res, fallback }) {
+function PixelPortrait({ url, alt, className, res, fallback, tone = [1, 1] }) {
   const ref = useRef(null);
   const [broken, setBroken] = useState(false);
   useEffect(() => {
@@ -147,22 +148,55 @@ function PixelPortrait({ url, alt, className, res, fallback }) {
     return () => { img.onload = null; img.onerror = null; };
   }, [url, res]);
   if (broken) return fallback;
-  return <canvas ref={ref} className={`${className} op-pixelated`} role="img" aria-label={alt} />;
+  // Per-character exposure first, then the shared palette cut (CSS filters apply left to right).
+  const filter = `brightness(${tone[0]}) contrast(${tone[1]}) url(#op-posterize) saturate(1.25) contrast(1.08)`;
+  return <canvas ref={ref} className={`${className} op-pixelated`} style={{ filter }} role="img" aria-label={alt} />;
 }
 
 // A wiki picture with the drawn art as fallback (no picture on the wiki, offline, or it fails to load).
 // pixel: show it as a pixel-art portrait (story scenes) instead of the plain picture.
+// Tap any picture to see it big (a native dialog: Esc, the Close button or a tap anywhere closes it).
 export function WikiPhoto({ name, alt, className, fallback, pixel = false, res = 60 }) {
   const url = useWikiImage(name);
   const [broken, setBroken] = useState(false);
+  const [open, setOpen] = useState(false);
   if (!url || broken) return fallback;
-  if (pixel) return <PixelPortrait url={url} alt={alt} className={className} res={res} fallback={fallback} />;
-  return <img className={className} src={url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />;
+  const label = alt || name;
+  const big = url.replace(/scale-to-width-down\/\d+/, "scale-to-width-down/600");
+  return (
+    <>
+      <button type="button" className={`op-zoom ${className}`} aria-label={`Enlarge picture of ${label}`} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+        {pixel
+          ? <PixelPortrait url={url} alt={label} className="op-zoom-fill" res={res} fallback={fallback} tone={PORTRAIT_TONE[name]} />
+          : <img className="op-zoom-fill" src={url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />}
+      </button>
+      {open && (
+        <Lightbox label={label} onClose={() => setOpen(false)}>
+          {pixel
+            ? <PixelPortrait url={url} alt={label} className="op-lightbox-img" res={res} fallback={null} tone={PORTRAIT_TONE[name]} />
+            : <img className="op-lightbox-img" src={big} alt={label} referrerPolicy="no-referrer" />}
+        </Lightbox>
+      )}
+    </>
+  );
 }
 
-// Hidden SVG filter used by .op-pixelated: cuts each color channel to 6 levels, like a limited palette.
+function Lightbox({ label, onClose, children }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  const close = (e) => { e.stopPropagation(); ref.current?.close(); };
+  return (
+    <dialog ref={ref} className="op-lightbox" aria-label={label} onClose={onClose} onClick={close}>
+      {children}
+      <p>{label}</p>
+      <button type="button" onClick={close} autoFocus>Close</button>
+    </dialog>
+  );
+}
+
+// Hidden SVG filter used by .op-pixelated: cuts each color channel to 8 levels, like a limited palette.
 export function PixelFilters() {
-  const levels = "0 0.2 0.4 0.6 0.8 1";
+  const levels = "0 0.15 0.29 0.43 0.57 0.71 0.85 1"; // 8 even steps: no overall darkening of midtones
   return (
     <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
       <filter id="op-posterize" colorInterpolationFilters="sRGB">
