@@ -1547,3 +1547,20 @@ test("races fight differently: canon techniques and passives", async () => {
   };
   assert.ok(hitBy("lunarian") < hitBy("human"), `${hitBy("lunarian")} vs ${hitBy("human")}`);
 });
+
+test("killing a wanted foe pays their bounty like capturing does (if you can claim it)", async () => {
+  const { startCombat, decideFate } = await import("./combat.js");
+  const fight = (bounty) => {
+    let s = migrate(newGame({ ...randomCharacter(), affiliation: "Pirate" }));
+    s.player.bounty = bounty;
+    s = startCombat(s, { name: "Arlong", power: 30 }, "headon", () => 0.5);
+    s.combat.over = "won";
+    return decideFate(s, "kill", () => 0);
+  };
+  const free = fight(0);
+  assert.equal(free.fates.Arlong.status, "dead");
+  assert.equal(free.combat.fate.reward, 20000000);
+  assert.equal(free.player.berries, 5000 + 20000000);
+  const wanted = fight(30000000); // a wanted pirate can't walk into a Marine base to cash it in
+  assert.equal(wanted.combat.fate.reward, undefined);
+});
