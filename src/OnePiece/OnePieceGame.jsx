@@ -787,34 +787,65 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         </details>
         <details>
           <summary>Inventory ({p.items.length})</summary>
-          {Object.entries(p.gear || {}).map(([slot, id]) => SHOP.find((x) => x.id === id) && (
-            <p key={slot} className="op-inv-row"><span>🛡 <b>{SHOP.find((x) => x.id === id).name}</b> <small className="op-muted">equipped</small></span>
-              <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(unequipItem(state, slot))}>Unequip</button></p>
-          ))}
-          <ul>{[...new Set(p.items)].map((i) => {
-            const d = itemDef(i);
-            const n = p.items.filter((x) => x === i).length;
+          <div className="op-slots">
+            {[["weapon", "Weapon", "🗡️"], ["dial", "Dial", "🐚"], ["cuffs", "Cuffs", "⛓️"]].map(([slot, label, icon]) => {
+              const g = SHOP.find((x) => x.id === p.gear?.[slot]);
+              return (
+                <div key={slot} className={`op-slot${g ? "" : " op-slot-empty"}`} title={g?.desc || `No ${label.toLowerCase()} equipped`}>
+                  <span className="op-item-icon" aria-hidden="true">{g?.icon || icon}</span>
+                  <span className="op-slot-text"><small className="op-muted">{label}</small><b>{g?.name || "—"}</b></span>
+                  {g && <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(unequipItem(state, slot))}>Unequip</button>}
+                </div>
+              );
+            })}
+          </div>
+          {p.items.length === 0 && <p className="op-muted">Your bag is empty. Markets sell supplies; adventures turn up the rest.</p>}
+          {(() => {
+            const kind = (i) => (i.startsWith("Devil Fruit: ") ? 3 : !itemDef(i) ? 4 : itemDef(i).value ? 2 : itemDef(i).slot ? 1 : 0);
+            const groups = ["Supplies", "Spare Gear", "Treasure", "Devil Fruits", "Story Items"];
             const off = busy || !!state.combat;
-            return (
-            <li key={i} className="op-inv-row"><span title={d?.desc || ""}>{i}{n > 1 && <b className="op-num"> ×{n}</b>}</span><span>
-              {(d?.heal || d?.morale) && <button className="op-mini" disabled={off || (d.heal && p.hp >= p.maxHp)} onClick={() => setState(useItem(state, i).state)}>Use{d.heal ? ` (+${d.heal} HP)` : ""}</button>}
-              {d?.slot && <button className="op-mini" disabled={off} onClick={() => setState(equipItem(state, i))}>Equip</button>}
-              {!d && !i.startsWith("Devil Fruit: ") && <button className="op-mini" disabled={off} onClick={() => act(`I use my ${i}.`)}>Use</button>}
-              {sellPrice(i) > 0 && canShop(state) && <button className="op-mini" disabled={off} onClick={() => setState(sellItem(state, i))}>Sell {berries(sellPrice(i))}</button>}
-              <button className="op-mini" disabled={off} aria-label={`Drop ${i}`} onClick={() => window.confirm(`Throw away one ${i}?`) && setState(dropItem(state, i))}>✕</button>
-            </span>{i.startsWith("Devil Fruit: ") && (
-              <button className="op-mini" disabled={busy} onClick={() => {
-                const fruit = i.slice("Devil Fruit: ".length);
-                const warning = !p.fruit ? ""
-                  : !p.bodyKnown ? `You already ate the ${p.fruit}. Almost every body is torn apart by a second Devil Fruit — only rare ones like Blackbeard's survive, and you don't know which you have. Take the chance?`
-                  : p.multiFruit ? "" : "Doctors confirmed your body can't hold a second Devil Fruit. Eating it will kill you. Eat it anyway?";
-                if (warning && !window.confirm(warning)) return;
-                const { state: eaten, outcome } = eatFruit(state, fruit);
-                act(fruitSummary(outcome, fruit), eaten);
-              }}>Eat</button>
-            )}</li>
-            );
-          })}</ul>
+            const worth = p.items.filter((i) => itemDef(i)?.value).reduce((t, i) => t + sellPrice(i), 0);
+            return groups.map((title, g) => {
+              const list = [...new Set(p.items)].filter((i) => kind(i) === g);
+              if (!list.length) return null;
+              return (
+                <section key={title} className="op-bag">
+                  <h4>{title}{g === 2 && <small className="op-muted op-num"> · worth {berries(worth)}</small>}</h4>
+                  {list.map((i) => {
+                    const d = itemDef(i);
+                    const n = p.items.filter((x) => x === i).length;
+                    const fruit = i.startsWith("Devil Fruit: ") ? i.slice("Devil Fruit: ".length) : "";
+                    return (
+                      <div key={i} className="op-item">
+                        <span className="op-item-icon" aria-hidden="true">{d?.icon || (fruit ? "🍎" : "📜")}</span>
+                        <div className="op-item-body">
+                          <b>{fruit || i}{n > 1 && <span className="op-count op-num">×{n}</span>}</b>
+                          {d?.desc && <small className="op-muted">{d.desc}</small>}
+                          <div className="op-item-actions">
+                            {(d?.heal || d?.morale) && <button className="op-mini" disabled={off || (d.heal && p.hp >= p.maxHp)} onClick={() => setState(useItem(state, i).state)}>Use{d.heal ? ` · +${d.heal} HP` : ""}</button>}
+                            {d?.slot && <button className="op-mini" disabled={off} onClick={() => setState(equipItem(state, i))}>Equip</button>}
+                            {!d && !fruit && <button className="op-mini" disabled={off} onClick={() => act(`I use my ${i}.`)}>Use in Story</button>}
+                            {fruit && (
+                              <button className="op-mini" disabled={busy} onClick={() => {
+                                const warning = !p.fruit ? ""
+                                  : !p.bodyKnown ? `You already ate the ${p.fruit}. Almost every body is torn apart by a second Devil Fruit — only rare ones like Blackbeard's survive, and you don't know which you have. Take the chance?`
+                                  : p.multiFruit ? "" : "Doctors confirmed your body can't hold a second Devil Fruit. Eating it will kill you. Eat it anyway?";
+                                if (warning && !window.confirm(warning)) return;
+                                const { state: eaten, outcome } = eatFruit(state, fruit);
+                                act(fruitSummary(outcome, fruit), eaten);
+                              }}>Eat</button>
+                            )}
+                            {sellPrice(i) > 0 && canShop(state) && <button className="op-mini op-num" disabled={off} onClick={() => setState(sellItem(state, i))}>Sell {berries(sellPrice(i))}</button>}
+                            <button className="op-mini op-drop" disabled={off} aria-label={`Throw away one ${fruit || i}`} title="Throw away one" onClick={() => window.confirm(`Throw away one ${fruit || i}?`) && setState(dropItem(state, i))}>🗑</button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+              );
+            });
+          })()}
         </details>
         <p className={saveError ? "op-error" : "op-muted"} aria-live="polite"><small>{saveError || `Autosaved · Day ${state.day}`}</small></p>
       </aside>

@@ -1004,16 +1004,17 @@ export const difficultyOf = (s) => DIFFICULTIES.find((d) => d.id === s?.difficul
 
 // ── Market ──
 export const canShop = (s) => controlOf(s, s.location) !== null;
-export function buyItem(state, id) {
+export function buyItem(state, id, qty = 1) {
   const item = SHOP.find((x) => x.id === id);
+  const n = item?.slot || item?.instant ? 1 : clamp(Math.floor(num(qty)), 1, 99); // gear and feasts: one at a time
   if (!item) throw new Error("Unknown item.");
   if (!canShop(state)) throw new Error("There's no market on this island.");
   if (item.slot && (state.player.gear[item.slot] === id || state.player.items.includes(item.name))) throw new Error("You already have it.");
-  let s = spend(state, item.cost, item.name);
+  let s = spend(state, item.cost * n, n > 1 ? `${n} × ${item.name}` : item.name);
   if (item.instant) for (const m of s.crew) m.morale = clamp(m.morale + 15, 0, 100);
-  else s.player.items.push(item.name);
+  else for (let k = 0; k < n; k++) s.player.items.push(item.name);
   if (item.slot && !s.player.gear[item.slot]) s = equipItem(s, item.name); // first one of its kind: wear it
-  s.log = [...s.log, { role: "gm", text: `_${item.instant ? `You throw a ${item.name.toLowerCase()} — the crew is in high spirits!` : `Bought: **${item.name}**.`}_` }];
+  s.log = [...s.log, { role: "gm", text: `_${item.instant ? `You throw a ${item.name.toLowerCase()} — the crew is in high spirits!` : `Bought: **${n > 1 ? `${n} × ` : ""}${item.name}**.`}_` }];
   return s;
 }
 // ── Inventory: p.items is a list of names (a repeat is another of the same); worn gear lives in

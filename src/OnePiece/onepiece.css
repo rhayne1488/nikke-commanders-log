@@ -139,7 +139,31 @@
 .op-stages .op-done { background: #2a9d8f; color: #fff; }
 .op-stages .op-now { background: var(--op-gold); color: #07192e; font-weight: bold; }
 .op-root .op-mini { margin-left: 0.4rem; padding: 0.05rem 0.45rem; font-size: 0.8rem; }
-.op-root .op-inv-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem; margin: 0.2rem 0; }
+.op-slots { display: grid; gap: 0.3rem; margin: 0.4rem 0 0.6rem; }
+.op-slot { display: flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.45rem; border: 1px solid var(--op-gold); border-radius: 8px; background: #133a60; }
+.op-slot-empty { border-style: dashed; border-color: var(--op-line); background: transparent; opacity: 0.7; }
+.op-slot-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.15; }
+.op-slot-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-slot .op-mini { margin-left: 0; }
+.op-bag h4, .op-market h4 { margin: 0.7rem 0 0.3rem; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--op-gold); }
+.op-item { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.4rem 0.45rem; margin-bottom: 0.3rem; border: 1px solid var(--op-line); border-radius: 8px; background: #102f50; }
+.op-item-icon { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 6px; background: #07192e; font-size: 1.15rem; line-height: 1; }
+.op-item-body { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 0.1rem; overflow-wrap: anywhere; }
+.op-item-body small { line-height: 1.25; }
+.op-count { display: inline-block; margin-left: 0.35rem; padding: 0 0.35rem; border-radius: 999px; background: var(--op-gold); color: #07192e; font-size: 0.75rem; vertical-align: 1px; }
+.op-item-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.25rem; }
+.op-root .op-item-actions .op-mini { margin-left: 0; min-height: 1.9rem; touch-action: manipulation; }
+.op-root .op-item-actions .op-drop { margin-left: auto; }
+.op-item-buy { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+.op-stepper { display: inline-flex; align-items: stretch; }
+.op-root .op-stepper button { min-width: 1.9rem; min-height: 1.9rem; padding: 0; touch-action: manipulation; }
+.op-root .op-stepper button:first-child { border-radius: 6px 0 0 6px; }
+.op-root .op-stepper button:last-child { border-radius: 0 6px 6px 0; }
+.op-root .op-stepper input { width: 2.6rem; min-height: 1.9rem; padding: 0; text-align: center; border-radius: 0; border-left: 0; border-right: 0; -moz-appearance: textfield; }
+.op-stepper input::-webkit-outer-spin-button, .op-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.op-market .op-item { flex-wrap: wrap; }
+.op-market .op-item-buy { flex-direction: row; align-items: center; width: 100%; justify-content: flex-end; }
+.op-have { margin-left: 0.35rem; padding: 0 0.35rem; border: 1px solid var(--op-line); border-radius: 999px; font-size: 0.72rem; color: var(--op-muted); font-weight: normal; }
 .op-bounty { width: min(360px, 100%); text-align: center; font-family: Georgia, serif; }
 .op-root .op-poster-big, .op-poster-big { display: flex; overflow-wrap: anywhere; flex-direction: column; gap: 0.3rem; padding: 1rem; border-radius: 4px; }
 .op-poster-big > span { font-size: 2.6rem; font-weight: bold; letter-spacing: 0.15em; }

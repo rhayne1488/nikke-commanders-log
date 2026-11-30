@@ -199,6 +199,7 @@ const CREW_ACTIONS = [
 
 export function CrewShip({ state, setState, act, busy }) {
   const [msg, setMsg] = useState("");
+  const [qty, setQty] = useState({}); // market: how many of each to buy
   const a = state.allegiance;
   const ship = SHIPS.find((x) => x.id === state.ship.type);
   const tryBuy = (fn) => { try { setState(fn(state)); setMsg(""); } catch (e) { setMsg(e.message); } };
@@ -355,15 +356,42 @@ export function CrewShip({ state, setState, act, busy }) {
 
       <h3>Market</h3>
       <div className="op-card">
-        {canShop(state) ? SHOP.map((x) => {
-          const owned = x.slot && (state.player.gear[x.slot] === x.id || state.player.items.includes(x.name));
-          return (
-            <div key={x.id} className="op-shop">
-              <span><b>{x.name}</b> <small className="op-muted">{x.desc}</small></span>
-              {owned ? <span className="op-good">Owned</span> : <button onClick={() => tryBuy((s) => buyItem(s, x.id))}>{berries(x.cost)}</button>}
-            </div>
-          );
-        }) : <p className="op-muted">No market here — nobody runs this place.</p>}
+        {canShop(state) ? [["Supplies", SHOP.filter((x) => !x.slot)], ["Gear", SHOP.filter((x) => x.slot)]].map(([title, list]) => (
+          <section key={title} className="op-market">
+            <h4>{title}</h4>
+            {list.map((x) => {
+              const owned = x.slot && (state.player.gear[x.slot] === x.id || state.player.items.includes(x.name));
+              const stack = !x.slot && !x.instant;
+              const n = stack ? qty[x.id] || 1 : 1;
+              const have = state.player.items.filter((i) => i === x.name).length;
+              const setN = (v) => setQty({ ...qty, [x.id]: Math.max(1, Math.min(99, v)) });
+              return (
+                <div key={x.id} className="op-item">
+                  <span className="op-item-icon" aria-hidden="true">{x.icon}</span>
+                  <div className="op-item-body">
+                    <b>{x.name}{have > 0 && <span className="op-have op-num">have {have}</span>}</b>
+                    <small className="op-muted">{x.desc}</small>
+                  </div>
+                  <div className="op-item-buy">
+                    {owned ? <span className="op-good">Owned</span> : <>
+                      {stack && (
+                        <span className="op-stepper">
+                          <button aria-label={`One fewer ${x.name}`} disabled={n <= 1} onClick={() => setN(n - 1)}>−</button>
+                          <input type="number" inputMode="numeric" min="1" max="99" value={n} aria-label={`How many ${x.name}`} className="op-num"
+                            onChange={(e) => setN(parseInt(e.target.value, 10) || 1)} />
+                          <button aria-label={`One more ${x.name}`} disabled={n >= 99} onClick={() => setN(n + 1)}>+</button>
+                        </span>
+                      )}
+                      <button className="op-num" disabled={state.player.berries < x.cost * n} onClick={() => { tryBuy((s) => buyItem(s, x.id, n)); setN(1); }}>
+                        Buy {berries(x.cost * n)}
+                      </button>
+                    </>}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        )) : <p className="op-muted">No market here — nobody runs this place.</p>}
         <p className="op-error" aria-live="polite">{msg}</p>
       </div>
     </>

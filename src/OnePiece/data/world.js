@@ -438,27 +438,27 @@ export const DIFFICULTIES = [
 
 // ── Market (any island someone rules). ──
 export const SHOP = [
-  { id: "dendenmushi", name: "Den Den Mushi", cost: 500000, desc: "A snail phone. Call friends and allies you've met." },
-  { id: "meat", name: "Meat on the Bone", cost: 50000, desc: "Heals 20 HP. Usable in a fight.", heal: 20, fight: true },
-  { id: "medkit", name: "Medical Kit", cost: 200000, desc: "Heals 40 HP. Usable in a fight.", heal: 40, fight: true },
-  { id: "tonic", name: "Doctor's Tonic", cost: 2000000, desc: "Heals 100 HP. Usable in a fight.", heal: 100, fight: true },
-  { id: "smoke", name: "Smoke Bomb", cost: 400000, desc: "In a fight: escape for sure.", escape: true, fight: true },
-  { id: "sake", name: "Barrel of Sake", cost: 300000, desc: "Share it: +10 morale for the whole crew.", morale: 10 },
-  { id: "feast", name: "Crew Feast", cost: 1000000, desc: "A party on deck: +15 morale for the whole crew.", instant: true },
-  { id: "eternalpose", name: "Eternal Pose", cost: 1500000, desc: "Points forever to one island. Tell the story where you're headed." },
-  { id: "cutlass", name: "Fine Cutlass", cost: 1000000, desc: "Weapon: +5% damage.", slot: "weapon", dmg: 0.05 },
-  { id: "wazamono", name: "Wazamono-grade Sword", cost: 30000000, desc: "Weapon: +15% damage. A named blade.", slot: "weapon", dmg: 0.15 },
-  { id: "owazamono", name: "O Wazamono-grade Sword", cost: 150000000, desc: "Weapon: +25% damage. One of the great blades.", slot: "weapon", dmg: 0.25 },
-  { id: "impactdial", name: "Impact Dial", cost: 3000000, desc: "Skypiean shell: +2 to hit, +10% damage.", slot: "dial", dmg: 0.1, hit: 2 },
-  { id: "cuffs", name: "Seastone Cuffs", cost: 5000000, desc: "+15% to capture defeated foes.", slot: "cuffs" },
+  { id: "dendenmushi", icon: "🐌", name: "Den Den Mushi", cost: 500000, desc: "A snail phone. Call friends and allies you've met." },
+  { id: "meat", icon: "🍖", name: "Meat on the Bone", cost: 50000, desc: "Heals 20 HP. Usable in a fight.", heal: 20, fight: true },
+  { id: "medkit", icon: "🩹", name: "Medical Kit", cost: 200000, desc: "Heals 40 HP. Usable in a fight.", heal: 40, fight: true },
+  { id: "tonic", icon: "🧪", name: "Doctor's Tonic", cost: 2000000, desc: "Heals 100 HP. Usable in a fight.", heal: 100, fight: true },
+  { id: "smoke", icon: "💨", name: "Smoke Bomb", cost: 400000, desc: "In a fight: escape for sure.", escape: true, fight: true },
+  { id: "sake", icon: "🍶", name: "Barrel of Sake", cost: 300000, desc: "Share it: +10 morale for the whole crew.", morale: 10 },
+  { id: "feast", icon: "🎉", name: "Crew Feast", cost: 1000000, desc: "A party on deck: +15 morale for the whole crew.", instant: true },
+  { id: "eternalpose", icon: "🧭", name: "Eternal Pose", cost: 1500000, desc: "Points forever to one island. Tell the story where you're headed." },
+  { id: "cutlass", icon: "🗡️", name: "Fine Cutlass", cost: 1000000, desc: "Weapon: +5% damage.", slot: "weapon", dmg: 0.05 },
+  { id: "wazamono", icon: "⚔️", name: "Wazamono-grade Sword", cost: 30000000, desc: "Weapon: +15% damage. A named blade.", slot: "weapon", dmg: 0.15 },
+  { id: "owazamono", icon: "⚔️", name: "O Wazamono-grade Sword", cost: 150000000, desc: "Weapon: +25% damage. One of the great blades.", slot: "weapon", dmg: 0.25 },
+  { id: "impactdial", icon: "🐚", name: "Impact Dial", cost: 3000000, desc: "Skypiean shell: +2 to hit, +10% damage.", slot: "dial", dmg: 0.1, hit: 2 },
+  { id: "cuffs", icon: "⛓️", name: "Seastone Cuffs", cost: 5000000, desc: "+15% to capture defeated foes.", slot: "cuffs" },
 ];
 // Loot the story hands out. Not for sale; a market buys it at full value.
 export const TREASURE = [
-  { id: "coins", name: "Gold Coins", value: 1000000 },
-  { id: "jewels", name: "Jewels", value: 5000000 },
-  { id: "goldbar", name: "Gold Bar", value: 10000000 },
-  { id: "chest", name: "Treasure Chest", value: 30000000 },
-  { id: "crown", name: "Royal Crown", value: 50000000 },
+  { id: "coins", icon: "🪙", name: "Gold Coins", value: 1000000 },
+  { id: "jewels", icon: "💎", name: "Jewels", value: 5000000 },
+  { id: "goldbar", icon: "🧈", name: "Gold Bar", value: 10000000 },
+  { id: "chest", icon: "🧰", name: "Treasure Chest", value: 30000000 },
+  { id: "crown", icon: "👑", name: "Royal Crown", value: 50000000 },
 ];
 
 // ── The world's great seats per era. Beating a seat-holder in a fight can take their seat. ──

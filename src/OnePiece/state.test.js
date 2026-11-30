@@ -1656,3 +1656,14 @@ test("inventory: stacks, use, equip/unequip, sell, drop, fight items, and story 
   const ate = combatRound(fight, "item:Meat on the Bone", () => 0.99);
   assert.ok(!ate.player.items.includes("Meat on the Bone"));
 });
+
+test("market: buy several at once; gear and feasts stay one at a time", async () => {
+  const { buyItem } = await import("./state.js");
+  const s = { ...migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" })), location: "water7" };
+  s.player.items = []; s.player.gear = {}; s.player.berries = 1e6;
+  const b = buyItem(s, "medkit", 3);
+  assert.equal(b.player.items.filter((i) => i === "Medical Kit").length, 3);
+  assert.equal(b.player.berries, 1e6 - 600000);
+  assert.throws(() => buyItem(s, "medkit", 6), /1,200,000/, "can't afford all six");
+  assert.equal(buyItem({ ...s, player: { ...s.player, berries: 1e8 } }, "cutlass", 5).player.berries, 1e8 - 1e6, "gear: one");
+});
