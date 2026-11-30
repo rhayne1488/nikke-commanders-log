@@ -234,7 +234,13 @@ function StoryScene({ text, state }) {
   const casts = useMemo(() => beats.map((b) => castIn(b, rosterFor(state.era))), [beats, state.era]);
   const [i, setI] = useState(0);
   const [all, setAll] = useState(false);
-  if (all || beats.length < 2) return <ReactMarkdown>{text}</ReactMarkdown>;
+  if (beats.length < 2) return <ReactMarkdown>{text}</ReactMarkdown>;
+  if (all) return (
+    <>
+      <ReactMarkdown>{text}</ReactMarkdown>
+      <div className="op-row op-vn-ctrl"><button onClick={() => setAll(false)}>🎬 Scene View</button></div>
+    </>
+  );
   // Up to two people on the right: those named in this beat, else whoever was last named before it.
   const here = casts[i].filter((n) => !state.crew.some((m) => m.name === n)).slice(0, 2);
   const crewHere = casts[i].filter((n) => state.crew.some((m) => m.name === n)).slice(0, 2);
