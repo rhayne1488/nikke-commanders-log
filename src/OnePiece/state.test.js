@@ -1448,6 +1448,7 @@ test("portrait expressions follow the narration", async () => {
 test("bounty above 3B keeps rising after every win (was stuck at 5,171,860,000); merged threats lift the ceiling", async () => {
   const { awardVictory, bountyCeiling, intimidateCrew, squeezeBounty } = await import("./state.js");
   let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  s.allegiance.faction = "independent"; // a pirate: Marines earn merit instead of bounty
   s.player.bounty = 5171860000;
   const before = s.player.bounty;
   const r = awardVictory(s, "Charlotte Katakuri", 85, 90);
@@ -1467,6 +1468,7 @@ test("bounty above 3B keeps rising after every win (was stuck at 5,171,860,000);
   assert.ok(s.news.some((n) => /RE-RATES/.test(n.text)));
   // An alliance with an Emperor counts too.
   let t = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  t.allegiance.faction = "independent";
   t.player.bounty = 5.5e9;
   t = applyResult(t, { narration: "Shanks clasps your hand.", allies_gained: ["Shanks"] }, "ally");
   assert.ok(t.player.bounty > 5.5e9 && bountyCeiling(t) > 9e9);
