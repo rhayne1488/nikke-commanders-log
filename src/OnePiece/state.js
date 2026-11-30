@@ -50,14 +50,18 @@ export function canonName(name, era = "present") {
   const words = new Set(key.split(" "));
   // Every word of a roster name appears in what the AI wrote ("Black Leg Sanji" ⊇ "Sanji" fails on
   // "Vinsmoke", so also accept the roster name's last word when it's distinctive).
-  const hits = roster.filter((c) => {
-    const parts = nameKey(c.name).split(" ");
-    const roster = new Set(parts);
-    return parts.every((w) => words.has(w))
-      || (words.size >= 2 && [...words].every((w) => roster.has(w))) // "Trafalgar Law" ⊆ "Trafalgar D. Water Law"
-      || (parts.length > 1 && parts.at(-1).length > 3 && words.has(parts.at(-1)) && key.split(" ").length <= 4);
-  });
-  return hits.length === 1 ? hits[0].name : raw;
+  // Strongest matches first: "Buggy the Clown" is Buggy (every word of his name is there), not
+  // Caesar Clown (only his last name is).
+  const tiers = [
+    (parts) => parts.every((w) => words.has(w)),
+    (parts) => words.size >= 2 && [...words].every((w) => parts.includes(w)), // "Trafalgar Law" ⊆ "Trafalgar D. Water Law"
+    (parts) => parts.length > 1 && parts.at(-1).length > 3 && words.has(parts.at(-1)) && key.split(" ").length <= 4,
+  ];
+  for (const fits of tiers) {
+    const hits = roster.filter((c) => fits(nameKey(c.name).split(" ")));
+    if (hits.length) return hits.length === 1 ? hits[0].name : raw;
+  }
+  return raw;
 }
 
 export const findCharacter = (name, era = "present") => {
@@ -556,7 +560,7 @@ export function applyResult(state, result, actionText) {
     if (LOCATIONS[loc] && LOCATIONS[from] && from !== loc) sendOnTheWay(s, name, from, loc);
     else s.whereabouts[name] = loc;
   }
-  for (const name of strList(result.character_deaths)) s.whereabouts[name] = "deceased";
+  for (const name of strList(result.character_deaths)) s.whereabouts[canonName(name, s.era)] = "deceased";
   if (result.rival_seen === true && s.rival) s.rival.seen = true;
 
   // Quests: completing one earns the giver's trust automatically; failing costs it.

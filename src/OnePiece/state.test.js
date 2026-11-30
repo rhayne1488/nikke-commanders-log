@@ -1667,3 +1667,12 @@ test("market: buy several at once; gear and feasts stay one at a time", async ()
   assert.throws(() => buyItem(s, "medkit", 6), /1,200,000/, "can't afford all six");
   assert.equal(buyItem({ ...s, player: { ...s.player, berries: 1e8 } }, "cutlass", 5).player.berries, 1e8 - 1e6, "gear: one");
 });
+
+test("loose names: 'Buggy the Clown' is Buggy, not a new person (Caesar Clown only shares a word)", async () => {
+  const { canonName } = await import("./state.js");
+  assert.equal(canonName("Buggy the Clown"), "Buggy");
+  assert.equal(canonName("Clown"), "Caesar Clown");
+  assert.equal(canonName("Trafalgar Law"), "Trafalgar D. Water Law");
+  const s = migrate({ ...newGame({ ...randomCharacter(), race: "human" }), present: ["Buggy the Clown", "Buggy"] });
+  assert.deepEqual(s.present, ["Buggy"], "old saves merge the duplicate on load");
+});
