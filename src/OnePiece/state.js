@@ -1428,7 +1428,8 @@ export function mergeThreat(s, name, what) {
 
 // ── Mood pictures the player chose for a character (wiki images only) ──
 const PICK_MOODS = ["neutral", "happy", "angry", "sad", "surprised"];
-const okPick = (v) => typeof v === "string" && (/^File:[^<>|[\]{}\n]{1,200}$/.test(v) || /^https:\/\/static\.wikia\.nocookie\.net\/onepiece\/images\/[^\s"'<>]{1,400}$/.test(v));
+// A wiki file title, an https image link from any site, or a pasted/uploaded picture ("local:<id>").
+const okPick = (v) => typeof v === "string" && (/^File:[^<>|[\]{}\n]{1,200}$/.test(v) || /^https:\/\/[^\s"'<>]{4,600}$/.test(v) || /^local:[a-z0-9]{6,40}$/.test(v));
 function cleanPicks(picks) {
   const out = {};
   for (const [name, moods] of Object.entries(picks && typeof picks === "object" ? picks : {})) {
@@ -1440,9 +1441,11 @@ function cleanPicks(picks) {
 // Turns what the player pasted (a wiki file page link, an image link, or "File:...") into a pick.
 export function parsePictureLink(text) {
   const t = String(text || "").trim();
-  const page = t.match(/fandom\.com\/wiki\/(File:[^?#]+)/i);
-  const pick = page ? decodeURIComponent(page[1]).replace(/_/g, " ") : /^file:/i.test(t) ? `File:${t.slice(5).trim()}` : t.split("?")[0];
-  if (!okPick(pick)) throw new Error("Paste a link to a picture on the One Piece Wiki (onepiece.fandom.com).");
+  // Wiki links: a file page (/wiki/File:X), or a picture opened on an article (?file=X).
+  const page = t.match(/fandom\.com\/wiki\/(File:[^?#]+)/i) || t.match(/fandom\.com\/.*[?&]file=([^&#]+)/i);
+  const wikiFile = page && `File:${decodeURIComponent(page[1]).replace(/^File:/i, "").replace(/_/g, " ")}`;
+  const pick = wikiFile || (/^file:/i.test(t) ? `File:${t.slice(5).trim()}` : t);
+  if (!okPick(pick)) throw new Error("Paste a picture, or a link to one (starting with https://).");
   return pick;
 }
 export function setPortraitPick(state, name, mood, link) {

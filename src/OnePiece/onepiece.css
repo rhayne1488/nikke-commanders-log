@@ -349,3 +349,5 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 .op-pics-img { width: 72px; height: 90px; }
 .op-pics-edit { flex: 1; min-width: 0; }
 .op-pics-edit input { flex: 1; min-width: 0; }
+.op-file { position: relative; cursor: pointer; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, .08); }
+.op-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }

@@ -12,6 +12,7 @@ import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { DrawnPortrait, PickedPhoto, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
 import { MOODS, hasPortrait } from "./portraits.js";
 import { MOOD_IMAGES } from "./data/moodImages.js";
+import { saveImage } from "./localImages.js";
 import { castIn, moodOf, splitBeats } from "./story.js";
 import { LOOK, SPRITE_H, SPRITE_W, cleanLook, shipPaths } from "./sprites.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
@@ -291,12 +292,18 @@ function PicturePicker({ name, state, setState, onClose }) {
   const save = (mood, link) => {
     try { setState(setPortraitPick(state, name, mood, link)); setDrafts((d) => ({ ...d, [mood]: "" })); setError(""); } catch (e) { setError(e.message); }
   };
+  // A copied picture pasted into the box, or one chosen from the device, is stored on this device.
+  const keep = (mood, file) => saveImage(file).then((pick) => save(mood, pick)).catch((e) => setError(e.message));
+  const onPaste = (mood) => (e) => {
+    const img = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
+    if (img) { e.preventDefault(); keep(mood, img.getAsFile()); }
+  };
   const wiki = `https://onepiece.fandom.com/wiki/${encodeURIComponent(name.replace(/ /g, "_"))}/Gallery`;
   return (
     <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-pics-title" onClick={(e) => e.stopPropagation()}>
       <div className="op-modal-body op-pics">
         <div className="op-row-between"><h2 id="op-pics-title">Pictures: {name}</h2><button onClick={onClose}>Close</button></div>
-        <p className="op-muted"><small>Pick a picture for each mood. Open an image on the <a href={wiki} target="_blank" rel="noreferrer">One Piece Wiki</a>, copy its link, and paste it here. Moods without a picture use the portrait.</small></p>
+        <p className="op-muted"><small>Pick a picture for each mood: paste a copied picture or a link to one, or choose one from your device with 📁. The <a href={wiki} target="_blank" rel="noreferrer">One Piece Wiki gallery</a> is a good place to look. Pasted and uploaded pictures stay on this device. Moods without a picture use the portrait.</small></p>
         {error && <p className="op-error" role="alert">{error}</p>}
         {MOODS.map((mood) => {
           const mine = state.portraitPicks?.[name]?.[mood];
@@ -307,8 +314,9 @@ function PicturePicker({ name, state, setState, onClose }) {
               <div className="op-pics-edit">
                 <b>{mood[0].toUpperCase() + mood.slice(1)}</b>{!mine && current && <small className="op-muted"> · suggested</small>}
                 <div className="op-row">
-                  <input aria-label={`Link for ${name} ${mood}`} name={`op-pic-${mood}`} autoComplete="off" value={drafts[mood] || ""} placeholder="Paste a wiki image link" onChange={(e) => setDrafts((d) => ({ ...d, [mood]: e.target.value }))} />
+                  <input aria-label={`Picture or link for ${name} ${mood}`} name={`op-pic-${mood}`} autoComplete="off" value={drafts[mood] || ""} placeholder="Paste a picture or link" onPaste={onPaste(mood)} onChange={(e) => setDrafts((d) => ({ ...d, [mood]: e.target.value }))} />
                   <button className="op-mini" disabled={!drafts[mood]} onClick={() => save(mood, drafts[mood])}>Save</button>
+                  <label className="op-mini op-file" title="Choose a picture from this device">📁<input type="file" accept="image/*" aria-label={`Choose a picture for ${name} ${mood}`} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) keep(mood, f); }} /></label>
                   {mine && <button className="op-mini op-ghost" onClick={() => save(mood, "")}>Clear</button>}
                 </div>
               </div>

@@ -1485,14 +1485,18 @@ test("mood pictures: wiki links become picks; anything else is refused; bad save
   assert.equal(parsePictureLink("https://onepiece.fandom.com/wiki/File:Nami_Furious_with_Brook.png"), "File:Nami Furious with Brook.png");
   assert.equal(parsePictureLink("File:Nami Crying.png"), "File:Nami Crying.png");
   assert.match(parsePictureLink("https://static.wikia.nocookie.net/onepiece/images/a/ab/Nami.png/revision/latest?cb=1"), /^https:\/\/static\.wikia\.nocookie\.net\//);
-  assert.throws(() => parsePictureLink("https://evil.example/x.png"), /One Piece Wiki/);
-  assert.throws(() => parsePictureLink("javascript:alert(1)"), /One Piece Wiki/);
+  assert.equal(parsePictureLink("https://onepiece.fandom.com/wiki/Nami?file=Nami_Crying_in_Luffy%27s_Arms.png"), "File:Nami Crying in Luffy's Arms.png");
+  assert.equal(parsePictureLink("https://i.example.com/nami.png"), "https://i.example.com/nami.png"); // any site's picture
+  assert.equal(parsePictureLink("local:abc123def"), "local:abc123def"); // a pasted/uploaded picture
+  assert.throws(() => parsePictureLink("javascript:alert(1)"), /https/);
+  assert.throws(() => parsePictureLink("http://insecure.example/a.png"), /https/);
+  assert.throws(() => parsePictureLink('https://x.com/a.png" onerror="x'), /https/);
   let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
   s = setPortraitPick(s, "Nami", "angry", "https://onepiece.fandom.com/wiki/File:Nami_Furious_with_Brook.png");
   assert.equal(s.portraitPicks.Nami.angry, "File:Nami Furious with Brook.png");
   s = setPortraitPick(s, "Nami", "angry", "");
   assert.equal(s.portraitPicks.Nami, undefined);
-  const loaded = migrate({ ...s, portraitPicks: { Nami: { happy: "https://evil.example/a.png", sad: "File:Ok.png", bogus: "File:x.png" } } });
+  const loaded = migrate({ ...s, portraitPicks: { Nami: { happy: "javascript:alert(1)", sad: "File:Ok.png", bogus: "File:x.png" } } });
   assert.deepEqual(loaded.portraitPicks, { Nami: { sad: "File:Ok.png" } });
 });
 
