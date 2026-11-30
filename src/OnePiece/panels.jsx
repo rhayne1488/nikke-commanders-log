@@ -4,7 +4,7 @@ import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSION
 import { sideChat } from "./engine.js";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, itemDef, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -106,6 +106,15 @@ export function Combat({ state, setState, onFinish, busy }) {
                 </button>
               ))}
             </div>
+            {[...new Set(p.items)].some((i) => itemDef(i)?.fight) && (
+              <div className="op-moves">
+                {[...new Set(p.items)].filter((i) => itemDef(i)?.fight).map((i) => (
+                  <button key={i} title={itemDef(i).desc} disabled={itemDef(i).heal && p.hp >= p.maxHp} onClick={() => setState(combatRound(state, `item:${i}`))}>
+                    🎒 {i}<small>×{p.items.filter((x) => x === i).length} · {itemDef(i).heal ? `+${itemDef(i).heal} HP` : "escape"}</small>
+                  </button>
+                ))}
+              </div>
+            )}
           </>
         )}
         {!c.over && c.oppPower - powerOf(p) >= 15 && <p className="op-error">They're far stronger than you. Fleeing is no shame.</p>}
@@ -347,11 +356,11 @@ export function CrewShip({ state, setState, act, busy }) {
       <h3>Market</h3>
       <div className="op-card">
         {canShop(state) ? SHOP.map((x) => {
-          const owned = x.slot && state.player.gear[x.slot] === x.id;
+          const owned = x.slot && (state.player.gear[x.slot] === x.id || state.player.items.includes(x.name));
           return (
             <div key={x.id} className="op-shop">
               <span><b>{x.name}</b> <small className="op-muted">{x.desc}</small></span>
-              {owned ? <span className="op-good">Equipped</span> : <button onClick={() => tryBuy((s) => buyItem(s, x.id))}>{berries(x.cost)}</button>}
+              {owned ? <span className="op-good">Owned</span> : <button onClick={() => tryBuy((s) => buyItem(s, x.id))}>{berries(x.cost)}</button>}
             </div>
           );
         }) : <p className="op-muted">No market here — nobody runs this place.</p>}

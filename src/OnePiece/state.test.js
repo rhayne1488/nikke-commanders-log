@@ -915,7 +915,7 @@ test("Haki trials: win to level up, lose to drop back; never deadly", async () =
 
 test("crew fight beside you; villains rise again in phases; gear helps", async () => {
   const { startCombat, combatRound, fateChance } = await import("./combat.js");
-  const { buyItem, gearBonus, applyMedkit } = await import("./state.js");
+  const { buyItem, gearBonus, useItem } = await import("./state.js");
   let s = { ...newGame({ ...randomCharacter(), race: "human" }), location: "water7" };
   s = applyResult(s, { narration: "x", crew_join: [{ name: "Roronoa Zoro" }, { name: "Usopp" }, { name: "Nami" }] }, "a");
   const c = startCombat(s, { name: "Foe", power: 40 });
@@ -938,7 +938,7 @@ test("crew fight beside you; villains rise again in phases; gear helps", async (
   const wonPlain = startCombat(rich, { name: "Foe", power: 40 });
   const asWon = (x) => ({ ...x, combat: { ...x.combat, over: "won" } });
   assert.equal(fateChance(asWon(won), "capture") - fateChance(asWon(wonPlain), "capture"), 15);
-  const healed = applyMedkit(buyItem(rich, "medkit"));
+  const healed = useItem(buyItem(rich, "medkit"), "Medical Kit").state;
   assert.equal(healed.player.hp, 90);
   const partied = buyItem(rich, "feast");
   assert.ok(partied.crew.every((m, i) => m.morale === Math.min(100, rich.crew[i].morale + 15)));
@@ -1625,4 +1625,34 @@ test("defying the World Government raises your bounty even without a fight", asy
   const m = applyResult(marine, { narration: "x", deeds: [{ text: "Secretly sabotaged a Marine base", kind: "other", notoriety: 2 }] }, "a");
   assert.equal(m.player.bounty, 0);
   assert.ok(m.hiddenBounty >= 50000000, "a Marine's sabotage goes on the hidden record");
+});
+
+test("inventory: stacks, use, equip/unequip, sell, drop, fight items, and story items get catalog names", async () => {
+  const { itemDef, useItem, equipItem, unequipItem, sellItem, dropItem, buyItem, sellPrice } = await import("./state.js");
+  const { combatRound } = await import("./combat.js");
+  const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", fruit: "" }));
+  s.player.items = []; s.player.gear = {}; s.player.berries = 1e8; s.player.hp = 10;
+  const got = applyResult(s, { narration: "x", items_gained: ["medical kit", "Medical Kit", "Gold Bar", "Old Map"] }, "a");
+  assert.deepEqual(got.player.items, ["Medical Kit", "Medical Kit", "Gold Bar", "Old Map"]);
+  assert.equal(applyResult(got, { narration: "x", items_lost: ["Medical Kit"] }, "a").player.items.filter((i) => i === "Medical Kit").length, 1, "a loss takes one");
+  const used = useItem(got, "Medical Kit").state;
+  assert.equal(used.player.hp, 50);
+  assert.equal(used.player.items.filter((i) => i === "Medical Kit").length, 1);
+  const bought = buyItem(got, "cutlass");
+  assert.equal(bought.player.gear.weapon, "cutlass", "first weapon is worn");
+  const swapped = equipItem(buyItem(bought, "wazamono"), "Wazamono-grade Sword");
+  assert.equal(swapped.player.gear.weapon, "wazamono");
+  assert.ok(swapped.player.items.includes("Fine Cutlass"), "the old one goes back in the bag");
+  assert.ok(unequipItem(swapped, "weapon").player.items.includes("Wazamono-grade Sword"));
+  assert.equal(sellPrice("Gold Bar"), 1e7);
+  const market = { ...got, location: "water7" };
+  assert.equal(sellItem(market, "Gold Bar").player.berries, got.player.berries + 1e7);
+  assert.throws(() => sellItem({ ...got, location: "laughtale" }, "Gold Bar"), /no market/);
+  assert.throws(() => sellItem(market, "Old Map"), /buy that/);
+  assert.ok(!dropItem(got, "Old Map").player.items.includes("Old Map"));
+  assert.equal(itemDef("old map"), null);
+  const fight = { ...got, player: { ...got.player, items: ["Smoke Bomb", "Meat on the Bone"] }, combat: { opponent: "Some Thug", oppHp: 50, oppMaxHp: 50, oppPower: 5, round: 1, log: [], xp: 1, intent: "attack" } };
+  assert.equal(combatRound(fight, "item:Smoke Bomb", () => 0.5).combat.over, "fled");
+  const ate = combatRound(fight, "item:Meat on the Bone", () => 0.99);
+  assert.ok(!ate.player.items.includes("Meat on the Bone"));
 });

@@ -19,7 +19,7 @@ import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downl
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, applyMedkit, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, itemDef, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -786,11 +786,23 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </dl>
         </details>
         <details>
-          <summary>Items ({p.items.length})</summary>
-          <ul>{p.items.map((i, n) => (
-            <li key={n}>{i}{i === "Medical Kit" && p.hp < p.maxHp && (
-              <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(applyMedkit(state))}>Use (+40 HP)</button>
-            )}{i.startsWith("Devil Fruit: ") && (
+          <summary>Inventory ({p.items.length})</summary>
+          {Object.entries(p.gear || {}).map(([slot, id]) => SHOP.find((x) => x.id === id) && (
+            <p key={slot} className="op-inv-row"><span>🛡 <b>{SHOP.find((x) => x.id === id).name}</b> <small className="op-muted">equipped</small></span>
+              <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(unequipItem(state, slot))}>Unequip</button></p>
+          ))}
+          <ul>{[...new Set(p.items)].map((i) => {
+            const d = itemDef(i);
+            const n = p.items.filter((x) => x === i).length;
+            const off = busy || !!state.combat;
+            return (
+            <li key={i} className="op-inv-row"><span title={d?.desc || ""}>{i}{n > 1 && <b className="op-num"> ×{n}</b>}</span><span>
+              {(d?.heal || d?.morale) && <button className="op-mini" disabled={off || (d.heal && p.hp >= p.maxHp)} onClick={() => setState(useItem(state, i).state)}>Use{d.heal ? ` (+${d.heal} HP)` : ""}</button>}
+              {d?.slot && <button className="op-mini" disabled={off} onClick={() => setState(equipItem(state, i))}>Equip</button>}
+              {!d && !i.startsWith("Devil Fruit: ") && <button className="op-mini" disabled={off} onClick={() => act(`I use my ${i}.`)}>Use</button>}
+              {sellPrice(i) > 0 && canShop(state) && <button className="op-mini" disabled={off} onClick={() => setState(sellItem(state, i))}>Sell {berries(sellPrice(i))}</button>}
+              <button className="op-mini" disabled={off} aria-label={`Drop ${i}`} onClick={() => window.confirm(`Throw away one ${i}?`) && setState(dropItem(state, i))}>✕</button>
+            </span>{i.startsWith("Devil Fruit: ") && (
               <button className="op-mini" disabled={busy} onClick={() => {
                 const fruit = i.slice("Devil Fruit: ".length);
                 const warning = !p.fruit ? ""
@@ -801,7 +813,8 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
                 act(fruitSummary(outcome, fruit), eaten);
               }}>Eat</button>
             )}</li>
-          ))}</ul>
+            );
+          })}</ul>
         </details>
         <p className={saveError ? "op-error" : "op-muted"} aria-live="polite"><small>{saveError || `Autosaved · Day ${state.day}`}</small></p>
       </aside>

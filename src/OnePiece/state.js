@@ -6,7 +6,7 @@ import { cleanLook } from "./sprites.js";
 import { castIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -480,9 +480,12 @@ export function applyResult(state, result, actionText) {
     if (d < 0 || (k === "conqueror" && p.haki.conqueror === 0)) p.haki[k] = clamp(p.haki[k] + d, 0, 5);
   }
 
-  p.items.push(...strList(result.items_gained).map((x) => x.slice(0, 80)));
-  const lost = new Set(strList(result.items_lost).map((x) => x.toLowerCase()));
-  p.items = p.items.filter((i) => !lost.has(i.toLowerCase()));
+  // Known items get their catalog name ("medical kit" → "Medical Kit") so they work; each loss takes one.
+  p.items.push(...strList(result.items_gained).map((x) => itemDef(x)?.name || x.slice(0, 80)));
+  for (const x of strList(result.items_lost)) {
+    const i = p.items.findIndex((it) => it.toLowerCase() === (itemDef(x)?.name || x).toLowerCase());
+    if (i >= 0) p.items.splice(i, 1);
+  }
 
   const leaving = new Set(strList(result.crew_leave).map((x) => canonName(x, s.era).toLowerCase()));
   s.crew = s.crew.filter((m) => !leaving.has(m.name.toLowerCase()));
@@ -1005,20 +1008,64 @@ export function buyItem(state, id) {
   const item = SHOP.find((x) => x.id === id);
   if (!item) throw new Error("Unknown item.");
   if (!canShop(state)) throw new Error("There's no market on this island.");
-  if (item.slot && state.player.gear[item.slot] === id) throw new Error("You already have it.");
-  const s = spend(state, item.cost, item.name);
+  if (item.slot && (state.player.gear[item.slot] === id || state.player.items.includes(item.name))) throw new Error("You already have it.");
+  let s = spend(state, item.cost, item.name);
   if (item.instant) for (const m of s.crew) m.morale = clamp(m.morale + 15, 0, 100);
-  else if (item.slot) s.player.gear[item.slot] = id;
   else s.player.items.push(item.name);
+  if (item.slot && !s.player.gear[item.slot]) s = equipItem(s, item.name); // first one of its kind: wear it
   s.log = [...s.log, { role: "gm", text: `_${item.instant ? `You throw a ${item.name.toLowerCase()} — the crew is in high spirits!` : `Bought: **${item.name}**.`}_` }];
   return s;
 }
-export function applyMedkit(state) {
+// ── Inventory: p.items is a list of names (a repeat is another of the same); worn gear lives in
+// p.gear (slot → id) instead. Catalog items do things; anything else is a story item.
+export const itemDef = (name) => {
+  const n = String(name || "").trim().toLowerCase();
+  return SHOP.find((x) => x.name.toLowerCase() === n) || TREASURE.find((x) => x.name.toLowerCase() === n) || null;
+};
+export const sellPrice = (name) => { const d = itemDef(name); return d ? d.value || Math.round(d.cost / 2) : 0; };
+// Uses one consumable outside a fight (heal / crew morale). Returns { state, text }.
+export function useItem(state, name) {
+  const d = itemDef(name);
+  if (!d || !(d.heal || d.morale) || !state.player.items.includes(d.name)) return { state, text: "" };
   const s = structuredClone(state);
-  const i = s.player.items.indexOf("Medical Kit");
-  if (i < 0) return state;
+  s.player.items.splice(s.player.items.indexOf(d.name), 1);
+  if (d.heal) s.player.hp = Math.min(s.player.maxHp, s.player.hp + d.heal);
+  if (d.morale) for (const m of s.crew) m.morale = clamp(m.morale + d.morale, 0, 100);
+  return { state: s, text: d.heal ? `+${d.heal} HP` : `+${d.morale} crew morale` };
+}
+export function equipItem(state, name) {
+  const d = itemDef(name);
+  if (!d?.slot || !state.player.items.includes(d.name)) return state;
+  const s = structuredClone(state);
+  const p = s.player;
+  p.items.splice(p.items.indexOf(d.name), 1);
+  const old = SHOP.find((x) => x.id === p.gear[d.slot]);
+  if (old) p.items.push(old.name);
+  p.gear[d.slot] = d.id;
+  return s;
+}
+export function unequipItem(state, slot) {
+  const old = SHOP.find((x) => x.id === state.player.gear?.[slot]);
+  if (!old) return state;
+  const s = structuredClone(state);
+  delete s.player.gear[slot];
+  s.player.items.push(old.name);
+  return s;
+}
+export function sellItem(state, name) {
+  if (!canShop(state)) throw new Error("There's no market on this island.");
+  const i = state.player.items.indexOf(name);
+  if (i < 0 || !sellPrice(name)) throw new Error("Nobody here will buy that.");
+  const s = structuredClone(state);
   s.player.items.splice(i, 1);
-  s.player.hp = Math.min(s.player.maxHp, s.player.hp + 40);
+  s.player.berries += sellPrice(name);
+  return s;
+}
+export function dropItem(state, name) {
+  const i = state.player.items.indexOf(name);
+  if (i < 0) return state;
+  const s = structuredClone(state);
+  s.player.items.splice(i, 1);
   return s;
 }
 // Gear bonuses used in combat.

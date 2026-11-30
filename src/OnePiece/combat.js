@@ -3,7 +3,7 @@
 import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
 import { CANON_FRUITS, FACTIONS } from "./data/world.js";
-import { HAKI_KEYS, addHakiXp, isAway, awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
+import { HAKI_KEYS, addHakiXp, isAway, awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(60 + power * 1.5);
@@ -133,7 +133,7 @@ export function combatRound(state, moveId, rng = Math.random) {
   const pPow = powerOf(pl);
   const log = [];
   const tech = moveId.startsWith("tech:") ? knownTechniques(s).find((t) => t.name === moveId.slice(5)) : null;
-  const move = tech ? { label: tech.name } : MOVES.find((m) => m.id === moveId);
+  const move = tech ? { label: tech.name } : moveId.startsWith("item:") ? { label: moveId.slice(5) } : MOVES.find((m) => m.id === moveId);
   if (!move || (move.needs && !move.needs(pl)) || (tech && (c.used[tech.name] || 0) >= tech.uses)) return state;
 
   if (moveId === "flee") {
@@ -143,6 +143,15 @@ export function combatRound(state, moveId, rng = Math.random) {
   } else if (moveId === "conqueror" && pPow >= c.oppPower + (pl.haki.conqueror >= 3 ? 10 : 20)) {
     log.push(`Your will crashes over ${c.opponent} — they collapse, foaming at the mouth!`);
     c.oppHp = 0;
+  } else if (moveId.startsWith("item:")) {
+    // Using an item takes your turn; they still get to swing.
+    const d = itemDef(moveId.slice(5));
+    const i = d?.fight ? pl.items.indexOf(d.name) : -1;
+    if (i >= 0) {
+      pl.items.splice(i, 1);
+      if (d.escape) { log.push(`You hurl the ${d.name} — by the time the smoke clears, you're gone!`); c.over = "fled"; }
+      else { pl.hp = Math.min(pl.maxHp, pl.hp + d.heal); log.push(`You use the ${d.name}: +${d.heal} HP.`); }
+    }
   } else if (moveId === "defend") {
     pl.hp = Math.min(pl.maxHp, pl.hp + 3);
     log.push("You brace yourself and catch your breath.");

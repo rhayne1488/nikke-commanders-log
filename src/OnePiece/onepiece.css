@@ -139,6 +139,7 @@
 .op-stages .op-done { background: #2a9d8f; color: #fff; }
 .op-stages .op-now { background: var(--op-gold); color: #07192e; font-weight: bold; }
 .op-root .op-mini { margin-left: 0.4rem; padding: 0.05rem 0.45rem; font-size: 0.8rem; }
+.op-root .op-inv-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem; margin: 0.2rem 0; }
 .op-bounty { width: min(360px, 100%); text-align: center; font-family: Georgia, serif; }
 .op-root .op-poster-big, .op-poster-big { display: flex; overflow-wrap: anywhere; flex-direction: column; gap: 0.3rem; padding: 1rem; border-radius: 4px; }
 .op-poster-big > span { font-size: 2.6rem; font-weight: bold; letter-spacing: 0.15em; }

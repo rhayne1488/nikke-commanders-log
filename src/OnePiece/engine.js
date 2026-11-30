@@ -2,7 +2,7 @@
 import { callAI } from "../Game/AI/main.jsx";
 import { extractJsonPayload } from "../Game/AI/gameplay.js";
 import {
-  ANCIENT_WEAPONS, BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
+  ANCIENT_WEAPONS, BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE,
 } from "./data/world.js";
 import {
   DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
@@ -86,7 +86,7 @@ Level ${p.level}/20 (XP ${p.xp}/${xpToNext(p.level)}) — levels come only from 
 Ability scores (D&D style: 10 average, 18 exceptional, 20 peak): ${STAT_KEYS.map((k) => `${k} ${p.stats[k]} (${statMod(p.stats[k]) >= 0 ? "+" : ""}${statMod(p.stats[k])})`).join(", ")} | Haki levels (0-5; Armament 2+ coats all the player's attacks automatically; current cap ${hakiCap(p.level)} at this level): ${HAKI_KEYS.map((k) => `${k} ${p.haki[k]}`).join(", ")}
 Training progress (XP to next level /100): ${HAKI_KEYS.map((k) => `${k} ${state.training[k]}`).join(", ")}${p.fruit ? ` | Fruit mastery ${state.training.fruit}/100${state.training.awakened ? " (AWAKENED)" : ""}` : ""}
 Combat power: ${powerOf(p)}/100 | HP ${p.hp}/${p.maxHp} | Bounty ${p.bounty.toLocaleString()} berries | Wallet ${p.berries.toLocaleString()} berries
-Items: ${p.items.join(", ") || "none"}
+Items: ${p.items.join(", ") || "none"} (items the game knows, use these exact names in items_gained/items_lost when they fit: ${[...SHOP.filter((x) => !x.instant), ...TREASURE].map((x) => x.name).join(", ")}; the game handles using, equipping and selling them)
 Gear: ${Object.values(p.gear || {}).map((id) => SHOP.find((x) => x.id === id)?.name).filter(Boolean).join(", ") || "none"}${state.player.items.includes("Den Den Mushi") ? " | Has a Den Den Mushi (can phone allies)" : ""}
 Named techniques the player knows (use these names when they fight): ${knownTechniques(state).map((t) => t.name).join(", ") || "none yet"}
 Day ${state.day} of the journey.
