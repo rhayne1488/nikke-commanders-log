@@ -1444,3 +1444,30 @@ test("portrait expressions follow the narration", async () => {
   const faces = new Set(MOODS.map((m) => JSON.stringify(portraitOf("Nami", m))));
   assert.equal(faces.size, MOODS.length); // every mood really draws a different face
 });
+
+test("bounty above 3B keeps rising after every win (was stuck at 5,171,860,000); merged threats lift the ceiling", async () => {
+  const { awardVictory, bountyCeiling, intimidateCrew, squeezeBounty } = await import("./state.js");
+  let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  s.player.bounty = 5171860000;
+  const before = s.player.bounty;
+  const r = awardVictory(s, "Charlotte Katakuri", 85, 90);
+  assert.ok(s.player.bounty > before, "a win raises it");
+  assert.equal(r.bounty, s.player.bounty - before, "the log reports the real raise");
+  for (let i = 0; i < 200; i++) awardVictory(s, "Charlotte Katakuri", 85, 90);
+  assert.ok(s.player.bounty < 6e9, "with nobody merged it still stays under ฿6B");
+  assert.equal(squeezeBounty(5e9, 4e9), 5e9, "never lowers");
+  // Beat Kaido and take the Beasts Pirates: his threat merges with yours.
+  s.fates = { Kaido: { status: "knocked out", day: s.day } };
+  const ceilBefore = bountyCeiling(s);
+  const b = s.player.bounty;
+  s = intimidateCrew(s, "Kaido");
+  assert.ok(bountyCeiling(s) > ceilBefore + 4e9);
+  assert.ok(s.player.bounty > b + 3e8);
+  assert.match(s.bountyLog.at(-1).why, /Merged with the Beasts Pirates/);
+  assert.ok(s.news.some((n) => /RE-RATES/.test(n.text)));
+  // An alliance with an Emperor counts too.
+  let t = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  t.player.bounty = 5.5e9;
+  t = applyResult(t, { narration: "Shanks clasps your hand.", allies_gained: ["Shanks"] }, "ally");
+  assert.ok(t.player.bounty > 5.5e9 && bountyCeiling(t) > 9e9);
+});

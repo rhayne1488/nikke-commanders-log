@@ -414,7 +414,7 @@ export function applyResult(state, result, actionText) {
   if (s.bountyJump?.told && s.bountyJump.seen) s.bountyJump = null; // keep it until the poster was shown
   if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "" && !isWarlord(s)) {
     // Bounties only go up: the AI sometimes repeats an older figure, which must not undo a raise.
-    const next = Math.round(canonBounty(num(result.bounty)) / 1000) * 1000;
+    const next = Math.round(squeezeBounty(p.bounty, num(result.bounty), bountyCeiling(s)) / 1000) * 1000;
     if (next > p.bounty) {
       logBounty(s, p.bounty, next, str(result.journal, 90) || actionText);
       s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
@@ -559,7 +559,9 @@ export function applyResult(state, result, actionText) {
   for (const m of s.crew) m.bounty = Math.min(m.bounty, crewBountyCap(s));
 
   const leftAllies = new Set(strList(result.allies_lost).map((x) => x.toLowerCase()));
+  const alliesBefore = new Set(s.allies);
   s.allies = [...new Set([...s.allies.filter((a) => !leftAllies.has(a.toLowerCase())), ...strList(result.allies_gained).map((x) => x.slice(0, 60))])];
+  if (!isWorldGov(s) && !isWarlord(s)) for (const a of s.allies) if (!alliesBefore.has(a)) mergeThreat(s, canonName(a, s.era), `an alliance with ${a}`);
 
   const bumpFaction = (id, change) => {
     if (FACTIONS[id]) s.factions[id] = clamp((s.factions[id] || 0) + change, -100, 100);
@@ -1221,10 +1223,26 @@ function advanceWeapon(s, id, status) {
 // Much weaker and unknown: nothing. Much weaker but famous: a little. Near your level: a decent raise.
 // Much stronger or very famous (300M+): a big jump.
 // Canon scale: Roger's ฿5,564,800,000 is the highest bounty ever; new Emperors get about ฿3B.
-// Above ฿3B every raise is squeezed so the total can approach but never pass ฿6B.
+// Above ฿3B every raise is squeezed so the total approaches a ceiling: ฿6B, plus the bounties of
+// the threats that merged with yours (like the Marines adding up Kaido and Big Mom's alliance).
 const BOUNTY_SOFT = 3e9, BOUNTY_CEIL = 6e9;
-export const canonBounty = (x) => (x <= BOUNTY_SOFT ? x
-  : BOUNTY_SOFT + (BOUNTY_CEIL - BOUNTY_SOFT) * (1 - Math.exp(-(x - BOUNTY_SOFT) / (BOUNTY_CEIL - BOUNTY_SOFT))));
+// Captains whose crews joined your fleet and allies with big bounties: their threat is now yours.
+export function mergedThreats(s) {
+  const names = [...new Set([...(s.fleet || []).map((u) => u.from), ...(s.allies || [])])];
+  return names.map((n) => findCharacter(n, s.era)).filter((c) => c && c.bounty >= 3e8).map((c) => ({ name: c.name, bounty: c.bounty }));
+}
+export const bountyCeiling = (s) => BOUNTY_CEIL + mergedThreats(s).reduce((n, t) => n + t.bounty, 0);
+// Raise a bounty from cur toward target to. Only the part above ฿3B is squeezed, and only once:
+// it eats into the room left under the ceiling, so a raise never lowers the bounty or stalls it.
+export function squeezeBounty(cur, to, ceil = BOUNTY_CEIL) {
+  if (to <= cur) return cur;
+  if (to <= BOUNTY_SOFT) return to;
+  const base = Math.max(cur, BOUNTY_SOFT);
+  const extra = to - base;
+  if (ceil <= base) return base;
+  return base + (ceil - base) * (1 - Math.exp(-extra / (ceil - BOUNTY_SOFT)));
+}
+export const canonBounty = (x) => squeezeBounty(0, x);
 // A bounty measures threat, not a sum of kills: beating someone worth more than you lifts you
 // to about 70% of their bounty (Luffy 1.5B beat Kaido 4.6B → 3B); weaker foes add a little.
 export function victoryBounty(s, foe, foePower, myPower) {
@@ -1237,19 +1255,20 @@ export function victoryBounty(s, foe, foePower, myPower) {
 const logBounty = (s, from, to, why) => { s.bountyLog = [...(s.bountyLog || []), { day: s.day, from, to, why: String(why || "").slice(0, 90) }].slice(-12); };
 export function raiseBounty(s, to, why = "") {
   const p = s.player;
-  const next = Math.round(canonBounty(to) / 1000) * 1000;
-  if (next <= p.bounty) return;
+  const next = Math.round(squeezeBounty(p.bounty, to, bountyCeiling(s)) / 1000) * 1000;
+  if (next <= p.bounty) return 0;
   logBounty(s, p.bounty, next, why);
   s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
   p.bounty = next;
   for (const m of s.crew) m.bounty = Math.min(Math.max(m.bounty, Math.round(next * crewShare(s, m))), crewBountyCap(s));
+  return next - (s.bountyJump.from || 0);
 }
 export function awardVictory(s, foe, foePower, myPower) {
   if (isWorldGov(s)) { const merit = Math.round(foePower / 5) + (findCharacter(foe, s.era) ? 5 : 0); s.allegiance.merit += merit; return { merit }; }
   if (isWarlord(s)) return {};
   const add = victoryBounty(s, foe, foePower, myPower);
-  if (add > 0) raiseBounty(s, s.player.bounty + add, `Defeated ${foe}`);
-  return { bounty: add };
+  // Report what was really added (near the ceiling a win adds less than its face value).
+  return { bounty: add > 0 ? raiseBounty(s, s.player.bounty + add, `Defeated ${foe}`) : 0 };
 }
 
 // ── Fleet: crews of captains who joined you. Each unit has a leader and standing orders. ──
@@ -1272,6 +1291,7 @@ export function intimidateCrew(state, name) {
   becomeCaptain(s);
   const leader = s.fates[name].status === "dead" ? s.crew[0]?.name || name : name;
   s.fleet.push({ id: `${name}-${s.day}`, name: crewName, from: name, leader, size, power, order: "standby" });
+  mergeThreat(s, name, `the ${crewName}`);
   s.news.push({ day: s.day, text: `THE ${crewName.toUpperCase()} BOW TO ${s.player.name.toUpperCase()} AFTER ${name.toUpperCase()}'S DEFEAT!` });
   return s;
 }
@@ -1376,4 +1396,14 @@ export function dispatchMission(state, { kind, crew, goal, target }) {
   s.present = s.present.filter((n) => !names.includes(n));
   const who = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
   return { state: s, summary: `[CREW MISSION — set by the game] I send ${who} away: ${aim} (about ${def.days} days, back around Day ${until}). Narrate a short send-off true to them; they leave now and must NOT appear in scenes until the game says they're back. Don't advance days.` };
+}
+
+// A big name's forces joining yours: the Government re-rates you as one combined threat. Raises the
+// ceiling (bountyCeiling counts them) and your bounty by about 60% of theirs. Mutates s.
+export function mergeThreat(s, name, what) {
+  const b = findCharacter(name, s.era)?.bounty || 0;
+  if (b < 3e8 || isWorldGov(s) || isWarlord(s)) return 0;
+  const added = raiseBounty(s, s.player.bounty + b * 0.6, `Merged with ${what}`);
+  if (added) s.news.push({ day: s.day, text: `WORLD GOVERNMENT RE-RATES ${s.player.name.toUpperCase()}: WITH ${what.toUpperCase()} AT THEIR SIDE, THEIR BOUNTY NOW STANDS AT ฿${s.player.bounty.toLocaleString()}!` });
+  return added;
 }
