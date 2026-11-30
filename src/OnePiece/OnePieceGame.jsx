@@ -288,6 +288,7 @@ function StoryScene({ text, state }) {
   // Up to two people on the right: those named in this beat, else whoever was last named before it.
   const here = casts[i].filter((n) => !state.crew.some((m) => m.name === n)).slice(0, 2);
   const crewHere = casts[i].filter((n) => state.crew.some((m) => m.name === n)).slice(0, 2);
+  const face = casts[i][0]; // whoever this part names first, crewmates included, gets the portrait box
   const right = here.length ? here : (casts.slice(0, i).reverse().find((c) => c.length) || []).slice(0, 1);
   const speaking = /["“]/.test(beats[i]);
   const first = state.player.name.split(" ")[0].replace(/[^\p{L}\p{N}'-]/gu, "");
@@ -305,11 +306,11 @@ function StoryScene({ text, state }) {
           {right.map((n) => <PixelSprite key={`${n}-${here.length ? i : "x"}`} name={n} className={`${here.includes(n) ? "op-vn-on" : "op-vn-off"}${here.includes(n) && speaking ? " op-vn-talk" : ""}`} />)}
         </div>
       </div>
-      {right.length > 0 && <p className="op-vn-name">{right.join(" & ")}</p>}
+      {(face || right.length > 0) && <p className="op-vn-name">{face || right.join(" & ")}</p>}
       <div key={i} className="op-vn-box" onClick={next}>
-        {here[0] && (isFeatured(here[0])
-          ? <WikiPhoto name={here[0]} alt={here[0]} pixel className="op-vn-face" fallback={<PixelSprite name={here[0]} className="op-vn-face op-vn-face-sprite" />} />
-          : <WikiPhoto name={here[0]} alt={here[0]} className="op-vn-face op-vn-photo" fallback={<PixelSprite name={here[0]} className="op-vn-face op-vn-face-sprite" />} />)}
+        {face && (isFeatured(face)
+          ? <WikiPhoto key={face} name={face} alt={face} pixel className="op-vn-face" fallback={<PixelSprite name={face} className="op-vn-face op-vn-face-sprite" />} />
+          : <WikiPhoto key={face} name={face} alt={face} className="op-vn-face op-vn-photo" fallback={<PixelSprite name={face} className="op-vn-face op-vn-face-sprite" />} />)}
         <div><ReactMarkdown>{beats[i]}</ReactMarkdown></div>
       </div>
       <div className="op-row op-vn-ctrl">
