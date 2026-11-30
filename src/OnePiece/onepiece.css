@@ -290,3 +290,14 @@
 .op-ship { pointer-events: none; transition: transform 2.2s ease-in-out; }
 .op-ship-bob { animation: op-bob 1.4s steps(2) infinite; }
 @media (prefers-reduced-motion: reduce) { .op-ship, .op-ship-bob { transition: none; animation: none; } }
+
+/* Sprite look picker (character creation, Bounty & Profile) */
+.op-look { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.op-look-preview { width: 110px; flex-shrink: 0; background: linear-gradient(#8fd3fe, #ffe6b3 70%, #c99a5b 70%); border: 2px solid #000; border-radius: 8px; padding: 6px; }
+.op-look-controls { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
+.op-swatches { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.op-swatch-label { width: 100%; font-size: .85rem; }
+.op-root .op-swatch { width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); }
+.op-root .op-swatch[aria-checked="true"] { border-color: var(--op-gold); box-shadow: 0 0 0 2px var(--op-gold); }
+.op-check { display: flex; align-items: center; gap: 6px; }
+.op-look-edit { margin: 8px 0; }

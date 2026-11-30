@@ -11,7 +11,7 @@ import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
 import { castIn, splitBeats } from "./story.js";
-import { SPRITE_H, SPRITE_W, shipPaths } from "./sprites.js";
+import { LOOK, SPRITE_H, SPRITE_W, cleanLook, shipPaths } from "./sprites.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
@@ -115,6 +115,48 @@ function fruitMode(fruit) {
   return RANDOM_FRUITS.includes(fruit) ? "random" : "custom";
 }
 
+function Swatches({ label, options, value, onPick }) {
+  return (
+    <div className="op-swatches" role="radiogroup" aria-label={label}>
+      <span className="op-swatch-label">{label}</span>
+      {options.map(([name, c]) => (
+        <button key={c} type="button" role="radio" aria-checked={value === c} aria-label={name} title={name}
+          className="op-swatch" style={{ background: c }} onClick={() => onPick(c)} />
+      ))}
+    </div>
+  );
+}
+
+// Pick your sprite's hair, colors, hat and coat; anything left alone comes from the Appearance text.
+function LookPicker({ person, onChange }) {
+  const look = person.look || {};
+  const set = (k) => (v) => onChange(cleanLook({ ...look, [k]: v }));
+  const choose = (k, label) => (
+    <label>{label}
+      <select value={look[k] ?? "auto"} onChange={(e) => (e.target.value === "auto" ? onChange(cleanLook({ ...look, [k]: undefined })) : set(k)(e.target.value))}>
+        <option value="auto">From Appearance</option>
+        {LOOK[k].map(([name, v]) => <option key={name} value={v}>{name}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <div className="op-look">
+      <PixelSprite person={person} label={`${person.name || "Your character"}'s sprite`} className="op-look-preview" />
+      <div className="op-look-controls">
+        <div className="op-row op-wrap">{choose("hair", "Hair")}{choose("hat", "Hat")}{choose("coat", "Coat")}</div>
+        <Swatches label="Hair color" options={LOOK.hairColor} value={look.hairColor} onPick={set("hairColor")} />
+        <Swatches label="Skin" options={LOOK.skin} value={look.skin} onPick={set("skin")} />
+        <Swatches label="Top" options={LOOK.top} value={look.top} onPick={set("top")} />
+        <Swatches label="Bottoms" options={LOOK.pants} value={look.pants} onPick={set("pants")} />
+        <div className="op-row op-wrap">
+          <label className="op-check"><input type="checkbox" checked={!!look.skirt} onChange={(e) => onChange(cleanLook({ ...look, skirt: e.target.checked || undefined }))} /> Skirt / dress</label>
+          <button type="button" className="op-ghost" onClick={() => onChange(undefined)}>Reset to Appearance</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Creator({ onStart, onBack }) {
   const [form, setForm] = useState(() => ({ ...randomCharacter(), name: "" }));
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -163,6 +205,8 @@ function Creator({ onStart, onBack }) {
       </div>
       {canon && <p className="op-muted">🍇 {canon[1]} — {canon[3]}. In your story, {canon[2]} never ate it.</p>}
       {RACES.find((r) => r.id === form.race)?.note && <p className="op-muted">{RACES.find((r) => r.id === form.race).note}</p>}
+      <h3>Your Sprite</h3>
+      <LookPicker person={form} onChange={(look) => setForm((f) => ({ ...f, look }))} />
       <h3>Ability Scores</h3>
       <AbilityBlocks stats={stats} />
       <div className="op-row">
@@ -646,6 +690,10 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
               ))}
             </ul>
           )}
+          <details className="op-look-edit">
+            <summary>🎨 Change Your Sprite</summary>
+            <LookPicker person={p} onChange={(look) => setState({ ...state, player: { ...p, look } })} />
+          </details>
           <dl>
             <dt>Side</dt><dd>{state.allegiance.faction === "own" ? `Captain${state.crewName ? ` · ${state.crewName}` : ""}` : state.allegiance.faction === "independent" ? "No flag" : `${FACTIONS[state.allegiance.faction]?.name}${state.allegiance.rank ? ` · ${state.allegiance.rank}` : ""}`}</dd>
             <dt>Ship</dt><dd>{state.ship.name || state.ship.type} ({state.ship.hull}/{state.ship.maxHull})</dd>

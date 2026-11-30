@@ -2,6 +2,7 @@
 // Pure JS (node-testable): the storage functions take an optional Storage so tests can pass a fake.
 import { CHARACTERS } from "./data/characters.js";
 import { ERA_CHANGES } from "./data/eras.js";
+import { cleanLook } from "./sprites.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
   ANCIENT_WEAPONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
@@ -218,6 +219,7 @@ export function newGame(form) {
       name: form.name.trim() || "Nameless Rookie",
       gender: form.gender,
       appearance: form.appearance,
+      look: cleanLook(form.look),
       race: form.race,
       origin: form.origin,
       affiliation: form.affiliation,
@@ -268,6 +270,7 @@ export function migrate(raw) {
   for (const k of ["epithet", "fruit", "appearance", "dream", "gender", "affiliation"]) p[k] = typeof p[k] === "string" ? p[k] : "";
   if (typeof p.multiFruit !== "boolean") p.multiFruit = rollMultiFruit();
   p.bodyKnown = p.bodyKnown === true;
+  p.look = cleanLook(p.look);
   p.extraFruits = strList(p.extraFruits);
   // v2 kept the ship as a free-text string on the player.
   if (!s.ship || typeof s.ship !== "object") {

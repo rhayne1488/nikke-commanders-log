@@ -1358,3 +1358,16 @@ test("story beats: long narration splits into short beats and finds who is in ea
   assert.deepEqual(castIn("Zoro draws Enma while Big Mom and Monkey D. Luffy watch.", roster), ["Roronoa Zoro", "Charlotte Linlin", "Monkey D. Luffy"]);
   assert.deepEqual(castIn("The law of the sea is cruel.", roster), []);
 });
+
+test("sprite look picker: choices override the Appearance guess and bad values from imported saves are dropped", async () => {
+  const { cleanLook, playerRecipe } = await import("./sprites.js");
+  assert.equal(cleanLook({ hair: "rm -rf", top: "javascript:alert(1)" }), undefined);
+  assert.deepEqual(cleanLook({ hair: "long", hairColor: "#f19ec2", evil: 1, skirt: "yes" }), { hair: "long", hairColor: "#f19ec2" });
+  const r = playerRecipe({ name: "Stelle", appearance: "gray hair and a long coat", look: { hairColor: "#f19ec2", coat: "", hat: "straw", skin: "#5a9bd5" } });
+  assert.equal(r.hair[1], "#f19ec2");
+  assert.equal(r.coat, null);
+  assert.equal(r.hat, "straw");
+  assert.equal(r.skin, "#5a9bd5");
+  const s = migrate({ ...newGame({ ...randomCharacter(), name: "X", look: { hair: "afro" } }) });
+  assert.deepEqual(s.player.look, { hair: "afro" });
+});

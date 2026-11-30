@@ -72,6 +72,8 @@ const HAT = {
   ears(g, c = "#3a2a1a") { fill(g, 6, 2, 13, 2, c); fill(g, 5, 3, 14, 5, c); for (const [x, y] of [[5, 0], [6, 0], [4, 1], [5, 1], [6, 1], [7, 1]]) mirror(g, x, y, c); mirror(g, 5, 1, "#8b6a4a"); },
   bunny(g, c = "#f2f2f2") { for (const x of [6, 12]) fill(g, x, 0, x + 1, 4, c); put(g, 7, 1, "#f19ec2"); put(g, 13, 1, "#f19ec2"); },
   crown(g) { fill(g, 7, 2, 12, 3, "#d4a017"); for (const x of [7, 9, 10, 12]) put(g, x, 1, "#d4a017"); put(g, 9, 3, "#d62828"); put(g, 10, 3, "#d62828"); },
+  gothic(g) { fill(g, 7, 0, 12, 3, K2); fill(g, 7, 2, 12, 2, "#c0392b"); fill(g, 4, 4, 15, 4, K2); put(g, 13, 1, "#c0392b"); },
+  helmet(g) { fill(g, 5, 2, 14, 11, "#2b2b3a"); fill(g, 6, 2, 13, 2, "#3a3a4e"); fill(g, 6, 8, 8, 9, "#7a9ab8"); fill(g, 11, 8, 13, 9, "#7a9ab8"); fill(g, 8, 11, 11, 11, "#1a1a24"); },
   goggles(g) { fill(g, 5, 6, 14, 6, "#d4a017"); fill(g, 6, 6, 8, 7, "#3a6ea5"); fill(g, 11, 6, 13, 7, "#3a6ea5"); },
 };
 
@@ -178,10 +180,10 @@ const K = "#1a1a1a";
 export const RECIPES = {
   "Monkey D. Luffy": { top: "#d62828", open: true, pants: "#3d6fb6", legs: SKIN, shoes: "#c99a5b", hair: ["messy", K], hat: "straw", extras: ["scar"], details: [["sash", "#f2d16b"], ["cuffs", "#a8c8ef"], ["buttons", "#f2d16b"]] },
   "Roronoa Zoro": { top: "#3b7d4a", pants: "#2f5d3a", shoes: K, hair: ["flat", "#5cb85c"], extras: ["closedLeft", "swords"], coverLeft: true, details: [["kimono", SKIN, "#1e4a2a"], ["sash", "#c0392b"]] },
-  Nami: { top: SKIN, pants: "#2b4a8b", shoes: "#c99a5b", hair: ["long", "#f28c28"], blush: true, details: [["bikini", "#3fa7d6"], ["belt", "#8b5a2b"], ["cuffs", "#5b7fc0"]], extras: ["staff"] },
+  Nami: { top: "#f2f2f2", pants: "#f2f2f2", skirt: true, legs: SKIN, shoes: "#c99a5b", hair: ["long", "#f28c28"], blush: true, extras: ["staff"], details: [["vneck", SKIN], ["belt", "#8b5a2b", "#d4a017"], ["hem", "#e0e0e0"]] },
   Usopp: { top: "#e9d8a6", pants: "#6b8e23", shoes: "#5b3a1a", skin: "#c98d5a", hair: ["afro", K], hat: ["bandana", "#e9d8a6"], extras: [["nose", "#b07a48"]], details: [["straps", "#6b8e23"], ["buttons", "#d4a017"]] },
   "Vinsmoke Sanji": { top: "#1f2a44", pants: "#1f2a44", shoes: K, hair: ["side", "#f3d34a"], coverLeft: true, extras: ["smoke"], details: [["suit", "#7ec8f0", K], ["buttons", "#c9ccd1"]] },
-  "Nico Robin": { top: "#6a3d9a", pants: "#2b2b3a", shoes: K, hair: ["long", K], details: [["vneck", SKIN], ["belt", "#c99a5b"], ["flowers", "#f19ec2", "#f2d16b"]] },
+  "Nico Robin": { top: "#f2f2f2", pants: "#2b3a67", shoes: K, hair: ["long", K], coat: "#a891d8", extras: [["fur", "#c4b2ea"]], details: [["vneck", SKIN], ["belt", "#5b3a1a"]] },
   Franky: { top: "#f4a261", open: true, pants: "#3d6fb6", legs: SKIN, shoes: "#c99a5b", hair: ["spiky", "#3fa7ff"], extras: ["shades"], details: [["flowers", "#d62828", "#f2f2f2"], ["hem", SKIN]] },
   Brook: { skin: "#f4f1e6", top: K, pants: K, shoes: K, hair: ["afro", K], hat: "tophat", extras: [["shades", K]], details: [["suit", "#f2f2f2", "#7a3aa8"], ["buttons", "#c9ccd1"]] },
   Jinbe: { skin: "#5a9bd5", top: "#e07a2f", pants: "#2b2b3a", shoes: K, hair: ["slick", K], details: [["kimono", "#5a9bd5", "#8b3a1a"], ["sash", "#2b2b3a"], ["dots", "#f2d16b"]] },
@@ -196,8 +198,8 @@ export const RECIPES = {
   "Donquixote Doflamingo": { top: "#f2f2f2", open: true, pants: "#c0392b", shoes: K, hair: ["short", "#f3d34a"], coat: "#ff8fab", extras: [["shades", "#e0457b"], ["feathers", "#ff8fab"]], details: [["pantStripes", "#f2f2f2"], ["belt", K]] },
   "Dracule Mihawk": { top: K, pants: K, shoes: K, hair: ["slick", K], eyes: "#e0a800", coat: "#5b1f2a", coatInner: "#c0392b", extras: ["sword"], details: [["cross", "#d4a017"]] },
   "Edward Newgate": { skin: "#e8b48a", top: "#e8b48a", pants: "#2b2b3a", shoes: K, hair: ["slick", "#f3d34a"], coat: "#f2f2f2", coatInner: "#2b4a8b", extras: ["mustache", "epaulets"], details: [["sash", K]] },
-  "Boa Hancock": { top: "#d62828", pants: "#d62828", skirt: true, legs: SKIN, shoes: "#d62828", hair: ["long", K], blush: true, extras: ["earrings"], details: [["vneck", SKIN], ["belt", "#d4a017", "#5cb85c"], ["slit"], ["hem", "#d4a017"]] },
-  Uta: { top: "#f2f2f2", pants: "#f2f2f2", skirt: true, legs: SKIN, shoes: K, hair: ["twotone", "#f2f2f2", "#e63946"], eyes: "#7a3aa8", extras: [["headphones", "#7a3aa8"]], details: [["collar", "#e63946"], ["music", "#7a3aa8"], ["belt", "#e63946", "#f2f2f2"]] },
+  "Boa Hancock": { top: "#d62828", pants: "#d62828", skirt: true, legs: SKIN, shoes: "#d62828", hair: ["long", K], blush: true, coat: "#f2f2f2", coatInner: "#d62828", extras: ["earrings"], details: [["vneck", SKIN], ["belt", "#d4a017", "#5cb85c"], ["slit"], ["hem", "#d4a017"]] },
+  Uta: { top: "#f2f2f2", pants: "#f2f2f2", skirt: true, legs: SKIN, shoes: K, hair: ["twotone", "#f2f2f2", "#e63946"], eyes: "#7a3aa8", extras: [["headphones", "#7a3aa8"]], details: [["collar", K], ["music", "#7a3aa8"], ["belt", "#e63946", "#f2f2f2"]] },
   "Monkey D. Garp": { top: "#2b4a8b", pants: "#2b4a8b", shoes: K, hair: ["slick", "#9a9a9a"], hat: "marine", coat: "#f2f2f2", extras: [["beard", "#9a9a9a"], "epaulets", "justice"], details: [["suit", "#f2f2f2", "#c0392b"]] },
   Koby: { top: "#f2f2f2", pants: "#2b4a8b", shoes: K, hair: ["short", "#f19ec2"], coat: "#f2f2f2", extras: ["justice"], details: [["collar", "#2b4a8b"], ["vneck", "#2b4a8b"], ["belt", "#5b3a1a"]] },
   // ── women who drove their arcs ──
@@ -206,24 +208,24 @@ export const RECIPES = {
   Kaya: { top: "#f2f2f2", pants: "#f2f2f2", skirt: true, legs: SKIN, shoes: "#c99a5b", hair: ["long", "#f3d34a"], blush: true, details: [["collar", "#7ec8f0"], ["belt", "#7ec8f0", "#f2f2f2"], ["hem", "#7ec8f0"]] },
   "Dr. Kureha": { top: "#7a3aa8", pants: "#3d6fb6", shoes: K, hair: ["long", "#e0e0e0"], extras: [["shades", "#3a3a5a"]], details: [["vneck", SKIN], ["belt", "#d4a017"]] },
   Conis: { top: "#f2f2f2", pants: "#7ec8f0", skirt: true, legs: SKIN, shoes: "#f2f2f2", hair: ["long", "#f3d34a"], blush: true, extras: ["antennae", "wings"], details: [["vneck", SKIN], ["hem", "#f2f2f2"]] },
-  Kalifa: { top: K, pants: K, skirt: true, legs: "#3a3a3a", shoes: K, hair: ["topknot", "#f3d34a"], extras: ["glasses"], details: [["suit", "#f2f2f2"], ["belt", K, "#c9ccd1"]] },
-  Shirahoshi: { top: "#f19ec2", pants: "#f19ec2", tail: "#f78fbf", hair: ["long", "#f19ec2"], blush: true, extras: ["tiara"], details: [["necklace", "#d4a017"]] },
-  Rebecca: { top: "#9aa0ab", pants: "#e05a7a", skirt: true, legs: SKIN, shoes: "#9aa0ab", hair: ["long", "#f19ec2"], extras: ["sword"], details: [["stripes", "#c9ccd1"], ["belt", "#5b3a1a", "#d4a017"]] },
-  Viola: { top: "#c0392b", pants: K, skirt: true, legs: SKIN, shoes: K, hair: ["long", "#7a1f3d"], blush: true, extras: ["earrings"], details: [["vneck", SKIN], ["dots", K], ["hem", "#c0392b"]] },
-  Monet: { top: "#f2f2f2", pants: "#5cb85c", legs: "#f2d16b", shoes: "#f2d16b", hair: ["long", "#5cb85c"], extras: ["glasses", ["wings", "#e9f7e9"]], details: [["stripes", "#5cb85c"], ["pantStripes", "#3b7d4a"]] },
-  Koala: { top: "#f2f2f2", pants: "#3a4a6a", shoes: "#5b3a1a", hair: ["short", "#f28c28"], hat: ["beret", "#4a6b3a"], details: [["collar", "#c0392b"], ["belt", "#5b3a1a"]] },
-  "Charlotte Pudding": { top: "#f19ec2", pants: "#f19ec2", skirt: true, legs: SKIN, shoes: "#7a3aa8", hair: ["twin", "#5b3a1a"], blush: true, extras: ["thirdEye"], details: [["collar", "#f2f2f2"], ["dots", "#f2d16b"], ["hem", "#f2f2f2"]] },
-  "Charlotte Smoothie": { top: K, pants: "#4a2a7a", shoes: K, hair: ["long", "#e0d8f0"], extras: ["sword"], details: [["vneck", SKIN], ["belt", "#d4a017"], ["pantStripes", "#6a4a9a"]] },
-  "Baby 5": { top: K, pants: K, skirt: true, legs: SKIN, shoes: K, hair: ["short", K], extras: ["smoke", "apron"], details: [["collar", "#f2f2f2"]] },
+  Kalifa: { top: "#e9e4dc", pants: "#e9e4dc", skirt: true, legs: "#3a3a3a", shoes: K, hair: ["topknot", "#f3d34a"], coat: "#f2f2f2", extras: ["glasses", ["fur", "#f2f2f2"]], details: [["vneck", SKIN], ["dots", "#c9b8a8"]] },
+  Shirahoshi: { top: "#f9d3c0", pants: "#f19ec2", tail: "#f78fbf", skin: "#f9d3c0", hair: ["long", "#f19ec2"], blush: true, extras: ["tiara"], details: [["bikini", "#f2d16b"], ["necklace", "#d4a017"]] },
+  Rebecca: { top: "#f2c14e", pants: "#f2c14e", skirt: true, legs: SKIN, shoes: "#e0a030", hair: ["long", "#f19ec2"], blush: true, extras: ["sword"], details: [["vneck", SKIN], ["stripes", "#e0a030"], ["hem", "#e0a030"]] },
+  Viola: { top: "#f2f2f2", pants: "#f2f2f2", skirt: true, legs: SKIN, shoes: "#7a1f3d", hair: ["long", "#7a1f3d"], blush: true, extras: ["earrings"], details: [["vneck", SKIN], ["dots", "#7a1f3d"], ["hem", "#c0392b"]] },
+  Monet: { top: "#5cb85c", pants: "#5cb85c", legs: "#f08a24", shoes: "#f2d16b", hair: ["long", "#5cb85c"], extras: ["glasses", ["wings", "#e9f7e9"]], details: [["vneck", SKIN], ["cuffs", "#f2f2f2"]] },
+  Koala: { top: "#f19ec2", pants: K, shoes: "#5b3a1a", hair: ["short", "#f28c28"], hat: ["beret", "#7a5a3a"], details: [["collar", "#f2f2f2"], ["buttons", "#f2f2f2"], ["belt", "#5b3a1a"]] },
+  "Charlotte Pudding": { top: "#f2f2f2", pants: "#4a3a6a", skirt: true, legs: SKIN, shoes: "#5b3a1a", hair: ["twin", "#c99a5b"], blush: true, extras: ["thirdEye"], details: [["vneck", SKIN], ["buttons", "#f19ec2"], ["hem", "#6a5a8a"]] },
+  "Charlotte Smoothie": { top: "#f19ec2", pants: "#f19ec2", legs: SKIN, shoes: "#f2d16b", hair: ["long", "#e0d8f0"], extras: ["sword", ["fur", "#f2d16b"]], details: [["stripes", "#e05a7a"], ["belt", "#f2d16b"]] },
+  "Baby 5": { top: "#7a1f3d", pants: "#7a1f3d", skirt: true, legs: SKIN, shoes: K, hair: ["long", K], extras: ["smoke", "apron"], details: [["collar", "#f2f2f2"], ["hem", "#f2f2f2"]] },
   "Kozuki Hiyori": { top: "#e05a7a", pants: "#e05a7a", skirt: true, legs: "#f2f2f2", shoes: "#c99a5b", hair: ["long", K], blush: true, extras: ["hairpin"], details: [["kimono", SKIN, "#7a1f3d"], ["sash", "#d4a017"], ["flowers", "#f2f2f2", "#f2d16b"]] },
-  Ulti: { top: "#9a7ad8", pants: "#4a2a7a", shoes: K, hair: ["twin", "#3fa7d6"], hat: "horns", blush: true, details: [["kimono", SKIN, "#4a2a7a"], ["sash", "#f2d16b"]] },
-  "Black Maria": { top: "#c0397a", pants: "#c0397a", skirt: true, legs: SKIN, shoes: K, hair: ["long", K], hat: "horns", extras: ["pipe"], details: [["kimono", SKIN, "#7a1f4a"], ["sash", "#d4a017"], ["flowers", "#f19ec2", "#f2f2f2"]] },
+  Ulti: { top: "#f2f2f2", pants: "#a8d8f0", skirt: true, legs: "#f2f2f2", shoes: "#2b4a8b", hair: ["twin", "#3fa7d6"], hat: "horns", coat: "#2b4a8b", blush: true, extras: ["glasses"], details: [["collar", K], ["buttons", K]] },
+  "Black Maria": { top: "#2a9d8f", pants: "#2a9d8f", skirt: true, legs: SKIN, shoes: K, hair: ["long", "#f3d34a"], hat: "horns", extras: ["pipe", "lips"], details: [["kimono", SKIN, "#c0392b"], ["sash", "#c0392b"], ["flowers", "#f2d16b", "#f19ec2"]] },
   Tsuru: { top: "#9a7ad8", pants: "#2b2b3a", shoes: K, hair: ["topknot", "#c9ccd1"], coat: "#f2f2f2", extras: ["justice", "epaulets"], details: [["suit", "#f2f2f2"]] },
-  Hina: { top: "#f2f2f2", pants: "#2b4a8b", shoes: K, hair: ["long", "#f19ec2"], coat: "#f2f2f2", extras: ["smoke", "justice"], details: [["suit", "#7ec8f0"], ["belt", K]] },
+  Hina: { top: "#7a1f3d", pants: "#7a1f3d", shoes: K, hair: ["long", "#f19ec2"], coat: "#f2f2f2", extras: ["smoke", "justice", "epaulets"], details: [["suit", "#f2f2f2"], ["belt", K]] },
   Marguerite: { top: SKIN, pants: "#2f8f3a", skirt: true, legs: SKIN, shoes: "#c99a5b", hair: ["short", "#f3d34a"], extras: ["leaf"], details: [["bikini", "#e07a2f"], ["belt", "#d4a017"]] },
   "Boa Sandersonia": { top: SKIN, pants: "#2f6b3a", skirt: true, legs: SKIN, shoes: "#2f6b3a", hair: ["long", "#5cb85c"], extras: ["earrings"], details: [["bikini", "#e07a2f"], ["belt", "#d4a017"], ["hem", "#d4a017"]] },
   "Boa Marigold": { top: SKIN, pants: "#7a3aa8", skirt: true, legs: SKIN, shoes: "#7a3aa8", hair: ["long", "#e07a2f"], extras: ["earrings"], details: [["bikini", "#7a3aa8"], ["belt", "#d4a017"], ["hem", "#d4a017"]] },
-  Stussy: { top: K, pants: "#e05a7a", skirt: true, legs: SKIN, shoes: K, hair: ["short", "#f3d34a"], coat: K, extras: [["fur", "#f2f2f2"]], blush: true, details: [["vneck", SKIN], ["belt", "#e05a7a"]] },
+  Stussy: { top: "#f2f2f2", pants: "#f2f2f2", skirt: true, legs: "#3a3a3a", shoes: K, hair: ["short", "#f3d34a"], coat: "#f2f2f2", extras: [["fur", "#f2f2f2"]], blush: true, details: [["suit", "#f2f2f2", "#f19ec2"]] },
   Kikunojo: { top: "#f2f2f2", pants: "#c0392b", skirt: true, legs: "#f2f2f2", shoes: "#c99a5b", hair: ["ponytail", K], extras: ["sword"], details: [["kimono", SKIN, "#c0392b"], ["sash", "#2b2b3a"]] },
   "Belo Betty": { top: "#c0392b", pants: "#2b2b3a", shoes: K, hair: ["long", "#f3d34a"], hat: ["beret", K], extras: ["smoke", ["staff", "#c0392b"]], details: [["vneck", SKIN], ["belt", K]] },
   Sugar: { top: "#4a2a7a", pants: "#4a2a7a", skirt: true, legs: "#f2f2f2", shoes: K, hair: ["short", "#2b3a67"], blush: true, details: [["collar", "#f2f2f2"], ["dots", "#7a3aa8"], ["hem", "#f2f2f2"]] },
@@ -232,9 +234,9 @@ export const RECIPES = {
   "Nico Olvia": { top: "#3a6ea5", pants: "#3a3a3a", shoes: K, hair: ["short", "#e9e9e9"], coat: "#8b5a2b", details: [["collar", "#f2f2f2"], ["belt", "#5b3a1a"]] },
   "Miss Valentine": { top: "#f2d16b", pants: "#f2d16b", skirt: true, legs: SKIN, shoes: "#f2d16b", hair: ["short", "#f28c28"], extras: ["lemons", "parasol"], details: [["collar", "#f2f2f2"]] },
   "Miss Goldenweek": { top: "#7a3aa8", pants: "#3a6ea5", shoes: "#c99a5b", hair: ["short", "#5b3a1a"], hat: ["beret", "#f19ec2"], details: [["dots", "#f2d16b"], ["belt", "#d62828"]] },
-  Lilith: { top: "#f19ec2", pants: "#f19ec2", legs: "#f19ec2", shoes: "#7a3aa8", hair: ["long", "#f2a03a"], coat: "#8a5ad8", blush: true, extras: [["fur", "#a87ae8"]], details: [["vneck", SKIN], ["belt", "#7a3aa8", "#f2d16b"]] },
+  Lilith: { top: "#f19ec2", pants: "#f19ec2", legs: "#f19ec2", shoes: "#7a3aa8", hair: ["long", "#f5b54a"], coat: "#8a5ad8", blush: true, extras: [["fur", "#a87ae8"]], details: [["vneck", SKIN], ["belt", "#7a3aa8", "#f2d16b"]] },
   "S-Snake": { skin: "#8d5a3b", top: "#f2f2f2", pants: "#f2f2f2", skirt: true, legs: "#8d5a3b", shoes: K, hair: ["long", "#f2f2f2"], extras: [["wings", "#4a4a5e"]], details: [["vneck", "#8d5a3b"]] },
-  "Vinsmoke Reiju": { top: "#f19ec2", pants: "#f19ec2", legs: "#f2f2f2", shoes: "#e05a7a", hair: ["side", "#f19ec2"], coverLeft: true, coat: "#7a3aa8", coatInner: "#f2d16b", blush: true, details: [["vneck", SKIN], ["belt", "#7a3aa8", "#f2d16b"]] },
+  "Vinsmoke Reiju": { top: "#f19ec2", pants: "#f19ec2", legs: "#f2f2f2", shoes: "#e05a7a", hair: ["side", "#f19ec2"], coverLeft: true, coat: "#7a3aa8", coatInner: "#f2d16b", blush: true, details: [["vneck", SKIN], ["belt", "#7a3aa8", "#f2d16b"], ["dots", "#f2d16b"]] },
   Otohime: { top: "#f2f2f2", pants: "#f2f2f2", tail: "#f2a6c0", hair: ["long", "#f3d34a"], blush: true, extras: ["tiara"], details: [["necklace", "#e05a7a"]] },
   Tama: { top: "#7cc26a", pants: "#7cc26a", skirt: true, legs: SKIN, shoes: "#c99a5b", hair: ["twin", "#7a3aa8"], blush: true, details: [["kimono", SKIN, "#3b7d4a"], ["sash", "#f2d16b"], ["dots", "#f19ec2"]] },
   Hibari: { top: "#f2f2f2", pants: "#5b8a7a", shoes: "#5b3a1a", hair: ["twin", "#f3d34a"], blush: true, extras: [["headphones", "#f19ec2"]], details: [["belt", "#e05a7a"], ["dots", "#e07a2f"]] },
@@ -243,15 +245,17 @@ export const RECIPES = {
   "Charlotte Brûlée": { top: "#f2f2f2", pants: "#f2f2f2", skirt: true, legs: "#f2f2f2", shoes: "#7a3aa8", hair: ["huge", "#7a3aa8"], extras: [["nose", "#e8b48a"], "stitch"], details: [["collar", "#e05a7a"], ["hem", "#e05a7a"]] },
   "Charlotte Chiffon": { top: "#7ec8f0", pants: "#7ec8f0", skirt: true, legs: SKIN, shoes: "#e05a7a", hair: ["curly", "#f19ec2"], blush: true, extras: ["apron", "lips"], details: [["collar", "#f2f2f2"]] },
   Kujaku: { top: "#e05a7a", pants: "#e05a7a", skirt: true, legs: SKIN, shoes: K, hair: ["long", "#c0392b"], hat: ["beret", "#f19ec2"], coat: "#f2f2f2", extras: ["justice", ["staff", "#c0392b"]], details: [["dots", "#f2f2f2"], ["belt", "#c0392b"]] },
+  York: { top: "#f08a24", pants: "#7a3aa8", shoes: "#5b3a1a", hair: ["twin", "#f3d34a"], blush: true, extras: [["fur", "#f5a64a"]], details: [["buttons", "#f2d16b"], ["belt", "#5b3a1a"]] },
+  "Saint Manmayer Gunko": { top: K, pants: K, legs: "#f2f2f2", shoes: "#f2f2f2", hair: ["slick", K], hat: "helmet", coat: "#e8a0a0", details: [["buttons", "#d4a017"], ["belt", "#d4a017"]] },
   // ── more of the cast ──
   "Tony Tony Chopper": { skin: "#a0673a", top: "#f2d16b", pants: "#3d6fb6", legs: "#a0673a", shoes: "#5b3a1a", hair: ["slick", "#a0673a"], hat: "chopper", blush: true, details: [["buttons", "#d62828"]] },
   Buggy: { top: "#e74c3c", pants: "#f2d16b", shoes: "#3d6fb6", hair: ["long", "#3fa7ff"], hat: "tricorne", coat: "#c0392b", extras: ["bignose", "epaulets"], details: [["stripes", "#f2d16b"], ["pantStripes", "#e74c3c"]] },
   Crocodile: { top: "#3a2a4a", pants: "#3a3a3a", shoes: K, hair: ["slick", K], coat: "#2b2b3a", coatInner: "#7a1f3d", extras: ["stitch", "hook", ["fur", "#5b3a1a"]], details: [["suit", "#e9d8a6", "#d4a017"]] },
   "Charlotte Katakuri": { top: "#3a2a4a", pants: "#3a2a4a", shoes: K, hair: ["spiky", "#7a1f3d"], extras: [["scarf", "#a8323e"], "club"], details: [["belt", K, "#d4a017"], ["pantStripes", "#5a3a6a"]] },
-  Yamato: { top: "#f2f2f2", pants: "#e07a2f", shoes: K, hair: ["long", "#f2f2f2"], hat: "horns", extras: ["club"], details: [["kimono", SKIN, "#3a6ea5"], ["sash", "#3a6ea5"], ["dots", "#3fa7d6"]] },
+  Yamato: { top: "#f2f2f2", pants: "#d62828", skirt: true, legs: "#f2f2f2", shoes: K, hair: ["twotone", "#f2f2f2", "#5cb85c"], hat: "horns", extras: ["club"], details: [["kimono", SKIN, "#3a6ea5"], ["sash", "#9a7ad8"], ["dots", "#f2f2f2"]] },
   Marco: { top: "#7a3aa8", open: true, pants: "#3d6fb6", shoes: "#c99a5b", hair: ["tuft", "#f3d34a"], details: [["sash", "#3fa7d6"]] },
   Killer: { top: "#f2f2f2", pants: "#3a6ea5", shoes: K, hair: ["mask"], details: [["dots", "#3a6ea5"], ["belt", K]] },
-  "Jewelry Bonney": { top: "#f2f2f2", pants: "#6b4b2a", shoes: K, hair: ["long", "#f19ec2"], hat: ["beret", "#2a9d8f"], details: [["straps", "#6b4b2a"], ["belt", "#3a2a1a"]] },
+  "Jewelry Bonney": { top: "#f2f2f2", pants: "#5b3a1a", shoes: K, hair: ["long", "#f19ec2"], hat: ["beret", "#2a9d8f"], coat: "#8b5a2b", details: [["vneck", SKIN], ["belt", "#3a2a1a", "#d4a017"]] },
   Kuzan: { top: "#f2f2f2", pants: "#2b4a8b", shoes: K, hair: ["curly", K], coat: "#2b4a8b", extras: ["sleepmask"], details: [["suit", "#3fa7d6", "#2b4a8b"]] },
   Sakazuki: { top: "#c0392b", pants: "#c0392b", shoes: K, hair: ["slick", K], hat: "marine", coat: "#f2f2f2", extras: ["justice", "epaulets"], details: [["flowers", "#f19ec2", "#2f8f3a"], ["suit", "#f2f2f2"]] },
   Borsalino: { top: "#f2d16b", pants: "#f2d16b", shoes: K, hair: ["slick", K], coat: "#f2f2f2", extras: [["shades", "#f08a24"], "justice"], details: [["stripes", "#e0b84a"], ["pantStripes", "#b8902a"], ["suit", "#f2f2f2", K]] },
@@ -265,9 +269,9 @@ export const RECIPES = {
   Arlong: { skin: "#7a9ab0", top: "#f2d16b", pants: "#3a3a3a", shoes: K, hair: ["slick", K], extras: ["saw", "fangs"], details: [["flowers", "#d62828", "#3a6ea5"]] },
   "Nefertari Vivi": { top: "#f2f2f2", pants: "#f2f2f2", skirt: true, legs: SKIN, shoes: "#c99a5b", hair: ["ponytail", "#3fa7d6"], blush: true, details: [["vneck", SKIN], ["belt", "#d4a017", "#3fa7d6"], ["hem", "#d4a017"]] },
   Enel: { top: SKIN, pants: "#f2f2f2", shoes: "#c99a5b", hair: ["slick", "#f2d16b"], hat: ["bandana", "#f2f2f2"], extras: ["drums", "earrings"], details: [["sash", "#f2d16b"]] },
-  Perona: { top: K, pants: "#d62828", skirt: true, legs: "#f2f2f2", shoes: K, hair: ["twin", "#f19ec2"], hat: "crown", blush: true, details: [["collar", "#f2f2f2"], ["stripes", "#d62828"], ["hem", K]] },
-  Carrot: { top: "#2a9d8f", pants: "#2a9d8f", skirt: true, legs: SKIN, shoes: "#c99a5b", hair: ["short", "#f2e6c9"], hat: "bunny", blush: true, details: [["vneck", SKIN], ["belt", "#f08a24"]] },
-  Tashigi: { top: "#f19ec2", pants: "#2b4a8b", shoes: K, hair: ["short", "#2b3a67"], coat: "#f2f2f2", extras: ["glasses", "sword", "justice"], details: [["collar", "#f2f2f2"], ["belt", "#5b3a1a"]] },
+  Perona: { top: K, pants: K, skirt: true, legs: "#f2f2f2", shoes: K, hair: ["twin", "#f19ec2"], hat: "gothic", blush: true, details: [["collar", "#c0392b"], ["stripes", "#c0392b"], ["hem", "#f2f2f2"], ["dots", "#c0392b"]] },
+  Carrot: { top: "#f08a24", pants: "#f08a24", skirt: true, legs: "#f2e6c9", shoes: "#c99a5b", hair: ["short", "#f2d16b"], hat: "bunny", coat: "#4a8a3a", blush: true, details: [["collar", "#f2d16b"], ["belt", "#5b3a1a"]] },
+  Tashigi: { top: "#9a7ad8", pants: "#9a7ad8", skirt: true, legs: SKIN, shoes: K, hair: ["short", "#2b3a67"], coat: "#f2f2f2", extras: [["glasses", "#c0392b"], "sword", "justice", "epaulets"], details: [["flowers", "#f19ec2", "#f2f2f2"], ["vneck", SKIN]] },
   Sengoku: { top: K, pants: K, shoes: K, hair: ["afro", K], hat: "marine", coat: "#f2f2f2", extras: [["beard", K], "glasses", "justice", "epaulets"], details: [["suit", "#f2f2f2"]] },
   Bartolomeo: { top: "#c0392b", open: true, pants: "#f2f2f2", shoes: K, hair: ["mohawk", "#5cb85c"], extras: ["fangs"], details: [["belt", K, "#c9ccd1"], ["pantStripes", "#c0392b"]] },
   Cavendish: { top: "#f2f2f2", pants: "#3a3a3a", shoes: K, hair: ["long", "#f3d34a"], coat: "#7a3aa8", coatInner: "#d4a017", extras: ["rose", "sword"], details: [["suit", "#f2f2f2", "#d4a017"]] },
@@ -316,6 +320,16 @@ export function playerRecipe(p) {
   if (/straw hat/.test(look)) r.hat = "straw";
   if (p.race === "fishman" || p.race === "merfolk") r.skin = "#5a9bd5";
   if (p.race === "lunarian") { r.skin = "#8d5a3b"; r.hair[1] = "#f2f2f2"; }
+  // Choices made in the look picker win over everything guessed above.
+  const l = cleanLook(p.look) || {};
+  const oldSkin = r.skin;
+  if (l.hair) r.hair[0] = l.hair;
+  if (l.hairColor) r.hair[1] = l.hairColor;
+  for (const k of ["skin", "top", "pants"]) if (l[k]) r[k] = l[k];
+  if ("hat" in l) r.hat = l.hat || null;
+  if ("coat" in l) r.coat = l.coat || null;
+  if (l.skirt) { r.skirt = true; r.legs = r.skin; }
+  r.details = (r.details || []).map((d) => d.map((x) => (x === oldSkin ? r.skin : x))); // open necklines follow the chosen skin
   return r;
 }
 function baseRecipe(h, style) {
@@ -354,7 +368,7 @@ export function spritePaths(grid) {
 // generated look so every fight has someone on stage. Cached: grids never change for a name.
 const cache = new Map();
 export function spriteOf(name, person) {
-  const key = person ? `player:${person.name}|${person.appearance}|${person.race}|${person.style}` : name;
+  const key = person ? `player:${person.name}|${person.appearance}|${person.race}|${person.style}|${JSON.stringify(person.look || {})}` : name;
   if (!cache.has(key)) cache.set(key, spritePaths(person ? drawSprite(playerRecipe(person)) : RECIPES[name] ? drawSprite(RECIPES[name]) : drawSprite(playerRecipe({ name }))));
   return cache.get(key);
 }
@@ -374,4 +388,24 @@ export function shipPaths() {
   for (const x of [6, 9, 12]) put(g, x, 16, "#2b1d10"); // portholes
   shipCache = spritePaths(outline(shade(g)));
   return shipCache;
+}
+
+// Choices for the player's own sprite (character creation and Bounty & Profile). Each is [label, value].
+export const LOOK = {
+  hair: [["Short", "short"], ["Messy", "messy"], ["Spiky", "spiky"], ["Flat", "flat"], ["Slicked back", "slick"], ["Long", "long"], ["Ponytail", "ponytail"], ["Twin tails", "twin"], ["Curly", "curly"], ["Afro", "afro"], ["Over one eye", "side"], ["Mohawk", "mohawk"], ["Topknot", "topknot"], ["Tuft", "tuft"], ["Flame", "flame"]],
+  hairColor: [["Black", K], ["Brown", "#5b3a1a"], ["Caramel", "#c99a5b"], ["Blond", "#f3d34a"], ["Orange", "#f28c28"], ["Red", "#c0392b"], ["Pink", "#f19ec2"], ["Purple", "#7a3aa8"], ["Blue", "#3fa7ff"], ["Navy", "#2b3a67"], ["Green", "#5cb85c"], ["Gray", "#9a9a9a"], ["White", "#f2f2f2"]],
+  skin: [["Fair", "#f9d3c0"], ["Light", "#f6c9a0"], ["Tan", "#e8b48a"], ["Brown", "#c98d5a"], ["Dark", "#8d5a3b"], ["Fish-Man blue", "#5a9bd5"]],
+  top: [["Red", "#d62828"], ["Orange", "#f08a24"], ["Yellow", "#f2d16b"], ["Green", "#3b7d4a"], ["Teal", "#2a9d8f"], ["Blue", "#2b4a8b"], ["Purple", "#6a3d9a"], ["Pink", "#f19ec2"], ["White", "#f2f2f2"], ["Gray", "#6b6b78"], ["Black", "#24222e"], ["Brown", "#8b5a2b"]],
+  hat: [["None", ""], ["Straw hat", "straw"], ["Cowboy hat", "cowboy"], ["Top hat", "tophat"], ["Bandana", "bandana"], ["Beret", "beret"], ["Marine cap", "marine"], ["Goggles", "goggles"], ["Horns", "horns"], ["Bunny ears", "bunny"], ["Crown", "crown"], ["Pirate hat", "tricorne"], ["Captain's hat", "bicorne"], ["Gothic hat", "gothic"]],
+  coat: [["None", ""], ["Black", K], ["White", "#f2f2f2"], ["Red", "#8b1e1e"], ["Navy", "#2b3a67"], ["Green", "#2f6b3a"], ["Purple", "#7a3aa8"], ["Brown", "#8b5a2b"]],
+};
+LOOK.pants = LOOK.top;
+
+// Keeps only known choices (saves can be imported, so this is a trust boundary).
+export function cleanLook(look) {
+  if (!look || typeof look !== "object") return undefined;
+  const out = {};
+  for (const k of Object.keys(LOOK)) if (LOOK[k].some(([, v]) => v === look[k])) out[k] = look[k];
+  if (look.skirt === true) out.skirt = true;
+  return Object.keys(out).length ? out : undefined;
 }
