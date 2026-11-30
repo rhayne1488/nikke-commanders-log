@@ -15,7 +15,7 @@ test("roster references valid factions and locations", () => {
 test("random character makes a playable game", () => {
   const s = newGame(randomCharacter());
   assert.ok(LOCATIONS[s.location]);
-  assert.ok(powerOf(s.player) >= 1 && powerOf(s.player) < 30);
+  assert.ok(powerOf(s.player) >= 1 && powerOf(s.player) < 40); // a Lunarian with a fruit starts a little ahead
 });
 
 test("applyResult clamps untrusted AI output", () => {
@@ -517,8 +517,13 @@ test("levels: XP only from achievements, stat points on level-up, Haki capped by
 
 test("a fresh rookie is weak and power 100 needs a high level", async () => {
   const { MAX_LEVEL } = await import("./state.js");
-  const s = newGame({ ...randomCharacter(), fruit: "" });
+  const s = newGame({ ...randomCharacter(), race: "human", fruit: "" });
   assert.ok(powerOf(s.player) < 25, `rookie power ${powerOf(s.player)}`);
+  const { RACES } = await import("./data/world.js");
+  for (const r of RACES) { // even a Lunarian rookie is far from the top
+    const p = newGame({ ...randomCharacter(), race: r.id, fruit: "" }).player;
+    assert.ok(powerOf(p) < 36, `${r.id} rookie power ${powerOf(p)}`);
+  }
   const grinder = { ...s.player, haki: { armament: 1, observation: 1, conqueror: 0 } };
   assert.ok(powerOf(grinder) < 30, "grinding at level 1 stays weak");
   const veteran = { ...s.player, level: MAX_LEVEL, stats: { strength: 20, speed: 20, durability: 18, intellect: 16, charisma: 16 }, haki: { armament: 5, observation: 5, conqueror: 5 } };
@@ -911,7 +916,7 @@ test("Haki trials: win to level up, lose to drop back; never deadly", async () =
 test("crew fight beside you; villains rise again in phases; gear helps", async () => {
   const { startCombat, combatRound, fateChance } = await import("./combat.js");
   const { buyItem, gearBonus, applyMedkit } = await import("./state.js");
-  let s = { ...newGame(randomCharacter()), location: "water7" };
+  let s = { ...newGame({ ...randomCharacter(), race: "human" }), location: "water7" };
   s = applyResult(s, { narration: "x", crew_join: [{ name: "Roronoa Zoro" }, { name: "Usopp" }, { name: "Nami" }] }, "a");
   const c = startCombat(s, { name: "Foe", power: 40 });
   assert.deepEqual(c.combat.squad.map((m) => m.name), ["Roronoa Zoro", "Nami"], "the two strongest join");
@@ -1211,7 +1216,7 @@ test("big events end on their own and killed foes never come back", async () => 
 
 test("winning fights against strong foes trains every awakened Haki and gives big XP", async () => {
   const { startCombat, combatRound } = await import("./combat.js");
-  const base = newGame({ ...randomCharacter(), affiliation: "Pirate" });
+  const base = newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" });
   const s = { ...base, player: { ...base.player, level: 12, haki: { armament: 2, observation: 3, conqueror: 1 } }, training: { ...base.training, armament: 0, observation: 99, conqueror: 0 } };
   const f = startCombat(s, { name: "X", power: 70 }, undefined, () => 0.99);
   const won = combatRound({ ...f, combat: { ...f.combat, oppHp: 1 } }, "strike", () => 0.99);
@@ -1494,7 +1499,7 @@ test("mood pictures: wiki links become picks; anything else is refused; bad save
 test("races follow canon: humans balanced, Lunarians and Giants far stronger, old saves moved over once", async () => {
   const { RACES } = await import("./data/world.js");
   const { computeStats, powerOf } = await import("./state.js");
-  const make = (race) => migrate(newGame({ ...randomCharacter(), race, name: "X", base: undefined }));
+  const make = (race) => migrate(newGame({ ...randomCharacter(), race, style: "brawler", fruit: "", name: "X", base: undefined }));
   const human = make("human"), giant = make("giant"), lunar = make("lunarian"), dwarf = make("dwarf");
   assert.ok(Object.values(RACES.find((r) => r.id === "human").bonus).every((v) => v === 1), "humans: a little of everything");
   assert.ok(powerOf(lunar.player) > powerOf(giant.player) && powerOf(giant.player) > powerOf(human.player));
