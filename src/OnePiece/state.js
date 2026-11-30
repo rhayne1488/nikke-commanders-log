@@ -272,6 +272,7 @@ export function migrate(raw) {
   if (typeof p.multiFruit !== "boolean") p.multiFruit = rollMultiFruit();
   p.bodyKnown = p.bodyKnown === true;
   p.look = cleanLook(p.look);
+  s.portraitPicks = cleanPicks(s.portraitPicks);
   p.extraFruits = strList(p.extraFruits);
   // v2 kept the ship as a free-text string on the player.
   if (!s.ship || typeof s.ship !== "object") {
@@ -1406,4 +1407,32 @@ export function mergeThreat(s, name, what) {
   const added = raiseBounty(s, s.player.bounty + b * 0.6, `Merged with ${what}`);
   if (added) s.news.push({ day: s.day, text: `WORLD GOVERNMENT RE-RATES ${s.player.name.toUpperCase()}: WITH ${what.toUpperCase()} AT THEIR SIDE, THEIR BOUNTY NOW STANDS AT ฿${s.player.bounty.toLocaleString()}!` });
   return added;
+}
+
+// ── Mood pictures the player chose for a character (wiki images only) ──
+const PICK_MOODS = ["neutral", "happy", "angry", "sad", "surprised"];
+const okPick = (v) => typeof v === "string" && (/^File:[^<>|[\]{}\n]{1,200}$/.test(v) || /^https:\/\/static\.wikia\.nocookie\.net\/onepiece\/images\/[^\s"'<>]{1,400}$/.test(v));
+function cleanPicks(picks) {
+  const out = {};
+  for (const [name, moods] of Object.entries(picks && typeof picks === "object" ? picks : {})) {
+    const m = Object.fromEntries(PICK_MOODS.filter((k) => okPick(moods?.[k])).map((k) => [k, moods[k]]));
+    if (Object.keys(m).length) out[String(name).slice(0, 80)] = m;
+  }
+  return out;
+}
+// Turns what the player pasted (a wiki file page link, an image link, or "File:...") into a pick.
+export function parsePictureLink(text) {
+  const t = String(text || "").trim();
+  const page = t.match(/fandom\.com\/wiki\/(File:[^?#]+)/i);
+  const pick = page ? decodeURIComponent(page[1]).replace(/_/g, " ") : /^file:/i.test(t) ? `File:${t.slice(5).trim()}` : t.split("?")[0];
+  if (!okPick(pick)) throw new Error("Paste a link to a picture on the One Piece Wiki (onepiece.fandom.com).");
+  return pick;
+}
+export function setPortraitPick(state, name, mood, link) {
+  if (!PICK_MOODS.includes(mood)) throw new Error("Unknown mood.");
+  const s = structuredClone(state);
+  const mine = { ...(s.portraitPicks[name] || {}) };
+  if (link) mine[mood] = parsePictureLink(link); else delete mine[mood];
+  s.portraitPicks = cleanPicks({ ...s.portraitPicks, [name]: mine });
+  return s;
 }

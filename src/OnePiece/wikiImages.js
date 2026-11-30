@@ -59,3 +59,28 @@ export function useWikiImage(name) {
   }, [title]);
   return url;
 }
+
+// A specific wiki file ("File:Nami Furious with Brook.png") → its image URL at 400px wide. Used for
+// the mood pictures. Remembered in localStorage like page pictures; "" if the file is gone.
+const FILE_KEY = "op_wiki_file_v1";
+let files = {};
+try { files = JSON.parse(localStorage.getItem(FILE_KEY)) || {}; } catch { files = {}; }
+export function useWikiFile(file) {
+  const [url, setUrl] = useState(() => (file?.startsWith("http") ? file : files[file]));
+  useEffect(() => {
+    if (!file || file.startsWith("http")) { setUrl(file || ""); return undefined; }
+    if (file in files) { setUrl(files[file]); return undefined; }
+    let live = true;
+    fetch(`https://onepiece.fandom.com/api.php?action=query&format=json&origin=*&redirects=1&prop=imageinfo&iiprop=url&iiurlwidth=400&titles=${encodeURIComponent(file)}`)
+      .then((r) => r.json())
+      .then((j) => {
+        const found = Object.values(j.query?.pages || {})[0]?.imageinfo?.[0]?.thumburl || "";
+        files[file] = found;
+        try { localStorage.setItem(FILE_KEY, JSON.stringify(files)); } catch { /* storage full: look it up again next time */ }
+        if (live) setUrl(found);
+      })
+      .catch(() => live && setUrl("")); // offline: fall back this session, retry next time
+    return () => { live = false; };
+  }, [file]);
+  return url;
+}

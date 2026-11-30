@@ -9,15 +9,16 @@ import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat, startTrial } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
-import { DrawnPortrait, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
-import { hasPortrait } from "./portraits.js";
+import { DrawnPortrait, PickedPhoto, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
+import { MOODS, hasPortrait } from "./portraits.js";
+import { MOOD_IMAGES } from "./data/moodImages.js";
 import { castIn, moodOf, splitBeats } from "./story.js";
 import { LOOK, SPRITE_H, SPRITE_W, cleanLook, shipPaths } from "./sprites.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, applyMedkit, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, applyMedkit, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -274,11 +275,57 @@ function GmEntry({ text, busy, onApply }) {
 
 // The newest narration as a visual novel: one short beat at a time, with you on the left and whoever
 // the beat names on the right. Tap to go on; "Show all" gives the plain text back.
-function StoryScene({ text, state }) {
+// The picture for a character in a mood: the player's pick, else a hand-picked wiki shot, else none.
+// Returns { file, x } (x = horizontal focus in a wide shot) or null.
+const moodPick = (state, name, mood) => {
+  const own = state.portraitPicks?.[name]?.[mood];
+  const c = own || MOOD_IMAGES[name]?.[mood];
+  if (!c) return null;
+  return Array.isArray(c) ? { file: c[0], x: c[1] } : { file: c, x: 50 };
+};
+
+// Choose wiki pictures for each of a character's moods (paste a link from the One Piece Wiki).
+function PicturePicker({ name, state, setState, onClose }) {
+  const [drafts, setDrafts] = useState({});
+  const [error, setError] = useState("");
+  const save = (mood, link) => {
+    try { setState(setPortraitPick(state, name, mood, link)); setDrafts((d) => ({ ...d, [mood]: "" })); setError(""); } catch (e) { setError(e.message); }
+  };
+  const wiki = `https://onepiece.fandom.com/wiki/${encodeURIComponent(name.replace(/ /g, "_"))}/Gallery`;
+  return (
+    <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-pics-title" onClick={(e) => e.stopPropagation()}>
+      <div className="op-modal-body op-pics">
+        <div className="op-row-between"><h2 id="op-pics-title">Pictures: {name}</h2><button onClick={onClose}>Close</button></div>
+        <p className="op-muted"><small>Pick a picture for each mood. Open an image on the <a href={wiki} target="_blank" rel="noreferrer">One Piece Wiki</a>, copy its link, and paste it here. Moods without a picture use the portrait.</small></p>
+        {error && <p className="op-error" role="alert">{error}</p>}
+        {MOODS.map((mood) => {
+          const mine = state.portraitPicks?.[name]?.[mood];
+          const current = moodPick(state, name, mood);
+          return (
+            <div key={mood} className="op-pics-row">
+              <div className="op-pics-thumb">{current ? <PickedPhoto file={current.file} x={current.x} label={`${name} (${mood})`} className="op-pics-img" /> : <span className="op-muted">—</span>}</div>
+              <div className="op-pics-edit">
+                <b>{mood[0].toUpperCase() + mood.slice(1)}</b>{!mine && current && <small className="op-muted"> · suggested</small>}
+                <div className="op-row">
+                  <input aria-label={`Link for ${name} ${mood}`} name={`op-pic-${mood}`} autoComplete="off" value={drafts[mood] || ""} placeholder="Paste a wiki image link" onChange={(e) => setDrafts((d) => ({ ...d, [mood]: e.target.value }))} />
+                  <button className="op-mini" disabled={!drafts[mood]} onClick={() => save(mood, drafts[mood])}>Save</button>
+                  {mine && <button className="op-mini op-ghost" onClick={() => save(mood, "")}>Clear</button>}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function StoryScene({ text, state, setState }) {
   const beats = useMemo(() => splitBeats(text), [text]);
   const casts = useMemo(() => beats.map((b) => castIn(b, rosterFor(state.era))), [beats, state.era]);
   const [i, setI] = useState(0);
   const [all, setAll] = useState(false);
+  const [picking, setPicking] = useState("");
   if (beats.length < 2) return <ReactMarkdown>{text}</ReactMarkdown>;
   if (all) return (
     <>
@@ -307,10 +354,19 @@ function StoryScene({ text, state }) {
           {right.map((n) => <PixelSprite key={`${n}-${here.length ? i : "x"}`} name={n} className={`${here.includes(n) ? "op-vn-on" : "op-vn-off"}${here.includes(n) && speaking ? " op-vn-talk" : ""}`} />)}
         </div>
       </div>
-      {(face || right.length > 0) && <p className="op-vn-name">{face || right.join(" & ")}</p>}
+      {(face || right.length > 0) && (
+        <div className="op-vn-namebar">
+          {face && <button className="op-mini op-ghost" onClick={() => setPicking(face)} aria-label={`Choose pictures for ${face}`}>🖼 Pictures</button>}
+          <p className="op-vn-name">{face || right.join(" & ")}</p>
+        </div>
+      )}
+      {picking && <PicturePicker name={picking} state={state} setState={setState} onClose={() => setPicking("")} />}
       <div key={i} className="op-vn-box" onClick={next}>
         {/* Drawn pixel portrait for main characters; everyone else shows their wiki photo (sprite if none). */}
-        {face && (hasPortrait(face)
+        {face && (moodPick(state, face, moodOf(beats[i]))
+          ? <PickedPhoto key={`${face}-${moodOf(beats[i])}`} file={moodPick(state, face, moodOf(beats[i])).file} x={moodPick(state, face, moodOf(beats[i])).x} label={face} className="op-vn-face op-vn-photo"
+            fallback={hasPortrait(face) ? <DrawnPortrait name={face} mood={moodOf(beats[i])} className="op-vn-face" /> : null} />
+          : hasPortrait(face)
           ? <DrawnPortrait key={face} name={face} mood={moodOf(beats[i])} className="op-vn-face" />
           : <WikiPhoto key={face} name={face} alt={face} className="op-vn-face op-vn-photo" fallback={<PixelSprite name={face} className="op-vn-face op-vn-face-sprite" />} />)}
         <div><ReactMarkdown>{beats[i]}</ReactMarkdown></div>
@@ -762,7 +818,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           {state.log.map((e, i) => (e.role === "scene" ? <SceneCard key={i} entry={e} character={findCharacter(e.name, state.era)} /> : (
             <div key={i} className={e.role === "gm" ? "op-gm" : "op-you"}>
               {e.role !== "gm" ? <p>▶ {e.text}</p>
-                : i === storyAt && !rawReplyOf(e.text) ? <StoryScene key={`${i}:${e.text.length}:${e.text.slice(0, 40)}`} text={e.text} state={state} />
+                : i === storyAt && !rawReplyOf(e.text) ? <StoryScene key={`${i}:${e.text.length}:${e.text.slice(0, 40)}`} text={e.text} state={state} setState={setState} />
                 : <GmEntry text={e.text} busy={busy} onApply={(parsed) => setState(applyMissedTurn(state, i, parsed))} />}
             </div>
           )))}

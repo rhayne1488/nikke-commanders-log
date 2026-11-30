@@ -2,7 +2,7 @@
 // arrival at each location, and a portrait card for the first meeting with a famous character.
 import { useEffect, useRef, useState } from "react";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
-import { useWikiImage } from "./wikiImages.js";
+import { useWikiFile, useWikiImage } from "./wikiImages.js";
 import { SPRITE_H, SPRITE_W, spriteOf, spritePaths } from "./sprites.js";
 import { PORTRAIT_H, PORTRAIT_W, portraitOf } from "./portraits.js";
 
@@ -152,6 +152,21 @@ export function WikiPhoto({ name, alt, className, fallback }) {
           <img className="op-lightbox-img" src={big} alt={label} referrerPolicy="no-referrer" />
         </Lightbox>
       )}
+    </>
+  );
+}
+
+// A chosen wiki picture (a mood shot); tap to enlarge. Falls back while loading or if the file is gone.
+export function PickedPhoto({ file, x = 50, label, className = "", fallback = null }) {
+  const url = useWikiFile(file);
+  const [open, setOpen] = useState(false);
+  if (!url) return fallback;
+  return (
+    <>
+      <button type="button" className={`op-zoom ${className}`} aria-label={`Enlarge picture of ${label}`} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+        <img className="op-zoom-fill op-mood-photo" src={url} alt="" referrerPolicy="no-referrer" style={{ objectPosition: `${x}% 25%` }} />
+      </button>
+      {open && <Lightbox label={label} onClose={() => setOpen(false)}><img className="op-lightbox-img" src={url} alt={label} referrerPolicy="no-referrer" /></Lightbox>}
     </>
   );
 }

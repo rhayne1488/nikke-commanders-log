@@ -338,3 +338,14 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 @keyframes op-rock { 0%, 100% { transform: rotate(-6deg) translateY(0); } 50% { transform: rotate(6deg) translateY(-3px); } }
 @keyframes op-dot { 0%, 100% { opacity: 0; } 33%, 99% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .op-writing-sea, .op-writing-ship, .op-dots span { animation: none; opacity: 1; } }
+
+/* Mood pictures: player picks and hand-picked wiki shots */
+.op-mood-photo { object-position: center 25%; }
+.op-vn-namebar { display: flex; justify-content: flex-end; align-items: flex-end; gap: 8px; margin-bottom: -6px; }
+.op-vn-namebar .op-vn-name { margin-bottom: 0; }
+.op-pics { width: min(560px, 100%); }
+.op-pics-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, .1); }
+.op-pics-thumb { width: 72px; height: 90px; flex-shrink: 0; display: grid; place-items: center; background: #0b2440; border-radius: 6px; overflow: hidden; }
+.op-pics-img { width: 72px; height: 90px; }
+.op-pics-edit { flex: 1; min-width: 0; }
+.op-pics-edit input { flex: 1; min-width: 0; }
