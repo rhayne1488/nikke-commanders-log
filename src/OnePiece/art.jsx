@@ -140,3 +140,40 @@ export function SceneCard({ entry, character }) {
   if (entry.kind === "meet" && character) return <MeetCard character={character} />;
   return null;
 }
+
+// Jolly Roger drawn from the crew name: same name + seed → same flag.
+const pick = (h, n, shift) => (h >>> shift) % n;
+export function JollyRoger({ name, seed = 0, size = 240 }) {
+  let h = 2166136261 ^ seed;
+  for (const ch of `${name}#${seed}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  h >>>= 0;
+  const [rx, ry] = [[34, 32], [40, 30], [30, 36]][pick(h, 3, 0)];
+  const eyes = pick(h, 4, 3), cross = pick(h, 3, 6), hat = pick(h, 6, 9), teeth = 3 + pick(h, 4, 13);
+  const W = "#f5f5f5";
+  return (
+    <svg viewBox="0 0 300 200" width={size} role="img" aria-label={`Jolly Roger of ${name}`} className="op-flag">
+      <rect width="300" height="200" fill="#111" />
+      {cross === 1 ? [-1, 1].map((d) => ( // crossed swords
+        <g key={d} transform={`rotate(${d * 40} 150 105)`}><rect x="146" y="30" width="8" height="150" fill={W} /><rect x="132" y="160" width="36" height="7" fill={W} /></g>
+      )) : [-1, 1].map((d) => ( // crossbones, behind or under the skull
+        <g key={d} transform={`rotate(${d * (cross ? 15 : 40)} 150 ${cross ? 165 : 105})`} fill={W}>
+          <rect x="70" y={cross ? 160 : 100} width="160" height="11" rx="5" />
+          {[70, 230].map((x) => <g key={x}><circle cx={x} cy={cross ? 160 : 100} r="9" /><circle cx={x} cy={cross ? 171 : 111} r="9" /></g>)}
+        </g>
+      ))}
+      <ellipse cx="150" cy="95" rx={rx} ry={ry} fill={W} />
+      <rect x="130" y={95 + ry - 10} width="40" height="24" rx="6" fill={W} />
+      {Array.from({ length: teeth - 1 }, (_, i) => <line key={i} x1={130 + (40 / teeth) * (i + 1)} x2={130 + (40 / teeth) * (i + 1)} y1={95 + ry} y2={95 + ry + 14} stroke="#111" strokeWidth="2" />)}
+      {eyes === 0 && [-1, 1].map((d) => <circle key={d} cx={150 + d * 14} cy="92" r="9" fill="#111" />)}
+      {eyes === 1 && [-1, 1].map((d) => <path key={d} d={`M${150 + d * 24} 86 L${150 + d * 6} 92 L${150 + d * 22} 100 Z`} fill="#111" />)}
+      {eyes === 2 && <><circle cx="164" cy="92" r="9" fill="#111" /><path d="M128 84 l16 16 M144 84 l-16 16" stroke="#111" strokeWidth="4" /></>}
+      {eyes === 3 && <><circle cx="164" cy="92" r="9" fill="#111" /><circle cx="136" cy="92" r="11" fill="#111" /><line x1="112" y1="76" x2="186" y2="96" stroke="#111" strokeWidth="3" /></>}
+      <path d="M145 112 l5 -9 l5 9 z" fill="#111" />
+      {hat === 1 && <g><ellipse cx="150" cy={95 - ry + 8} rx={rx + 26} ry="9" fill="#f2c14e" /><path d={`M${150 - rx + 6} ${95 - ry + 6} q${rx - 6} -38 ${2 * rx - 12} 0 z`} fill="#f2c14e" /><rect x={150 - rx + 8} y={95 - ry - 2} width={2 * rx - 16} height="6" fill="#c0392b" /></g>}
+      {hat === 2 && <path d={`M${150 - rx} ${95 - ry + 14} q${rx} -30 ${2 * rx} 0 l14 10 l-6 -14 z`} fill="#c0392b" />}
+      {hat === 3 && <path d={`M${150 - rx - 22} ${95 - ry + 8} q${rx + 22} -22 ${2 * rx + 44} 0 l-22 -26 q-${rx} 12 -${2 * rx} 0 z`} fill="#333" stroke={W} strokeWidth="2" />}
+      {hat === 4 && [-1, 1].map((d) => <path key={d} d={`M${150 + d * (rx - 8)} ${95 - ry + 10} q${d * 22} -10 ${d * 26} -36 q${-d * 4} 22 ${-d * 16} 30 z`} fill={W} />)}
+      {hat === 5 && <path d={`M${150 - 26} ${95 - ry + 4} l0 -22 l13 12 l13 -18 l13 18 l13 -12 l0 22 z`} fill="#f2c14e" />}
+    </svg>
+  );
+}

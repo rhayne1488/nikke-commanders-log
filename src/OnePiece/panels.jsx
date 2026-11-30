@@ -1,9 +1,10 @@
 // Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { sideChat } from "./engine.js";
+import { JollyRoger, PortraitArt, WikiPhoto } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -106,11 +107,14 @@ export function Quests({ state, setState, act, busy }) {
           {list.length === 0 && st === "active" && <p className="op-muted">Ask characters if they need help (“Ask for a request” in their More… menu).</p>}
           {list.map((q) => (
             <div key={q.title} className="op-card">
-              <div className="op-row-between"><b>{q.title}</b><span className="op-muted">Day {q.day}</span></div>
+              <div className="op-card-head">
+                <Face name={q.giver} era={state.era} />
+                <div className="op-row-between"><b>{q.title}</b><span className="op-muted">Day {q.day}</span></div>
+              </div>
               <p>{q.goal}</p>
               <p className="op-muted">From {q.giver || "someone"} · Reward: {q.reward || "?"}</p>
               {st === "active" && (
-                <div className="op-row">
+                <div className="op-row op-wrap">
                   <button disabled={busy} onClick={() => act(`I work on ${q.giver}'s request "${q.title}": ${q.goal}`)}>Work on It</button>
                   <button disabled={busy} onClick={() => act(`I report back to ${q.giver} about "${q.title}".`)}>Report Back</button>
                   <button disabled={busy} title="Use this if the story already finished it" onClick={() => {
@@ -127,6 +131,12 @@ export function Quests({ state, setState, act, busy }) {
       ))}
     </>
   );
+}
+
+function Face({ name, era }) {
+  const c = name && findCharacter(name, era);
+  if (!c) return null;
+  return <WikiPhoto name={c.name} alt="" className="op-thumb" fallback={<PortraitArt c={c} />} />;
 }
 
 const CREW_ACTIONS = [
@@ -152,6 +162,15 @@ export function CrewShip({ state, setState, act, busy }) {
         {a.captain && <p className="op-muted">Serving under {a.captain}</p>}
         {(isWorldGov(state) || a.faction === "revolutionary") && <p className="op-muted op-num">Merit {a.merit}</p>}
         {ladder && <p className="op-muted"><small>{ladder.join(" → ")}</small></p>}
+        {a.faction === "own" && (
+          <figure className="op-flag-box">
+            <JollyRoger name={state.crewName || state.player.name} seed={state.flagSeed} />
+            <figcaption className="op-row op-wrap">
+              <small className="op-muted">Your Jolly Roger, drawn from {state.crewName ? "your crew's name" : "your name"}.</small>
+              <button className="op-mini" onClick={() => setState({ ...state, flagSeed: (state.flagSeed || 0) + 1 })}>🎲 New Design</button>
+            </figcaption>
+          </figure>
+        )}
         <div className="op-row op-wrap">
           {a.faction !== "own" && a.faction !== "independent" && (
             <>
@@ -164,7 +183,7 @@ export function CrewShip({ state, setState, act, busy }) {
           )}
           {a.faction === "independent" && <button disabled={busy} onClick={() => act("I raise my own pirate flag and found my own crew.")}>Found Your Own Crew</button>}
           {a.faction === "own" && !state.crewName && <button disabled={busy} onClick={() => act("I give my crew a name and design our Jolly Roger: ")}>Name Your Crew</button>}
-          {!isWorldGov(state) && <button disabled={busy} onClick={() => act("I head to the nearest Marine base and ask to enlist.")}>Enlist in the Marines</button>}
+          {!isWorldGov(state) && a.faction !== "own" && <button disabled={busy} onClick={() => act("I head to the nearest Marine base and ask to enlist.")}>Enlist in the Marines</button>}
         </div>
       </div>
 
@@ -195,10 +214,16 @@ export function CrewShip({ state, setState, act, busy }) {
 
       <h3>Crew ({state.crew.length})</h3>
       {state.crew.length > 0 && <TrainEveryone state={state} act={act} busy={busy} />}
+      {state.crew.length > 1 && <p className="op-muted"><small>Tap a crewmate to open their card.</small></p>}
       {state.crew.length ? state.crew.map((m) => (
-        <div key={m.name} className="op-card">
+        <details key={m.name} className="op-card op-crew">
+          <summary className="op-card-head">
+            <Face name={m.name} era={state.era} />
+            <span className="op-crew-sum"><b>{m.name}</b> <small className="op-muted">{m.role}</small><br />
+              <small className="op-muted op-num">Power {m.power} · Morale {m.morale} · Loyalty {m.loyalty}</small>{!m.bonded && m.loyalty < 20 && <small className="op-error"> · may leave!</small>}</span>
+          </summary>
           <div className="op-row-between">
-            <b>{m.name}</b>
+            <span className="op-muted">Role</span>
             <select aria-label={`Role for ${m.name}`} value={CREW_ROLES.includes(m.role) ? m.role : ""} onChange={(e) => setState(assignRole(state, m.name, e.target.value))}>
               {!CREW_ROLES.includes(m.role) && <option value="">{m.role}</option>}
               {CREW_ROLES.map((r) => <option key={r}>{r}</option>)}
@@ -230,7 +255,7 @@ export function CrewShip({ state, setState, act, busy }) {
             {CREW_ACTIONS.map(([label, text]) => <button key={label} disabled={busy} onClick={() => act(text(m.name))}>{label}</button>)}
             <button className="op-danger" disabled={busy} onClick={() => window.confirm(`Dismiss ${m.name} from your crew?`) && act(`I tell ${m.name} they are no longer part of my crew.`)}>Dismiss</button>
           </div>
-        </div>
+        </details>
       )) : <p className="op-muted">Sailing solo. Recruit someone from the Here tab.</p>}
 
       <h3>Ship</h3>
@@ -360,6 +385,8 @@ export function SideChat({ state, onClose }) {
   const [direction, setDirection] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const logRef = useRef(null);
+  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [history, busy]);
   const send = async () => {
     const text = direction.trim();
     if (!text || busy) return;
@@ -389,7 +416,7 @@ export function SideChat({ state, onClose }) {
           ))}
         </div>
         <p className="op-muted"><small>Just the two of them. You direct the scene; it doesn't change the main story.</small></p>
-        <div className="op-chatlog" aria-live="polite">
+        <div className="op-chatlog" ref={logRef} tabIndex={0} aria-label="Chat so far" aria-live="polite">
           {history.map((h, i) => <p key={i} className={h.role === "user" ? "op-muted" : ""}>{h.role === "user" ? `🎬 ${h.parts[0].text}` : h.parts[0].text}</p>)}
           {busy && <p className="op-muted">…</p>}
         </div>

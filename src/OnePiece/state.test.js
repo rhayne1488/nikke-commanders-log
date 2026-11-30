@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { STAT_KEYS, applyResult, newGame, powerOf, randomCharacter } from "./state.js";
+import { STAT_KEYS, applyResult, migrate, newGame, powerOf, randomCharacter } from "./state.js";
 import { CHARACTERS } from "./data/characters.js";
 import { FACTIONS, LOCATIONS } from "./data/world.js";
 
@@ -1223,4 +1223,13 @@ test("winning fights against strong foes trains every awakened Haki and gives bi
   const capped = { ...won, player: { ...won.player, level: 8 }, hakiTrial: null, training: { ...won.training, observation: 50 } };
   const g = startCombat(capped, { name: "Y", power: 70 }, undefined, () => 0.99);
   assert.equal(combatRound({ ...g, combat: { ...g.combat, oppHp: 1 } }, "strike", () => 0.99).training.observation <= 99, true);
+});
+
+test("taking on a crew while flagless makes you its captain, old saves too", () => {
+  let s = newGame(randomCharacter());
+  s.allegiance = { ...s.allegiance, faction: "independent", rank: "" };
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Gin" }] }, "a");
+  assert.equal(s.allegiance.faction, "own");
+  assert.equal(migrate({ ...s, allegiance: { faction: "independent" } }).allegiance.faction, "own");
+  assert.equal(migrate({ ...s, crew: [], allegiance: { faction: "independent" } }).allegiance.faction, "independent");
 });

@@ -327,6 +327,8 @@ export function migrate(raw) {
     morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true, bounty: Math.max(0, num(m.bounty)),
     ...(typeof m.power === "number" ? { power: m.power, haki: m.haki, training: m.training || { armament: 0, observation: 0 }, style: m.style || "", trainedDay: m.trainedDay } : crewStats(s, m.name)),
   }));
+  if (s.crew.length && s.allegiance.faction === "independent") s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain" };
+  s.flagSeed = num(s.flagSeed);
   for (const k of ["relations", "factions", "recruitTries", "fates", "enroute"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
   s.slotId = typeof s.slotId === "string" ? s.slotId : "";
@@ -1182,6 +1184,7 @@ export function awardVictory(s, foe, foePower, myPower) {
 
 // ── Fleet: crews of captains who joined you. Each unit has a leader and standing orders. ──
 export function absorbCrew(s, captain) {
+  if (s.allegiance.faction === "independent") s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain" }; // a crew makes you its captain
   const c = CAPTAINS[captain];
   if (!c || s.fleet.some((u) => u.from === captain)) return;
   s.fleet.push({ id: `${captain}-${s.day}`, name: c[0], from: captain, leader: captain, size: c[1], power: c[2], order: "standby" });
