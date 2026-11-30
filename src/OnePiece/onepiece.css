@@ -321,3 +321,20 @@ canvas.op-lightbox-img { width: min(80vw, 400px); height: auto; image-rendering:
 /* Crew missions */
 .op-away { color: var(--op-gold); }
 .op-pick { border: 1px solid rgba(255, 255, 255, .15); border-radius: 6px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* Story dialogue: plain wiki photo for people with no sprite or portrait */
+.op-vn-photo { aspect-ratio: 4 / 5; object-fit: cover; object-position: top; }
+
+/* Waiting for the AI: ship rocking on scrolling waves + ticking dots */
+.op-writing { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.op-writing p { margin: 0; }
+.op-writing-sea { position: relative; width: 96px; height: 64px; flex-shrink: 0; overflow: hidden; border: 2px solid #000; border-radius: 8px;
+  background: linear-gradient(#8fd3fe 0 62%, transparent 62%), repeating-linear-gradient(90deg, #2a7fb8 0 12px, #3a9ad0 12px 24px); background-size: 100% 100%, 48px 100%; animation: op-waves 1.2s linear infinite; }
+.op-writing-ship { position: absolute; left: 26px; bottom: 6px; width: 44px; image-rendering: pixelated; transform-origin: 50% 90%; animation: op-rock 1.6s ease-in-out infinite; }
+.op-dots span { animation: op-dot 1.2s steps(1) infinite; opacity: 0; }
+.op-dots span:nth-child(2) { animation-delay: .4s; }
+.op-dots span:nth-child(3) { animation-delay: .8s; }
+@keyframes op-waves { to { background-position: 0 0, -48px 0; } }
+@keyframes op-rock { 0%, 100% { transform: rotate(-6deg) translateY(0); } 50% { transform: rotate(6deg) translateY(-3px); } }
+@keyframes op-dot { 0%, 100% { opacity: 0; } 33%, 99% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .op-writing-sea, .op-writing-ship, .op-dots span { animation: none; opacity: 1; } }

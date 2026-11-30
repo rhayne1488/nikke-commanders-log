@@ -309,7 +309,7 @@ function StoryScene({ text, state }) {
       <div key={i} className="op-vn-box" onClick={next}>
         {here[0] && (isFeatured(here[0])
           ? <WikiPhoto name={here[0]} alt={here[0]} pixel className="op-vn-face" fallback={<PixelSprite name={here[0]} className="op-vn-face op-vn-face-sprite" />} />
-          : <PixelSprite name={here[0]} className="op-vn-face op-vn-face-sprite" />)}
+          : <WikiPhoto name={here[0]} alt={here[0]} className="op-vn-face op-vn-photo" fallback={<PixelSprite name={here[0]} className="op-vn-face op-vn-face-sprite" />} />)}
         <div><ReactMarkdown>{beats[i]}</ReactMarkdown></div>
       </div>
       <div className="op-row op-vn-ctrl">
@@ -318,6 +318,20 @@ function StoryScene({ text, state }) {
         {i < beats.length - 1 && <button className="op-primary" onClick={next}>Next ▸</button>}
         <button onClick={() => setAll(true)}>Show All</button>
       </div>
+    </div>
+  );
+}
+
+// Shown while the AI writes: your ship rocking on rolling waves, with a ticking ellipsis.
+function GmWriting() {
+  return (
+    <div className="op-writing" role="status">
+      <div className="op-writing-sea" aria-hidden="true">
+        <svg className="op-writing-ship" viewBox={`0 0 ${SPRITE_W} ${SPRITE_H}`} shapeRendering="crispEdges">
+          {shipPaths().map((p) => <path key={p.color} d={p.d} fill={p.color} />)}
+        </svg>
+      </div>
+      <p className="op-muted">The Game Master is writing<span className="op-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></p>
     </div>
   );
 }
@@ -749,7 +763,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
                 : <GmEntry text={e.text} busy={busy} onApply={(parsed) => setState(applyMissedTurn(state, i, parsed))} />}
             </div>
           )))}
-          {busy && <p className="op-muted">The Game Master is writing…</p>}
+          {busy && <GmWriting />}
           {state.gameOver && <p className="op-error">Your journey has ended. Start a new adventure from the main menu.</p>}
           <div ref={logEnd} />
         </div>
