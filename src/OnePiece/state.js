@@ -327,7 +327,7 @@ export function migrate(raw) {
     morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true, bounty: Math.max(0, num(m.bounty)),
     ...(typeof m.power === "number" ? { power: m.power, haki: m.haki, training: m.training || { armament: 0, observation: 0 }, style: m.style || "", trainedDay: m.trainedDay } : crewStats(s, m.name)),
   }));
-  if (s.crew.length && s.allegiance.faction === "independent") s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain" };
+  if (s.crew.length) becomeCaptain(s);
   s.flagSeed = num(s.flagSeed);
   for (const k of ["relations", "factions", "recruitTries", "fates", "enroute"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
@@ -1183,12 +1183,27 @@ export function awardVictory(s, foe, foePower, myPower) {
 }
 
 // ── Fleet: crews of captains who joined you. Each unit has a leader and standing orders. ──
+const becomeCaptain = (s) => { if (s.allegiance.faction === "independent") s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain" }; };
 export function absorbCrew(s, captain) {
-  if (s.allegiance.faction === "independent") s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain" }; // a crew makes you its captain
+  becomeCaptain(s); // a crew makes you its captain
   const c = CAPTAINS[captain];
   if (!c || s.fleet.some((u) => u.from === captain)) return;
   s.fleet.push({ id: `${captain}-${s.day}`, name: c[0], from: captain, leader: captain, size: c[1], power: c[2], order: "standby" });
   s.news.push({ day: s.day, text: `The ${c[0]} join ${s.player.name}'s fleet under ${captain}!` });
+}
+// Beat a captain (knocked out, captured or killed) and their crew can be cowed into your fleet.
+const BEATEN = new Set(["knocked out", "captured", "dead"]);
+export const canIntimidate = (s, name) => !!CAPTAINS[name] && BEATEN.has(s.fates?.[name]?.status) && !isWorldGov(s)
+  && !s.fleet.some((u) => u.from === name) && !s.crew.some((m) => m.name === name);
+export function intimidateCrew(state, name) {
+  const s = structuredClone(state);
+  if (!canIntimidate(s, name)) return s;
+  const [crewName, size, power] = CAPTAINS[name];
+  becomeCaptain(s);
+  const leader = s.fates[name].status === "dead" ? s.crew[0]?.name || name : name;
+  s.fleet.push({ id: `${name}-${s.day}`, name: crewName, from: name, leader, size, power, order: "standby" });
+  s.news.push({ day: s.day, text: `THE ${crewName.toUpperCase()} BOW TO ${s.player.name.toUpperCase()} AFTER ${name.toUpperCase()}'S DEFEAT!` });
+  return s;
 }
 export function setFleetUnit(state, id, changes) {
   const s = structuredClone(state);

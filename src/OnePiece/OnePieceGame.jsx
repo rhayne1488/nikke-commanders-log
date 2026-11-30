@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import {
-  AFFILIATIONS, CANON_FRUITS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
+  AFFILIATIONS, CANON_FRUITS, CAPTAINS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat, startTrial } from "./combat.js";
@@ -14,7 +14,7 @@ import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downl
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  answerWarlordOffer, attemptRecruit, callForHelp, callWait, contacts, isWorldGov, applyMedkit, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, applyMedkit, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -280,6 +280,11 @@ function CharacterCard({ c, state, act, busy, onFight }) {
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
       {state.allies.includes(c.name) && <p className="op-muted">🤝 Ally</p>}
       {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{{ "knocked out": "😵 You knocked them out", captured: "⛓ Captured by you", dead: "💀 Killed by you", escaped: "🏃 Escaped from you — wants revenge", arrested: "🚔 Arrested by the Marines after you beat them", recovered: "😠 Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
+      {canIntimidate(state, c.name) && (
+        <button disabled={busy} title="Their captain lost to you — make the crew sail under your flag" onClick={() =>
+          act(`[FLEET — resolved by the game] With ${c.name} beaten, I stand before the ${CAPTAINS[c.name][0]} and make them swear to sail under my flag. They are now a unit of my fleet. Narrate the scene.`, intimidateCrew(state, c.name))
+        }>😠 Intimidate the {CAPTAINS[c.name][0]} into Your Fleet</button>
+      )}
       <div className="op-row op-wrap">
         {here ? (
           <>

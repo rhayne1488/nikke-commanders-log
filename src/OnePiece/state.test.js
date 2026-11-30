@@ -1233,3 +1233,30 @@ test("taking on a crew while flagless makes you its captain, old saves too", () 
   assert.equal(migrate({ ...s, allegiance: { faction: "independent" } }).allegiance.faction, "own");
   assert.equal(migrate({ ...s, crew: [], allegiance: { faction: "independent" } }).allegiance.faction, "independent");
 });
+
+test("a stray markdown bullet before a key doesn't break the AI reply", async () => {
+  const { repairLooseJson } = await import("../Game/AI/jsonRepair.js");
+  const broken = '{ "narration": "A *bold* move.", "day_advance": 7,\n\n* "options": ["Set sail"], "game_over": false }';
+  const fixed = JSON.parse(repairLooseJson(broken));
+  assert.deepEqual(fixed.options, ["Set sail"]);
+  assert.equal(fixed.narration, "A *bold* move.");
+});
+
+test("a beaten captain's crew can be intimidated into your fleet, once", async () => {
+  const { canIntimidate, intimidateCrew } = await import("./state.js");
+  let s = newGame(randomCharacter());
+  s.allegiance = { ...s.allegiance, faction: "independent" };
+  assert.equal(canIntimidate(s, "Kaido"), false, "not beaten yet");
+  s.fates.Kaido = { status: "knocked out", day: 1 };
+  s = intimidateCrew(s, "Kaido");
+  assert.equal(s.fleet[0].name, "Beasts Pirates");
+  assert.equal(s.fleet[0].leader, "Kaido");
+  assert.equal(s.allegiance.faction, "own");
+  assert.equal(canIntimidate(s, "Kaido"), false, "only once");
+  s.fates["Charlotte Linlin"] = { status: "escaped", day: 1 };
+  assert.equal(canIntimidate(s, "Charlotte Linlin"), false, "she got away");
+  s.fates["Charlotte Linlin"] = { status: "dead", day: 2 };
+  s.crew = [{ name: "Nami" }];
+  assert.equal(intimidateCrew(s, "Charlotte Linlin").fleet[1].leader, "Nami", "a dead captain can't lead");
+  assert.equal(canIntimidate({ ...s, allegiance: { faction: "marines" } }, "Kaido"), false);
+});

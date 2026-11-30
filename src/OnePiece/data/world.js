@@ -463,6 +463,9 @@ export const CAPTAINS = {
   "Crocodile": ["Baroque Works", 200, 25], "Donquixote Doflamingo": ["Donquixote Pirates", 150, 45],
   "Boa Hancock": ["Kuja Pirates", 100, 40], "Bellamy": ["Bellamy Pirates", 30, 15], "Edward Weevil": ["Weevil's band", 20, 30],
   "Marco": ["Whitebeard remnants", 300, 45], "Jinbe": ["Sun Pirates", 80, 35], "Wapol": ["Wapol's soldiers", 40, 8],
+  "Kaido": ["Beasts Pirates", 300, 50], "Charlotte Linlin": ["Big Mom Pirates", 300, 50], "Marshall D. Teach": ["Blackbeard Pirates", 150, 50],
+  "Shanks": ["Red Hair Pirates", 100, 55], "Edward Newgate": ["Whitebeard Pirates", 300, 55], "Shiki": ["Golden Lion Pirates", 200, 40],
+  "Hody Jones": ["New Fishman Pirates", 100, 20], "Foxy": ["Foxy Pirates", 50, 10], "Caribou": ["Caribou Pirates", 30, 12],
 };
 export const FLEET_ORDERS = [
   { id: "standby", label: "Standby", desc: "Wait for orders." },

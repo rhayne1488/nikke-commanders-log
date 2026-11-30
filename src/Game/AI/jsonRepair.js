@@ -1,5 +1,5 @@
 // Fixes the JavaScript-isms models put in JSON: bare keys (`notoriety: 1` → `"notoriety": 1`) and
-// thousands separators in numbers (`-50,000` → `-50000`). String-aware: text inside "..." is never
+// thousands separators in numbers (`-50,000` → `-50000`), and stray `*` bullets. String-aware: text inside "..." is never
 // touched, so narration like "Note: 1,000 men" stays intact.
 export function repairLooseJson(text) {
   let out = "";
@@ -16,6 +16,7 @@ export function repairLooseJson(text) {
       continue;
     }
     if (ch === '"') { inString = true; out += ch; continue; }
+    if (ch === "*" || ch === "•") continue; // stray markdown bullets; never valid JSON outside strings
     if ((lastSignificant === "{" || lastSignificant === ",") && /[A-Za-z_$]/.test(ch)) {
       const m = /^([A-Za-z_$][\w$]*)(\s*:)/.exec(text.slice(i));
       if (m) {
