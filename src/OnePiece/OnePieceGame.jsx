@@ -9,7 +9,7 @@ import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat, startTrial } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
-import { PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
+import { PixelFilters, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, isFeatured, sceneColors } from "./art.jsx";
 import { castIn, splitBeats } from "./story.js";
 import { LOOK, SPRITE_H, SPRITE_W, cleanLook, shipPaths } from "./sprites.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
@@ -307,7 +307,10 @@ function StoryScene({ text, state }) {
       </div>
       {right.length > 0 && <p className="op-vn-name">{right.join(" & ")}</p>}
       <div key={i} className="op-vn-box" onClick={next}>
-        <ReactMarkdown>{beats[i]}</ReactMarkdown>
+        {here[0] && isFeatured(here[0]) && (
+          <WikiPhoto name={here[0]} alt={here[0]} pixel res={40} className="op-vn-face" fallback={null} />
+        )}
+        <div><ReactMarkdown>{beats[i]}</ReactMarkdown></div>
       </div>
       <div className="op-row op-vn-ctrl">
         <span className="op-muted op-num" aria-live="polite">{i + 1} / {beats.length}</span>
@@ -941,6 +944,7 @@ export default function OnePieceGame() {
 
   return (
     <div className="op-root">
+      <PixelFilters />
       {screen === "menu" && (
         <div className="op-screen op-title">
           <h1>ONE PIECE<small>Grand Line Saga</small></h1>

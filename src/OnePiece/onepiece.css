@@ -275,7 +275,7 @@
 .op-vn-on { animation: op-vn-in .3s ease-out; }
 .op-vn-talk { animation: op-vn-in .3s ease-out, op-vn-talk .5s steps(2) .3s 3; }
 .op-vn-name { margin: 0; align-self: flex-end; padding: 1px 10px; background: #000; color: var(--op-gold); font: bold .85rem Georgia, serif; border-radius: 6px 6px 0 0; margin-bottom: -6px; }
-.op-vn-box { min-height: 5.5em; padding: 10px 12px; background: rgba(0, 0, 0, .35); border: 2px solid var(--op-gold); border-radius: 8px; cursor: pointer; animation: op-vn-fade .25s ease-out; }
+.op-vn-box { display: flex; gap: 10px; align-items: flex-start; min-height: 5.5em; padding: 10px 12px; background: rgba(0, 0, 0, .35); border: 2px solid var(--op-gold); border-radius: 8px; cursor: pointer; animation: op-vn-fade .25s ease-out; }
 .op-vn-box p { margin: 0 0 .4em; }
 .op-vn-box p:last-child { margin: 0; }
 .op-vn-ctrl { align-items: center; justify-content: flex-end; }
@@ -301,3 +301,9 @@
 .op-root .op-swatch[aria-checked="true"] { border-color: var(--op-gold); box-shadow: 0 0 0 2px var(--op-gold); }
 .op-check { display: flex; align-items: center; gap: 6px; }
 .op-look-edit { margin: 8px 0; }
+
+/* Pixel-art portraits (wiki art drawn at low resolution, scaled up with hard edges) */
+.op-pixelated { image-rendering: pixelated; filter: url(#op-posterize) saturate(1.25) contrast(1.08); background: #0b2440; }
+canvas.op-thumb, canvas.op-portrait { height: auto; aspect-ratio: 4 / 5; }
+.op-vn-face { width: 104px; flex-shrink: 0; border: 2px solid #000; border-radius: 6px; }
+@media (max-width: 420px) { .op-vn-face { width: 88px; } }

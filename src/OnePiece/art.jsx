@@ -1,9 +1,10 @@
 // Original, code-drawn scene art (no official One Piece images): an island postcard for the first
 // arrival at each location, and a portrait card for the first meeting with a famous character.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CHARACTERS } from "./data/characters.js";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
 import { useWikiImage } from "./wikiImages.js";
-import { SPRITE_H, SPRITE_W, spriteOf } from "./sprites.js";
+import { RECIPES, SPRITE_H, SPRITE_W, spriteOf } from "./sprites.js";
 
 const BIOME = {
   dawn: "village", shimotsuki: "village", orange: "village", syrup: "village", cocoyasi: "village", ilusia: "town",
@@ -112,12 +113,63 @@ export function PortraitArt({ c }) {
   );
 }
 
+// Major characters (anyone with a sprite) and the strongest (power 70+, where the big villains live)
+// are shown as pixel-art portraits; everyone else keeps the plain wiki picture.
+const STRONG = new Set(CHARACTERS.filter((c) => c.power >= 70).map((c) => c.name));
+export const isFeatured = (name) => Boolean(RECIPES[name] || STRONG.has(name));
+
+// The wiki picture redrawn as pixel art: drawn into a tiny canvas (a head-and-shoulders crop) and
+// scaled back up with hard pixel edges. The wiki doesn't allow reading the pixels (no CORS), so the
+// chunky, punchier look comes from the low resolution plus a CSS posterize filter, not pixel edits.
+function PixelPortrait({ url, alt, className, res, fallback }) {
+  const ref = useRef(null);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => {
+      const c = ref.current;
+      if (!c) return;
+      const { naturalWidth: w, naturalHeight: h } = img;
+      // Wiki infobox art is usually full-body: zoom on the upper middle, where the head and shoulders are.
+      const sw = h / w > 1.15 ? w * 0.56 : w * 0.8;
+      const sh = Math.min(h, sw * 1.25);
+      c.width = res;
+      c.height = Math.round(res * 1.25);
+      const ctx = c.getContext("2d");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, (w - sw) / 2, h * 0.01, sw, sh, 0, 0, c.width, c.height);
+    };
+    img.onerror = () => setBroken(true);
+    img.src = url;
+    return () => { img.onload = null; img.onerror = null; };
+  }, [url, res]);
+  if (broken) return fallback;
+  return <canvas ref={ref} className={`${className} op-pixelated`} role="img" aria-label={alt} />;
+}
+
 // A wiki picture with the drawn art as fallback (no picture on the wiki, offline, or it fails to load).
-export function WikiPhoto({ name, alt, className, fallback }) {
+// pixel: true/false forces the pixel-art portrait on or off; left out, featured characters get it.
+export function WikiPhoto({ name, alt, className, fallback, pixel, res = 26 }) {
   const url = useWikiImage(name);
   const [broken, setBroken] = useState(false);
   if (!url || broken) return fallback;
+  if (pixel ?? isFeatured(name)) return <PixelPortrait url={url} alt={alt} className={className} res={res} fallback={fallback} />;
   return <img className={className} src={url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />;
+}
+
+// Hidden SVG filter used by .op-pixelated: cuts each color channel to 6 levels, like a limited palette.
+export function PixelFilters() {
+  const levels = "0 0.2 0.4 0.6 0.8 1";
+  return (
+    <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
+      <filter id="op-posterize" colorInterpolationFilters="sRGB">
+        <feComponentTransfer>
+          <feFuncR type="discrete" tableValues={levels} /><feFuncG type="discrete" tableValues={levels} /><feFuncB type="discrete" tableValues={levels} />
+        </feComponentTransfer>
+      </filter>
+    </svg>
+  );
 }
 
 const placeName = (l) => l.name.split(" (")[0];
@@ -136,7 +188,7 @@ function ArrivalCard({ loc }) {
 function MeetCard({ character }) {
   return (
     <figure className="op-meet-card">
-      <WikiPhoto name={character.name} alt={character.name} className="op-portrait op-photo" fallback={<PortraitArt c={character} />} />
+      <WikiPhoto name={character.name} alt={character.name} className="op-portrait op-photo" res={42} fallback={<PortraitArt c={character} />} />
       <figcaption>
         <small className="op-muted">First meeting</small><br />
         <b>{character.name}</b>{character.epithet && <i> “{character.epithet}”</i>}<br />
