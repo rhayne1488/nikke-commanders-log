@@ -314,6 +314,7 @@ export function migrate(raw) {
   s.bigEvent = s.bigEvent && typeof s.bigEvent.title === "string" ? s.bigEvent : null;
   if (s.bigEvent) { s.bigEvent.phase ||= "active"; s.bigEvent.startsDay = num(s.bigEvent.startsDay ?? s.bigEvent.day); } // older saves lacked these
   s.lastBigEventDay = num(s.lastBigEventDay);
+  s.hiddenBounty = Math.max(0, num(s.hiddenBounty));
   s.bountyJump = s.bountyJump && typeof s.bountyJump.to === "number" ? s.bountyJump : null;
   // Repair saves where a stale AI figure overwrote a raise that the poster already announced.
   if (s.bountyJump && s.bountyJump.to > s.player.bounty) s.player.bounty = s.bountyJump.to;
@@ -437,6 +438,9 @@ export function applyResult(state, result, actionText) {
       s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
       p.bounty = next;
     }
+  }
+  if (result.bounty !== undefined && result.bounty !== "" && num(result.bounty) > 0 && isWorldGov(s)) {
+    s.hiddenBounty = Math.round(squeezeBounty(s.hiddenBounty, num(result.bounty), bountyCeiling(s)) / 1000) * 1000;
   }
   if (str(result.epithet, 60)) p.epithet = str(result.epithet, 60);
   const notes = []; // game-decided outcomes, shown right after this turn's narration
@@ -1256,12 +1260,12 @@ export function squeezeBounty(cur, to, ceil = BOUNTY_CEIL) {
 export const canonBounty = (x) => squeezeBounty(0, x);
 // A bounty measures threat, not a sum of kills: beating someone worth more than you lifts you
 // to about 70% of their bounty (Luffy 1.5B beat Kaido 4.6B → 3B); weaker foes add a little.
-export function victoryBounty(s, foe, foePower, myPower) {
+export function victoryBounty(s, foe, foePower, myPower, cur = s.player.bounty) {
   const fameB = findCharacter(foe, s.era)?.bounty || 0;
   const gap = foePower - myPower;
   const base = foePower * foePower * 8000; // power 30 ≈ 7M, 50 ≈ 20M, 80 ≈ 51M
   if (gap <= -15) return Math.round(fameB * 0.05);
-  return Math.round(Math.max(base + fameB * 0.15, fameB * 0.7 - s.player.bounty));
+  return Math.round(Math.max(base + fameB * 0.15, fameB * 0.7 - cur));
 }
 const logBounty = (s, from, to, why) => { s.bountyLog = [...(s.bountyLog || []), { day: s.day, from, to, why: String(why || "").slice(0, 90) }].slice(-12); };
 export function raiseBounty(s, to, why = "") {
@@ -1275,7 +1279,12 @@ export function raiseBounty(s, to, why = "") {
   return next - (s.bountyJump.from || 0);
 }
 export function awardVictory(s, foe, foePower, myPower) {
-  if (isWorldGov(s)) { const merit = Math.round(foePower / 5) + (findCharacter(foe, s.era) ? 5 : 0); s.allegiance.merit += merit; return { merit }; }
+  if (isWorldGov(s)) {
+    // The Government keeps a quiet record of what you'd be worth; it goes public if you ever leave.
+    const add = victoryBounty(s, foe, foePower, myPower, s.hiddenBounty);
+    if (add > 0) s.hiddenBounty = Math.round(squeezeBounty(s.hiddenBounty, s.hiddenBounty + add, bountyCeiling(s)) / 1000) * 1000;
+    const merit = Math.round(foePower / 5) + (findCharacter(foe, s.era) ? 5 : 0); s.allegiance.merit += merit; return { merit };
+  }
   if (isWarlord(s)) return {};
   const add = victoryBounty(s, foe, foePower, myPower);
   // Report what was really added (near the ceiling a win adds less than its face value).
@@ -1484,7 +1493,14 @@ export function switchSide(s, next, betrayal = false) {
     s.factions[prev] = clamp((s.factions[prev] || 0) - 40, -100, 100);
     s.deeds.push({ day: s.day, text: `Betrayed the ${FACTIONS[prev].name}`, kind: "betrayed", targets: [], notoriety: 2, location: s.location });
   }
+  const wasWG = isWorldGov(s);
   s.allegiance = { faction: next, rank: next === "own" ? "Captain" : "", captain: "", merit: 0 };
+  // Out of the Government's service: everything you did in it is now on a wanted poster.
+  if (wasWG && !isWorldGov(s) && s.hiddenBounty > 0) {
+    const added = raiseBounty(s, s.hiddenBounty, `Record from your ${FACTIONS[prev]?.name || "Government"} career made public`);
+    if (added) s.news.push({ day: s.day, text: `FORMER ${(FACTIONS[prev]?.name || "GOVERNMENT").toUpperCase()} OFFICER ${s.player.name.toUpperCase()} NOW WANTED: ฿${s.player.bounty.toLocaleString()} FOR A CAREER'S WORTH OF DEEDS!` });
+    s.hiddenBounty = 0;
+  }
 }
 
 // Leaving your side from the Allegiance card: deserting (betrayal) or having been expelled (not).

@@ -1591,3 +1591,18 @@ test("title words don't summon characters: Celestial Dragons aren't Dragon, Stus
   assert.deepEqual(castIn("Queen laughs while Dragon watches from the rooftop.", r), ["Queen", "Monkey D. Dragon"]);
   assert.deepEqual(castIn("Law smirks. Ace grins.", r), ["Trafalgar D. Water Law", "Portgas D. Ace"]);
 });
+
+test("a Marine's deeds build a hidden bounty that goes public when they leave", async () => {
+  const { awardVictory, leaveSide } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", fruit: "" }));
+  s.allegiance = { faction: "marines", rank: "Captain", captain: "", merit: 0 }; s.crew = []; s.fleet = [];
+  const r = awardVictory(s, "Smoker", 62, 60);
+  assert.ok(r.merit > 0 && s.player.bounty === 0, "no bounty while serving");
+  const hidden = s.hiddenBounty;
+  assert.ok(hidden > 0, "but the record builds up");
+  assert.equal(applyResult(s, { narration: "x", bounty: 9e7 }, "a").player.bounty, 0);
+  const out = leaveSide(s, false).state;
+  assert.equal(out.player.bounty, hidden, "revealed on leaving");
+  assert.equal(out.hiddenBounty, 0);
+  assert.ok(out.bountyJump && out.bountyJump.to === hidden, "a new wanted poster");
+});
