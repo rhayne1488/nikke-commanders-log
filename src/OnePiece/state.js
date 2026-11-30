@@ -429,18 +429,22 @@ export function applyResult(state, result, actionText) {
   p.berries = Math.max(0, p.berries + Math.round(num(result.berries_change)));
   // A bounty rise pops a new wanted poster; the next turn tells the GM so people react.
   if (s.bountyJump?.told && s.bountyJump.seen) s.bountyJump = null; // keep it until the poster was shown
+  // Crimes against the Government raise it even when the AI forgets to; when it does raise it, the
+  // bigger of the two wins (no double count).
+  const crime = crimeBounty(s, result.deeds);
+  const aiBounty = result.bounty !== undefined && result.bounty !== "" ? num(result.bounty) : 0;
   // Marines and other World Government agents earn merit, never bounties (unless they defect).
-  if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "" && !isWarlord(s) && !isWorldGov(s)) {
+  if ((aiBounty > 0 || crime.add > 0) && !isWarlord(s) && !isWorldGov(s)) {
     // Bounties only go up: the AI sometimes repeats an older figure, which must not undo a raise.
-    const next = Math.round(squeezeBounty(p.bounty, num(result.bounty), bountyCeiling(s)) / 1000) * 1000;
+    const next = Math.round(squeezeBounty(p.bounty, Math.max(aiBounty, p.bounty + crime.add), bountyCeiling(s)) / 1000) * 1000;
     if (next > p.bounty) {
-      logBounty(s, p.bounty, next, str(result.journal, 90) || actionText);
+      logBounty(s, p.bounty, next, aiBounty > p.bounty + crime.add ? str(result.journal, 90) || actionText : crime.why);
       s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
       p.bounty = next;
     }
   }
-  if (result.bounty !== undefined && result.bounty !== "" && num(result.bounty) > 0 && isWorldGov(s)) {
-    s.hiddenBounty = Math.round(squeezeBounty(s.hiddenBounty, num(result.bounty), bountyCeiling(s)) / 1000) * 1000;
+  if ((aiBounty > 0 || crime.add > 0) && isWorldGov(s)) {
+    s.hiddenBounty = Math.round(squeezeBounty(s.hiddenBounty, Math.max(aiBounty, s.hiddenBounty + crime.add), bountyCeiling(s)) / 1000) * 1000;
   }
   if (str(result.epithet, 60)) p.epithet = str(result.epithet, 60);
   const notes = []; // game-decided outcomes, shown right after this turn's narration
@@ -1266,6 +1270,25 @@ export function victoryBounty(s, foe, foePower, myPower, cur = s.player.bounty) 
   const base = foePower * foePower * 8000; // power 30 ≈ 7M, 50 ≈ 20M, 80 ≈ 51M
   if (gap <= -15) return Math.round(fameB * 0.05);
   return Math.round(Math.max(base + fameB * 0.15, fameB * 0.7 - cur));
+}
+// Defying or hindering the World Government (robbing, insulting, freeing its prisoners or slaves, saving
+// people from it, sabotage...) is a crime with a price: about 10M for a minor one, 50M for one in the
+// papers, 150M+ for an Enies Lobby (plus a share of the current bounty, so it still matters later on).
+// Defeats are left out: winning a fight already pays.
+const WG_WORDS = /\b(marines?|navy|world government|government|celestial dragons?|tenryuubito|cipher pol|cp-?\d+|impel down|enies lobby|mary geoise|marineford|admirals?|vice[- ]admirals?|five elders|gorosei|holy knights?|god's knights?|pacifistas?|seraphim)\b/i;
+const NOT_CRIMES = new Set(["defeated", "lost_to", "spared", "helped", "allied", "trained_with", "recruited"]);
+export function crimeBounty(s, deeds) {
+  let add = 0, why = "";
+  for (const d of Array.isArray(deeds) ? deeds : []) {
+    const text = str(d?.text, 200);
+    const n = clamp(Math.round(num(d?.notoriety)), 0, 3);
+    if (!text || !n || NOT_CRIMES.has(d.kind)) continue;
+    const vsWG = WG_WORDS.test(text) || strList(d.targets).some((t) => WG_SIDE.has(findCharacter(t, s.era)?.faction));
+    if (!vsWG) continue;
+    add += [0, 1e7, 5e7, 1.5e8][n] + s.player.bounty * [0, 0.02, 0.08, 0.2][n];
+    why ||= text.slice(0, 90);
+  }
+  return { add: Math.round(add), why };
 }
 const logBounty = (s, from, to, why) => { s.bountyLog = [...(s.bountyLog || []), { day: s.day, from, to, why: String(why || "").slice(0, 90) }].slice(-12); };
 export function raiseBounty(s, to, why = "") {

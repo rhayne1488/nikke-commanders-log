@@ -1606,3 +1606,23 @@ test("a Marine's deeds build a hidden bounty that goes public when they leave", 
   assert.equal(out.hiddenBounty, 0);
   assert.ok(out.bountyJump && out.bountyJump.to === hidden, "a new wanted poster");
 });
+
+test("defying the World Government raises your bounty even without a fight", async () => {
+  const { crimeBounty } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", fruit: "" }));
+  s.allegiance = { faction: "own", rank: "Captain", captain: "", merit: 0 };
+  s.player.bounty = 30000000;
+  const freed = applyResult(s, { narration: "x", deeds: [{ text: "Freed the slaves of a Celestial Dragon", kind: "freed", targets: [], notoriety: 3 }] }, "a");
+  assert.ok(freed.player.bounty > 150000000, "an Enies Lobby-scale crime is worth 150M+");
+  assert.ok(freed.bountyJump && freed.bountyLog.at(-1).why.includes("Celestial"));
+  assert.equal(crimeBounty(s, [{ text: "Helped the Marines", kind: "helped", notoriety: 2 }]).add, 0, "helping isn't a crime");
+  assert.equal(crimeBounty(s, [{ text: "Robbed a bakery", kind: "robbed", notoriety: 1 }]).add, 0, "not against the Government");
+  assert.equal(crimeBounty(s, [{ text: "Defeated a Marine captain", kind: "defeated", notoriety: 2 }]).add, 0, "fights already pay");
+  const both = applyResult(s, { narration: "x", bounty: 500000000, deeds: [{ text: "Sank a Marine warship", kind: "other", notoriety: 2 }] }, "a");
+  assert.equal(both.player.bounty, 500000000, "the AI's bigger figure wins, no double count");
+  const marine = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", fruit: "" }));
+  marine.allegiance = { faction: "marines", rank: "Captain", captain: "", merit: 0 };
+  const m = applyResult(marine, { narration: "x", deeds: [{ text: "Secretly sabotaged a Marine base", kind: "other", notoriety: 2 }] }, "a");
+  assert.equal(m.player.bounty, 0);
+  assert.ok(m.hiddenBounty >= 50000000, "a Marine's sabotage goes on the hidden record");
+});
