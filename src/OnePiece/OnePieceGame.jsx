@@ -11,6 +11,7 @@ import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
 import { castIn, splitBeats } from "./story.js";
+import { SPRITE_H, SPRITE_W, shipPaths } from "./sprites.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
@@ -272,6 +273,10 @@ function StoryScene({ text, state }) {
 const LABELS = placeLabels(Object.values(LOCATIONS));
 
 function SeaChart({ state, selected, onSelect, labels = false }) {
+  // Which way the ship faces: toward where it last sailed (east by default).
+  const [trip, setTrip] = useState({ at: state.location, east: true });
+  if (trip.at !== state.location) setTrip({ at: state.location, east: (LOCATIONS[state.location]?.x ?? 0) >= (LOCATIONS[trip.at]?.x ?? 0) });
+  const at = LOCATIONS[state.location];
   const counts = useMemo(() => {
     const m = {};
     for (const c of rosterFor(state.era)) { const l = whereOf(state, c); m[l] = (m[l] || 0) + 1; }
@@ -300,6 +305,18 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
           </g>
         );
       })}
+      {/* Your ship: moving the outer group's CSS transform makes it sail to the new island. */}
+      {at && (
+        <g className="op-ship" style={{ transform: `translate(${at.x - 27}px, ${at.y - 58}px)` }} aria-hidden="true">
+          <g className="op-ship-bob">
+            <svg width="54" height="59" viewBox={`0 0 ${SPRITE_W} ${SPRITE_H}`} shapeRendering="crispEdges">
+              <g transform={trip.east ? undefined : `translate(${SPRITE_W} 0) scale(-1 1)`}>
+                {shipPaths().map((p) => <path key={p.color} d={p.d} fill={p.color} />)}
+              </g>
+            </svg>
+          </g>
+        </g>
+      )}
     </svg>
   );
 }

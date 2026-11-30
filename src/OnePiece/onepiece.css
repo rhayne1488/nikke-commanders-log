@@ -285,3 +285,8 @@
 @keyframes op-vn-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .op-vn *, .op-vn-box { animation: none !important; transition: none !important; } }
 @media (max-width: 420px) { .op-vn-stage .op-pixel { width: 54px; } .op-vn-stage .op-vn-crew { width: 40px; } }
+
+/* Ship on the sea chart: sails to each new island (the transform transitions), bobbing on the waves. */
+.op-ship { pointer-events: none; transition: transform 2.2s ease-in-out; }
+.op-ship-bob { animation: op-bob 1.4s steps(2) infinite; }
+@media (prefers-reduced-motion: reduce) { .op-ship, .op-ship-bob { transition: none; animation: none; } }

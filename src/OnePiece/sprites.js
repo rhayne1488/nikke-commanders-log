@@ -358,3 +358,20 @@ export function spriteOf(name, person) {
   if (!cache.has(key)) cache.set(key, spritePaths(person ? drawSprite(playerRecipe(person)) : RECIPES[name] ? drawSprite(RECIPES[name]) : drawSprite(playerRecipe({ name }))));
   return cache.get(key);
 }
+
+// The player's ship for the sea chart: sail, mast, a black flag trailing left (so it sails right) and
+// a hull with portholes. Drawn once.
+let shipCache = null;
+export function shipPaths() {
+  if (shipCache) return shipCache;
+  const g = blank();
+  fill(g, 6, 5, 12, 5, "#f4ecd8"); fill(g, 5, 6, 13, 11, "#f4ecd8"); fill(g, 6, 12, 12, 12, "#f4ecd8"); // sail
+  fill(g, 5, 8, 13, 8, "#c0392b"); // stripe
+  fill(g, 9, 1, 9, 14, "#5b3a1a"); // mast
+  fill(g, 5, 1, 8, 3, "#151515"); put(g, 6, 2, "#f2f2f2"); put(g, 7, 2, "#f2f2f2"); // Jolly Roger
+  fill(g, 2, 14, 17, 15, "#8b5a2b"); put(g, 1, 13, "#8b5a2b"); put(g, 18, 13, "#8b5a2b"); // deck and bow/stern
+  fill(g, 3, 16, 16, 17, "#7a4a22"); fill(g, 5, 18, 14, 18, "#6b3f1d"); // hull
+  for (const x of [6, 9, 12]) put(g, x, 16, "#2b1d10"); // portholes
+  shipCache = spritePaths(outline(shade(g)));
+  return shipCache;
+}
