@@ -75,6 +75,7 @@ const HAT = {
   crown(g) { fill(g, 7, 2, 12, 3, "#d4a017"); for (const x of [7, 9, 10, 12]) put(g, x, 1, "#d4a017"); put(g, 9, 3, "#d62828"); put(g, 10, 3, "#d62828"); },
   gothic(g) { fill(g, 7, 0, 12, 3, K2); fill(g, 7, 2, 12, 2, "#c0392b"); fill(g, 4, 4, 15, 4, K2); put(g, 13, 1, "#c0392b"); },
   helmet(g) { fill(g, 5, 2, 14, 11, "#2b2b3a"); fill(g, 6, 2, 13, 2, "#3a3a4e"); fill(g, 6, 8, 8, 9, "#7a9ab8"); fill(g, 11, 8, 13, 9, "#7a9ab8"); fill(g, 8, 11, 11, 11, "#1a1a24"); },
+  beanie(g) { fill(g, 6, 1, 13, 4, K2); fill(g, 5, 3, 14, 4, K2); for (const x of [7, 11]) { fill(g, x, 2, x + 1, 3, "#d4a017"); put(g, x, 3, "#3fb8c8"); put(g, x + 1, 2, "#3fb8c8"); } },
   goggles(g) { fill(g, 5, 6, 14, 6, "#d4a017"); fill(g, 6, 6, 8, 7, "#3a6ea5"); fill(g, 11, 6, 13, 7, "#3a6ea5"); },
 };
 
@@ -130,6 +131,7 @@ const EXTRA = {
   leaf(g) { mirror(g, 5, 3, "#2f8f3a"); put(g, 9, 2, "#2f8f3a"); put(g, 10, 2, "#2f8f3a"); },
   pipe(g) { put(g, 11, 10, "#5b3a1a"); put(g, 12, 11, "#5b3a1a"); put(g, 13, 11, "#5b3a1a"); put(g, 13, 10, "#f08a24"); },
   freckles(g) { put(g, 6, 10, "#b5523b"); put(g, 13, 10, "#b5523b"); },
+  stitchmask(g) { fill(g, 6, 9, 13, 11, "#ecebe6"); for (const x of [7, 9, 11, 13]) put(g, x, 10, "#3a3a4e"); fill(g, 8, 10, 11, 10, "#3a3a4e"); },
   headphones(g, c) { mirror(g, 4, 7, c); mirror(g, 4, 8, c); mirror(g, 3, 7, c); },
 };
 
@@ -247,7 +249,7 @@ export const RECIPES = {
   "Charlotte Chiffon": { top: "#7ec8f0", pants: "#7ec8f0", skirt: true, legs: SKIN, shoes: "#e05a7a", hair: ["curly", "#f19ec2"], blush: true, extras: ["apron", "lips"], details: [["collar", "#f2f2f2"]] },
   Kujaku: { top: "#e05a7a", pants: "#e05a7a", skirt: true, legs: SKIN, shoes: K, hair: ["long", "#c0392b"], hat: ["beret", "#f19ec2"], coat: "#f2f2f2", extras: ["justice", ["staff", "#c0392b"]], details: [["dots", "#f2f2f2"], ["belt", "#c0392b"]] },
   York: { top: "#f08a24", pants: "#7a3aa8", shoes: "#5b3a1a", hair: ["twin", "#f3d34a"], blush: true, extras: [["fur", "#f5a64a"]], details: [["buttons", "#f2d16b"], ["belt", "#5b3a1a"]] },
-  "Saint Manmayer Gunko": { top: K, pants: K, legs: "#f2f2f2", shoes: "#f2f2f2", hair: ["slick", K], hat: "helmet", coat: "#e8a0a0", details: [["buttons", "#d4a017"], ["belt", "#d4a017"]] },
+  "Saint Manmayer Gunko": { top: "#1e1e2a", pants: "#1e1e2a", legs: "#1e1e2a", shoes: K, hair: ["short", "#3fa7d6"], hat: "beanie", coat: "#f0a0a0", coatInner: "#c0392b", extras: ["stitchmask", ["fur", "#f0a0a0"]], details: [["buttons", "#d4a017"], ["belt", "#1e1e2a", "#d4a017"]] },
   // ── more of the cast ──
   "Tony Tony Chopper": { skin: "#a0673a", top: "#f2d16b", pants: "#3d6fb6", legs: "#a0673a", shoes: "#5b3a1a", hair: ["slick", "#a0673a"], hat: "chopper", blush: true, details: [["buttons", "#d62828"]] },
   Buggy: { top: "#e74c3c", pants: "#f2d16b", shoes: "#3d6fb6", hair: ["long", "#3fa7ff"], hat: "tricorne", coat: "#c0392b", extras: ["bignose", "epaulets"], details: [["stripes", "#f2d16b"], ["pantStripes", "#e74c3c"]] },

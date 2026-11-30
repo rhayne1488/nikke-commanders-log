@@ -22,3 +22,9 @@ export const PORTRAIT_TONE = {
   Enel: [0.9, 1.06], Rebecca: [0.9, 1.05], "S-Snake": [0.92, 1.05], Smoker: [0.92, 1.05], "Donquixote Doflamingo": [0.92, 1.05],
   "Boa Hancock": [0.92, 1.05],
 };
+
+// Head-and-shoulders crops for art the automatic crop misses: [face center x, top y, crop width], each
+// a fraction of the picture. Anyone missing here uses the automatic crop in art.jsx.
+export const PORTRAIT_CROP = {
+  Monet: [0.56, 0, 0.36], "Black Maria": [0.5, 0.04, 0.46], Shirahoshi: [0.42, 0.02, 0.42], Koala: [0.5, 0.02, 0.46],
+};
