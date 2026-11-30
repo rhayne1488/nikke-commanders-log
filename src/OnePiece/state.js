@@ -734,7 +734,7 @@ export function pursuitEvent(state, rng = Math.random) {
   if (enemies.length && rng() < 0.06) return `Agents of the ${FACTIONS[enemies[0][0]].name} have tracked the player down seeking payback.`;
   const b = state.player.bounty;
   // Rare: about 1 turn in 20 at 8M, 1 in 10 at 1B.
-  if (!isWorldGov(state) && !isWarlord(state) && b > 0 && rng() < clamp(Math.log10(b) / 40 - 0.12, 0, 0.12)) {
+  if (!isWorldGov(state) && !isWarlord(state) && !wgTruce(state) && b > 0 && rng() < clamp(Math.log10(b) / 40 - 0.12, 0, 0.12)) {
     return b < 50e6 ? "Bounty hunters have recognized the player's wanted poster."
       : b < 1e9 ? "A Marine patrol led by a Captain or Vice Admiral is closing in."
         : "A Vice Admiral fleet, an Admiral or CP0 agents have come for the player.";
@@ -1004,6 +1004,12 @@ export function callForHelp(state, name) {
 // ── Titles & seats ──
 export const titlesOf = (s) => Object.entries(s.seats || {}).filter(([, list]) => list.includes(s.player.name)).map(([seat]) => seat);
 export const isWarlord = (s) => (s.seats?.warlord || []).includes(s.player.name);
+export const isEmperor = (s) => (s.seats?.emperor || []).includes(s.player.name);
+// War with the World Government: the player beat one of its people in the last 30 days.
+export const atWarWithWG = (s) => s.deeds.some((d) => d.kind === "defeated" && s.day - d.day <= 30
+  && d.targets.some((t) => WG_SIDE.has(findCharacter(t, s.era)?.faction)));
+// Emperors are a balancing power: the World Government leaves them alone unless at war.
+export const wgTruce = (s) => isEmperor(s) && !atWarWithWG(s);
 
 // After beating someone in a fight: take an Emperor's seat (pirates) or an Admiral's (Marines);
 // a beaten Warlord loses their title. Returns the seats taken. Mutates s.

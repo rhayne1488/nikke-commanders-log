@@ -5,7 +5,7 @@ import {
   ANCIENT_WEAPONS, BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, applyVoyage, rollEvents } from "./events.js";
@@ -90,7 +90,9 @@ Named techniques the player knows (use these names when they fight): ${knownTech
 Day ${state.day} of the journey.
 
 ALLEGIANCE: ${allegianceText(state)}
-TITLES: ${titlesOf(state).map((t) => SEAT_TITLES[t]).join(", ") || "none"}${isWarlord(state) ? " — as a Warlord the player's bounty is frozen and the Marines leave them alone, but the World Government can call on them and revoke the title if they defy it." : ""}
+TITLES: ${titlesOf(state).map((t) => SEAT_TITLES[t]).join(", ") || "none"}${isWarlord(state) ? " — as a Warlord the player's bounty is frozen and the Marines leave them alone, but the World Government can call on them and revoke the title if they defy it." : ""}${isEmperor(state) ? (atWarWithWG(state)
+  ? " — as an Emperor AT WAR with the World Government (the player recently struck down its people): Marines, CP agents and Admirals may hunt them."
+  : " — as an Emperor the player is a balancing power: the World Government sends NO Marines, CP agents, Admirals or Buster Calls after them unless the player attacks the World Government first. Ordinary Marines avoid provoking their crew.") : ""}
 WORLD ORDER (these seats are game-tracked; people only lose them when the game says so): Four Emperors: ${state.seats.emperor.join(", ") || "none"} | Fleet Admiral: ${state.seats.fleetAdmiral.join(", ")} | Admirals: ${state.seats.admiral.join(", ")} | Seven Warlords: ${WARLORD_ERAS.has(state.era) ? state.seats.warlord.join(", ") || "vacant" : "the system doesn't exist in this era"}${state.seats.pirateKing?.length ? ` | Pirate King: ${state.seats.pirateKing[0]}` : ""}
 ${isWorldGov(state) ? "The player serves the World Government side: they earn merit and promotions (not bounties) for capturing pirates, completing missions and obeying orders. Superiors give orders; disobeying costs merit; defecting is betrayal and earns a bounty." : ""}
 

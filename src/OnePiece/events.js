@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, RANDOM_FRUITS, WG_MEMBERS } from "./data/world.js";
-import { applyResult, clamp, controlOf, difficultyOf, isWarlord, powerOf, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, worldTickDue } from "./state.js";
+import { applyResult, clamp, controlOf, difficultyOf, isWarlord, powerOf, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -14,7 +14,7 @@ const ruler = (s) => controlOf(s, s.location);
 export const BIG_EVENTS = [
   { id: "bustercall", local: true, title: "Buster Call", desc: "Five Vice Admirals and ten battleships are ordered to wipe the player's current island off the map.",
     omen: "Marine battleships are massing on the horizon; News Coos whisper of an order from the Five Elders.",
-    when: (s) => fameOf(s).score >= 45 && !isWorldGov(s) && !["marines", "celestial", "worldgov"].includes(ruler(s)) },
+    when: (s) => fameOf(s).score >= 45 && !isWorldGov(s) && !wgTruce(s) && !["marines", "celestial", "worldgov"].includes(ruler(s)) },
   { id: "war", title: "War of the Best", desc: "The Marines and an Emperor's fleet clash in an all-out war. Everyone must choose a side.",
     omen: "Marine fleets and an Emperor's armada are gathering; the papers talk of nothing else.", when: () => true },
   { id: "emperors", title: "Clash of Emperors", desc: "Two Emperors' crews collide. The seas shake and territories change hands.",
@@ -260,7 +260,7 @@ export function majorActs(s) {
 }
 export function marineHeat(s) {
   const none = { chance: 0, level: "none", tier: "", tierIndex: 0, days: 0 };
-  if (isWorldGov(s) || isWarlord(s)) return none;
+  if (isWorldGov(s) || isWarlord(s) || wgTruce(s)) return none;
   const acts = majorActs(s);
   if (!acts.length) return none;
   const since = s.day - Math.min(...acts.map((d) => d.day));
@@ -306,7 +306,7 @@ export function applyVoyage(state, from, rng = Math.random) {
   } else if (r < 0.75) {
     s.pendingCombat = { name: "Rival pirate captain", power: clamp(pPow - 8 + Math.floor(rng() * 17), 5, 100) };
     note("a pirate ship raises its flag and closes in to board you!");
-  } else if (r < 0.85 && s.player.bounty > 0 && !isWorldGov(s)) {
+  } else if (r < 0.85 && s.player.bounty > 0 && !isWorldGov(s) && !wgTruce(s)) {
     s.pendingCombat = { name: "Marine Captain", power: clamp(pPow + 5, 5, 100) };
     note("a Marine warship recognizes your flag and opens fire!");
   } else if (r < 0.95) {

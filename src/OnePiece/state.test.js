@@ -1260,3 +1260,22 @@ test("a beaten captain's crew can be intimidated into your fleet, once", async (
   assert.equal(intimidateCrew(s, "Charlotte Linlin").fleet[1].leader, "Nami", "a dead captain can't lead");
   assert.equal(canIntimidate({ ...s, allegiance: { faction: "marines" } }, "Kaido"), false);
 });
+
+test("an Emperor is left alone by the World Government until they strike it", async () => {
+  const { wgTruce, pursuitEvent } = await import("./state.js");
+  const { marineHeat } = await import("./events.js");
+  let s = newGame(randomCharacter());
+  s.allegiance = { ...s.allegiance, faction: "own" };
+  s.player.bounty = 3000000000;
+  assert.equal(wgTruce(s), false, "not an Emperor yet");
+  s.seats.emperor = [s.player.name, ...s.seats.emperor.slice(1)];
+  assert.equal(wgTruce(s), true);
+  s.deeds.push({ day: s.day, text: "Beat Kaido", kind: "defeated", targets: ["Kaido"], notoriety: 3, location: s.location });
+  assert.equal(marineHeat(s).chance, 0, "no Marine response for a big fight");
+  assert.equal(pursuitEvent(s, () => 0.08), "", "no Marines or Admirals sent after them");
+  assert.match(pursuitEvent({ ...s, seats: { ...s.seats, emperor: [] } }, () => 0.08), /Admiral/, "a non-Emperor with this bounty gets hunted");
+  s.deeds.push({ day: s.day, text: "Beat Issho", kind: "defeated", targets: ["Issho"], notoriety: 3, location: s.location });
+  assert.equal(wgTruce(s), false, "attacking an Admiral means war");
+  s.day += 31;
+  assert.equal(wgTruce(s), true, "the war cools after a month");
+});
