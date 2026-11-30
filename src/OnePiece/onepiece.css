@@ -303,7 +303,6 @@
 .op-look-edit { margin: 8px 0; }
 
 /* Pixel-art portraits (wiki art drawn at low resolution, scaled up with hard edges) */
-.op-pixelated { image-rendering: pixelated; background: #0b2440; } /* filter is set per portrait in art.jsx */
 .op-vn-face { width: 120px; flex-shrink: 0; border: 2px solid #000; border-radius: 6px; }
 .op-vn-face-sprite { padding: 8px 14px; background: linear-gradient(#8fd3fe, #ffe6b3); }
 @media (max-width: 420px) { .op-vn-face { width: 104px; } }
@@ -311,11 +310,12 @@
 /* Tap-to-enlarge pictures */
 .op-root .op-zoom { display: block; padding: 0; border: 0; min-height: 0; background: none; cursor: zoom-in; overflow: hidden; line-height: 0; }
 .op-zoom-fill { display: block; width: 100%; height: 100%; object-fit: cover; object-position: inherit; }
-canvas.op-zoom-fill { height: auto; }
+svg.op-zoom-fill { height: auto; }
 .op-lightbox { border: 0; padding: 12px; background: #0b2440; color: #f1faee; border-radius: 10px; max-width: 94vw; max-height: 94vh; text-align: center; font-family: Georgia, serif; }
 .op-lightbox::backdrop { background: rgba(0, 0, 0, .8); }
 .op-lightbox-img { display: block; width: auto; max-width: min(88vw, 560px); max-height: 76vh; margin: 0 auto; object-fit: contain; border-radius: 6px; }
-canvas.op-lightbox-img { width: min(80vw, 400px); height: auto; image-rendering: pixelated; }
+.op-root .op-drawn { background: radial-gradient(circle at 50% 35%, #3a7fc0, #12325a); }
+svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gradient(circle at 50% 35%, #3a7fc0, #12325a); }
 .op-lightbox p { margin: 8px 0; }
 
 /* Crew missions */

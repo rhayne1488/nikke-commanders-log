@@ -1,11 +1,10 @@
 // Original, code-drawn scene art (no official One Piece images): an island postcard for the first
 // arrival at each location, and a portrait card for the first meeting with a famous character.
 import { useEffect, useRef, useState } from "react";
-import { CHARACTERS } from "./data/characters.js";
-import { PORTRAIT_CROP, PORTRAIT_TONE } from "./data/portraitTone.js";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
 import { useWikiImage } from "./wikiImages.js";
-import { RECIPES, SPRITE_H, SPRITE_W, spriteOf } from "./sprites.js";
+import { SPRITE_H, SPRITE_W, spriteOf, spritePaths } from "./sprites.js";
+import { PORTRAIT_H, PORTRAIT_W, portraitOf } from "./portraits.js";
 
 const BIOME = {
   dawn: "village", shimotsuki: "village", orange: "village", syrup: "village", cocoyasi: "village", ilusia: "town",
@@ -114,51 +113,29 @@ export function PortraitArt({ c }) {
   );
 }
 
-// Major characters (anyone with a hand-made sprite) and the strongest (power 70+, where the big
-// villains live) get a pixel-art portrait in story scenes; everyone else is shown by their sprite.
-const STRONG = new Set(CHARACTERS.filter((c) => c.power >= 70).map((c) => c.name));
-export const isFeatured = (name) => Boolean(RECIPES[name] || STRONG.has(name));
-
-// The wiki picture redrawn as pixel art: drawn into a tiny canvas (a head-and-shoulders crop) and
-// scaled back up with hard pixel edges. The wiki doesn't allow reading the pixels (no CORS), so the
-// chunky, punchier look comes from the low resolution plus a CSS posterize filter, not pixel edits.
-function PixelPortrait({ url, alt, className, res, fallback, tone = [1, 1], crop }) {
-  const ref = useRef(null);
-  const [broken, setBroken] = useState(false);
-  useEffect(() => {
-    const img = new Image();
-    img.referrerPolicy = "no-referrer";
-    img.onload = () => {
-      const c = ref.current;
-      if (!c) return;
-      const { naturalWidth: w, naturalHeight: h } = img;
-      // Wiki infobox art is usually full-body: the taller the picture, the tighter the head-and-shoulders crop.
-      const a = h / w;
-      const sw = w * (crop ? crop[2] : a > 1.8 ? 0.52 : a > 1.3 ? 0.62 : 0.78);
-      const sh = Math.min(h, sw * 1.25);
-      const sx = crop ? w * crop[0] - sw / 2 : (w - sw) / 2;
-      const sy = crop ? h * crop[1] : h * 0.01;
-      c.width = res;
-      c.height = Math.round(res * 1.25);
-      const ctx = c.getContext("2d");
-      ctx.imageSmoothingQuality = "high";
-      ctx.filter = "saturate(1.35) contrast(1.15)"; // punchier, flatter colors before the colors are cut down
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    };
-    img.onerror = () => setBroken(true);
-    img.src = url.replace(/scale-to-width-down\/\d+/, "scale-to-width-down/600");
-    return () => { img.onload = null; img.onerror = null; };
-  }, [url, res, crop]);
-  if (broken) return fallback;
-  // Per-character exposure first, then the shared palette cut (CSS filters apply left to right).
-  const filter = `brightness(${tone[0]}) contrast(${tone[1]}) url(#op-posterize) saturate(1.25) contrast(1.08)`;
-  return <canvas ref={ref} className={`${className} op-pixelated`} style={{ filter }} role="img" aria-label={alt} />;
+// A drawn pixel-art portrait (portraits.js) for characters with a sprite recipe; tap to see it big.
+export function DrawnPortrait({ name, className = "" }) {
+  const [open, setOpen] = useState(false);
+  const grid = portraitOf(name);
+  if (!grid) return null;
+  const art = (cls) => (
+    <svg className={cls} viewBox={`0 0 ${PORTRAIT_W} ${PORTRAIT_H}`} shapeRendering="crispEdges" role="img" aria-label={`${name}, pixel portrait`}>
+      {spritePaths(grid).map((p) => <path key={p.color} d={p.d} fill={p.color} />)}
+    </svg>
+  );
+  return (
+    <>
+      <button type="button" className={`op-zoom op-drawn ${className}`} aria-label={`Enlarge portrait of ${name}`} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+        {art("op-zoom-fill")}
+      </button>
+      {open && <Lightbox label={name} onClose={() => setOpen(false)}>{art("op-lightbox-img op-drawn-big")}</Lightbox>}
+    </>
+  );
 }
 
 // A wiki picture with the drawn art as fallback (no picture on the wiki, offline, or it fails to load).
-// pixel: show it as a pixel-art portrait (story scenes) instead of the plain picture.
 // Tap any picture to see it big (a native dialog: Esc, the Close button or a tap anywhere closes it).
-export function WikiPhoto({ name, alt, className, fallback, pixel = false, res = 60 }) {
+export function WikiPhoto({ name, alt, className, fallback }) {
   const url = useWikiImage(name);
   const [broken, setBroken] = useState(false);
   const [open, setOpen] = useState(false);
@@ -168,15 +145,11 @@ export function WikiPhoto({ name, alt, className, fallback, pixel = false, res =
   return (
     <>
       <button type="button" className={`op-zoom ${className}`} aria-label={`Enlarge picture of ${label}`} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
-        {pixel
-          ? <PixelPortrait url={url} alt={label} className="op-zoom-fill" res={res} fallback={fallback} tone={PORTRAIT_TONE[name]} crop={PORTRAIT_CROP[name]} />
-          : <img className="op-zoom-fill" src={url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />}
+        <img className="op-zoom-fill" src={url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       </button>
       {open && (
         <Lightbox label={label} onClose={() => setOpen(false)}>
-          {pixel
-            ? <PixelPortrait url={url} alt={label} className="op-lightbox-img" res={res} fallback={null} tone={PORTRAIT_TONE[name]} crop={PORTRAIT_CROP[name]} />
-            : <img className="op-lightbox-img" src={big} alt={label} referrerPolicy="no-referrer" />}
+          <img className="op-lightbox-img" src={big} alt={label} referrerPolicy="no-referrer" />
         </Lightbox>
       )}
     </>
@@ -193,20 +166,6 @@ function Lightbox({ label, onClose, children }) {
       <p>{label}</p>
       <button type="button" onClick={close} autoFocus>Close</button>
     </dialog>
-  );
-}
-
-// Hidden SVG filter used by .op-pixelated: cuts each color channel to 8 levels, like a limited palette.
-export function PixelFilters() {
-  const levels = "0 0.15 0.29 0.43 0.57 0.71 0.85 1"; // 8 even steps: no overall darkening of midtones
-  return (
-    <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
-      <filter id="op-posterize" colorInterpolationFilters="sRGB">
-        <feComponentTransfer>
-          <feFuncR type="discrete" tableValues={levels} /><feFuncG type="discrete" tableValues={levels} /><feFuncB type="discrete" tableValues={levels} />
-        </feComponentTransfer>
-      </filter>
-    </svg>
   );
 }
 

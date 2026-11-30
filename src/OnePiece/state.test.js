@@ -1419,3 +1419,16 @@ test("a poneglyph mission brings back the chosen rubbing; characters named in th
   assert.ok(t.present.includes("Kozuki Momonosuke"));
   assert.ok(!t.present.includes("Shanks")); // named, but not on this island
 });
+
+test("drawn pixel portraits: every sprite character gets a full 40x44 outlined portrait; others get none", async () => {
+  const { portraitOf, hasPortrait, PORTRAIT_W, PORTRAIT_H } = await import("./portraits.js");
+  const { RECIPES } = await import("./sprites.js");
+  for (const name of Object.keys(RECIPES)) {
+    const g = portraitOf(name);
+    assert.equal(g.length, PORTRAIT_H, name);
+    assert.ok(g.every((row) => row.length === PORTRAIT_W), name);
+    assert.ok(g.flat().includes("#1a1a1a"), `${name} has an outline`);
+  }
+  assert.equal(hasPortrait("Some Random Marine"), false);
+  assert.equal(portraitOf("Some Random Marine"), null);
+});

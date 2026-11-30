@@ -9,7 +9,8 @@ import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat, startTrial } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
-import { PixelFilters, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, isFeatured, sceneColors } from "./art.jsx";
+import { DrawnPortrait, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
+import { hasPortrait } from "./portraits.js";
 import { castIn, splitBeats } from "./story.js";
 import { LOOK, SPRITE_H, SPRITE_W, cleanLook, shipPaths } from "./sprites.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
@@ -308,8 +309,9 @@ function StoryScene({ text, state }) {
       </div>
       {(face || right.length > 0) && <p className="op-vn-name">{face || right.join(" & ")}</p>}
       <div key={i} className="op-vn-box" onClick={next}>
-        {face && (isFeatured(face)
-          ? <WikiPhoto key={face} name={face} alt={face} pixel className="op-vn-face" fallback={<PixelSprite name={face} className="op-vn-face op-vn-face-sprite" />} />
+        {/* Drawn pixel portrait for main characters; everyone else shows their wiki photo (sprite if none). */}
+        {face && (hasPortrait(face)
+          ? <DrawnPortrait key={face} name={face} className="op-vn-face" />
           : <WikiPhoto key={face} name={face} alt={face} className="op-vn-face op-vn-photo" fallback={<PixelSprite name={face} className="op-vn-face op-vn-face-sprite" />} />)}
         <div><ReactMarkdown>{beats[i]}</ReactMarkdown></div>
       </div>
@@ -959,7 +961,6 @@ export default function OnePieceGame() {
 
   return (
     <div className="op-root">
-      <PixelFilters />
       {screen === "menu" && (
         <div className="op-screen op-title">
           <h1>ONE PIECE<small>Grand Line Saga</small></h1>
