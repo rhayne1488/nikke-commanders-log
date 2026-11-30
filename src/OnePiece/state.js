@@ -297,6 +297,12 @@ export function migrate(raw) {
   s.bountyJump = s.bountyJump && typeof s.bountyJump.to === "number" ? s.bountyJump : null;
   // Repair saves where a stale AI figure overwrote a raise that the poster already announced.
   if (s.bountyJump && s.bountyJump.to > s.player.bounty) s.player.bounty = s.bountyJump.to;
+  // Saves from before the canon scale: squeeze runaway bounties once (canonBounty isn't idempotent).
+  if (!s.bountyScaled) {
+    s.player.bounty = Math.round(canonBounty(num(s.player.bounty)) / 1000) * 1000;
+    if (s.bountyJump) s.bountyJump.to = s.player.bounty;
+    s.bountyScaled = true;
+  }
   if (!s.control || typeof s.control !== "object" || Array.isArray(s.control)) s.control = {};
   if (!Array.isArray(s.cast)) s.cast = [];
   if (typeof s.arrivedDay !== "number") s.arrivedDay = s.day;
@@ -401,7 +407,7 @@ export function applyResult(state, result, actionText) {
   if (s.bountyJump?.told && s.bountyJump.seen) s.bountyJump = null; // keep it until the poster was shown
   if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "" && !isWarlord(s)) {
     // Bounties only go up: the AI sometimes repeats an older figure, which must not undo a raise.
-    const next = Math.round(num(result.bounty));
+    const next = Math.round(canonBounty(num(result.bounty)) / 1000) * 1000;
     if (next > p.bounty) {
       s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
       p.bounty = next;
@@ -1032,7 +1038,7 @@ export function claimSeats(s, defeated) {
   const canon = findCharacter(defeated, s.era);
   for (const seat of taken) {
     if (seat === "emperor") {
-      s.player.bounty = Math.max(s.player.bounty, canon?.bounty || 0, 1000000000);
+      raiseBounty(s, BOUNTY_SOFT); // a new Emperor's poster: about ฿3B, like Luffy and Buggy
       // Their territory is yours now.
       if (canon) for (const loc of Object.keys(LOCATIONS)) if (controlOf(s, loc) === canon.faction) s.control[loc] = "own";
       if (!s.allegiance.faction || s.allegiance.faction === "independent") s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain" };
@@ -1164,17 +1170,23 @@ function advanceWeapon(s, id, status) {
 // ── Bounty from victories (pirates) / merit (Government side) ──
 // Much weaker and unknown: nothing. Much weaker but famous: a little. Near your level: a decent raise.
 // Much stronger or very famous (300M+): a big jump.
+// Canon scale: Roger's ฿5,564,800,000 is the highest bounty ever; new Emperors get about ฿3B.
+// Above ฿3B every raise is squeezed so the total can approach but never pass ฿6B.
+const BOUNTY_SOFT = 3e9, BOUNTY_CEIL = 6e9;
+export const canonBounty = (x) => (x <= BOUNTY_SOFT ? x
+  : BOUNTY_SOFT + (BOUNTY_CEIL - BOUNTY_SOFT) * (1 - Math.exp(-(x - BOUNTY_SOFT) / (BOUNTY_CEIL - BOUNTY_SOFT))));
+// A bounty measures threat, not a sum of kills: beating someone worth more than you lifts you
+// to about 70% of their bounty (Luffy 1.5B beat Kaido 4.6B → 3B); weaker foes add a little.
 export function victoryBounty(s, foe, foePower, myPower) {
   const fameB = findCharacter(foe, s.era)?.bounty || 0;
   const gap = foePower - myPower;
   const base = foePower * foePower * 8000; // power 30 ≈ 7M, 50 ≈ 20M, 80 ≈ 51M
   if (gap <= -15) return Math.round(fameB * 0.05);
-  if (gap < 15 && fameB < 300000000) return Math.round(base + fameB * 0.3);
-  return Math.round(base * 2 + fameB * 0.6);
+  return Math.round(Math.max(base + fameB * 0.15, fameB * 0.7 - s.player.bounty));
 }
 export function raiseBounty(s, to) {
   const p = s.player;
-  const next = Math.round(to / 1000) * 1000;
+  const next = Math.round(canonBounty(to) / 1000) * 1000;
   if (next <= p.bounty) return;
   s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
   p.bounty = next;

@@ -1279,3 +1279,18 @@ test("an Emperor is left alone by the World Government until they strike it", as
   s.day += 31;
   assert.equal(wgTruce(s), true, "the war cools after a month");
 });
+
+test("bounties follow the canon scale: ~3B for a new Emperor, never past 6B", async () => {
+  const { canonBounty, victoryBounty } = await import("./state.js");
+  const s = newGame(randomCharacter());
+  s.player.bounty = 1500000000;
+  assert.ok(Math.abs(s.player.bounty + victoryBounty(s, "Kaido", 94, 92) - 3.2e9) < 1e8, "Luffy-at-Wano beats Kaido → about 3B");
+  assert.equal(canonBounty(2e9), 2e9, "below 3B untouched");
+  assert.ok(canonBounty(1e12) <= 6e9, "hard ceiling");
+  assert.ok(canonBounty(5e9) > canonBounty(4e9), "still rises");
+  let t = applyResult(s, { narration: "x", bounty: 10000000000 }, "a");
+  assert.ok(t.player.bounty > 5e9 && t.player.bounty < 6e9, "an AI 10B becomes Roger-tier, not 10B");
+  const old = migrate({ ...s, bountyScaled: false, player: { ...s.player, bounty: 10000000000 } });
+  assert.equal(old.player.bounty, t.player.bounty, "old 10B saves get squeezed once");
+  assert.equal(migrate(old).player.bounty, old.player.bounty, "and only once");
+});
