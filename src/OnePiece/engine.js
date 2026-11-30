@@ -6,7 +6,7 @@ import {
 } from "./data/world.js";
 import {
   DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
-  whereOf,
+  missionOf, whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, applyVoyage, rollEvents } from "./events.js";
 import { knownTechniques } from "./combat.js";
@@ -41,7 +41,9 @@ function buildSystemPrompt(state) {
     const rule = loyaltyRule(m.name, state.era);
     const trust = m.bonded ? " [BONDED FOR LIFE — never deserts or betrays]" : rule.cap < 100 ? ` [loyalty can never exceed ${rule.cap}: ${rule.note}]` : "";
     const growth = `power ${m.power}; Haki A${m.haki?.armament || 0}/O${m.haki?.observation || 0}/C${m.haki?.conqueror || 0}${m.style ? `; now fights as a ${STYLES.find((x) => x.id === m.style)?.name}` : ""}`;
-    return `- ${m.name} (${m.role}; morale ${m.morale}, loyalty ${m.loyalty}; bounty ${m.bounty.toLocaleString()}; ${growth})${trust}${c ? `: ${c.personality}${c.abilities ? ` Canon abilities: ${c.abilities}.` : ""}` : ""}`;
+    const mission = missionOf(state, m.name);
+    const away = mission ? ` [AWAY ON A MISSION: ${mission.goal}; back around Day ${mission.until} — NOT with the player, never in scenes until the game says they're back]` : "";
+    return `- ${m.name} (${m.role}; morale ${m.morale}, loyalty ${m.loyalty}; bounty ${m.bounty.toLocaleString()}; ${growth})${away}${trust}${c ? `: ${c.personality}${c.abilities ? ` Canon abilities: ${c.abilities}.` : ""}` : ""}`;
   });
   const relations = Object.entries(state.relations).slice(-25)
     .map(([n, r]) => `- ${n}: ${r.attitude > 0 ? "+" : ""}${r.attitude}${r.bond ? ` [${r.bond}]` : ""} (${r.note || ""})`);

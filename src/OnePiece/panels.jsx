@@ -1,10 +1,10 @@
 // Play-screen panels: dice combat, quests & main quest, crew/ship/allegiance, wanted poster.
 import { useEffect, useRef, useState } from "react";
-import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
+import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { sideChat } from "./engine.js";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, isEmperor, makePeace, peaceWait, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -265,13 +265,15 @@ export function CrewShip({ state, setState, act, busy }) {
 
       <h3>Crew ({state.crew.length})</h3>
       {state.crew.length > 0 && <TrainEveryone state={state} act={act} busy={busy} />}
+      {state.crew.length > 0 && <Missions state={state} act={act} busy={busy} />}
       {state.crew.length > 1 && <p className="op-muted"><small>Tap a crewmate to open their card.</small></p>}
       {state.crew.length ? state.crew.map((m) => (
         <details key={m.name} className="op-card op-crew">
           <summary className="op-card-head">
             <Face name={m.name} era={state.era} />
             <span className="op-crew-sum"><b>{m.name}</b> <small className="op-muted">{m.role}</small><br />
-              <small className="op-muted op-num">Power {m.power} · Morale {m.morale} · Loyalty {m.loyalty}</small>{!m.bonded && m.loyalty < 20 && <small className="op-error"> · may leave!</small>}</span>
+              <small className="op-muted op-num">Power {m.power} · Morale {m.morale} · Loyalty {m.loyalty}</small>{!m.bonded && m.loyalty < 20 && <small className="op-error"> · may leave!</small>}
+              {isAway(state, m.name) && <><br /><small className="op-away">🧭 Away: {missionOf(state, m.name).goal} · back ~Day {missionOf(state, m.name).until}</small></>}</span>
           </summary>
           <div className="op-row-between">
             <span className="op-muted">Role</span>
@@ -461,8 +463,56 @@ export function HakiDrill({ state, act, busy }) {
 }
 
 // Optional private chat between two characters; the player directs, the AI voices them.
+// Send crewmates away on a mission (Devil Fruit hunts, Poneglyphs, treasure, scouting). They're gone
+// from scenes, fights, training and chats until they return with the game-rolled result.
+function Missions({ state, act, busy }) {
+  const free = state.crew.filter((m) => !isAway(state, m.name));
+  const missing = Object.keys(state.poneglyphs).filter((id) => !state.poneglyphs[id] && !state.poneglyphRubbings?.[id]);
+  const [kind, setKind] = useState("fruit");
+  const [picked, setPicked] = useState([]);
+  const [goal, setGoal] = useState("");
+  const [target, setTarget] = useState(missing[0] || "");
+  const [error, setError] = useState("");
+  const def = MISSIONS.find((d) => d.id === kind);
+  const send = () => {
+    try {
+      const { state: next, summary } = dispatchMission(state, { kind, crew: picked, goal, target });
+      setPicked([]); setGoal(""); setError("");
+      act(summary, next);
+    } catch (e) { setError(e.message); }
+  };
+  return (
+    <details className="op-card">
+      <summary><b>🧭 Missions</b>{state.missions.length > 0 && <small className="op-muted"> · {state.missions.length} under way</small>}</summary>
+      {state.missions.map((m) => (
+        <p key={m.id} className="op-muted"><small><b>{m.crew.join(" & ")}</b>: {m.goal} — back ~Day {m.until}</small></p>
+      ))}
+      {free.length ? (
+        <>
+          <label>Mission
+            <select value={kind} onChange={(e) => setKind(e.target.value)}>{MISSIONS.map((d) => <option key={d.id} value={d.id}>{d.label} ({d.days} days)</option>)}</select>
+          </label>
+          <p className="op-muted"><small>{def.desc}</small></p>
+          {kind === "poneglyph" && (missing.length
+            ? <label>Which Poneglyph<select value={target} onChange={(e) => setTarget(e.target.value)}>{missing.map((id) => <option key={id} value={id}>{ROAD_PONEGLYPHS.find((r) => r.id === id)?.name}</option>)}</select></label>
+            : <p className="op-muted"><small>You already have every Road Poneglyph.</small></p>)}
+          <fieldset className="op-pick"><legend>Who goes</legend>
+            {free.map((m) => (
+              <label key={m.name} className="op-check"><input type="checkbox" checked={picked.includes(m.name)}
+                onChange={(e) => setPicked((p) => (e.target.checked ? [...p, m.name] : p.filter((n) => n !== m.name)))} /> {m.name} <small className="op-muted op-num">({m.power})</small></label>
+            ))}
+          </fieldset>
+          <label>Orders (optional)<input name="op-mission" autoComplete="off" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={kind === "poneglyph" ? "e.g. investigate the fourth Road Poneglyph" : "e.g. find the fruit Blackbeard is after"} /></label>
+          {error && <p className="op-error" role="alert">{error}</p>}
+          <button className="op-primary" disabled={busy || !picked.length} onClick={send}>Dispatch {picked.length ? picked.join(" & ") : ""}</button>
+        </>
+      ) : <p className="op-muted"><small>Everyone is already away.</small></p>}
+    </details>
+  );
+}
+
 export function SideChat({ state, onClose }) {
-  const names = [...new Set([...state.present, ...state.crew.map((m) => m.name)])];
+  const names = [...new Set([...state.present, ...state.crew.map((m) => m.name)])].filter((n) => !isAway(state, n));
   const [pair, setPair] = useState([names[0] || "", names[1] || ""]);
   const [history, setHistory] = useState([]);
   const [direction, setDirection] = useState("");

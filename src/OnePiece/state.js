@@ -3,9 +3,10 @@
 import { CHARACTERS } from "./data/characters.js";
 import { ERA_CHANGES } from "./data/eras.js";
 import { cleanLook } from "./sprites.js";
+import { castIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ANCIENT_WEAPONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
+  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, WG_SIDE,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -330,7 +331,8 @@ export function migrate(raw) {
   if (!LOCATIONS[s.location]) s.location = "dawn";
   s.day = Math.max(1, num(s.day) || 1);
   s.era = s.era || "present";
-  for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "majorEvents"]) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "majorEvents", "missions"]) if (!Array.isArray(s[k])) s[k] = [];
+  s.missions = s.missions.filter((x) => MISSIONS.some((d) => d.id === x?.kind) && Array.isArray(x.crew) && Number.isFinite(x.until));
   s.crew = s.crew.filter((m) => m && typeof m.name === "string").map((m) => ({
     name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
     morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true, bounty: Math.max(0, num(m.bounty)),
@@ -598,7 +600,8 @@ export function applyResult(state, result, actionText) {
     s.present = wanted.filter((name) => {
       if (s.fates[name]?.status === "dead") return false; // killed foes stay dead
       const c = findCharacter(name, s.era);
-      if (!c || s.crew.some((m) => m.name === name)) return true;
+      if (s.crew.some((m) => m.name === name)) return !isAway(s, name); // crewmates on a mission aren't here
+      if (!c) return true;
       if (state.present.includes(name) && state.location !== s.location) { s.whereabouts[name] = s.location; return true; } // travelling with you
       const where = whereOf(s, c);
       if (where === "deceased" || where === "captured") return false;
@@ -607,6 +610,14 @@ export function applyResult(state, result, actionText) {
       return false;
     }).slice(0, 12);
   }
+  // The GM sometimes names people in the narration but forgets to list them. Anyone named who is
+  // really on this island (or a crewmate who isn't away) is in the scene too.
+  for (const name of castIn(narration, rosterFor(s.era))) {
+    if (s.present.includes(name) || s.fates[name]?.status === "dead") continue;
+    const inCrew = s.crew.some((m) => m.name === name);
+    if (inCrew ? !isAway(s, name) : whereOf(s, findCharacter(name, s.era)) === s.location) s.present.push(name);
+  }
+  s.present = s.present.slice(0, 12);
   // Who's been on screen lately, so the GM can be told to vary the cast.
   s.cast = [...s.cast, ...s.present].slice(-40);
   for (const c of Array.isArray(result.control_changes) ? result.control_changes : []) {
@@ -1150,6 +1161,7 @@ export function trainingBand(state, name, focus) {
 export function crewTrainBlock(state, name, focus, group = false) {
   const m = state.crew.find((x) => x.name === name);
   if (!m) return "Not in your crew.";
+  if (isAway(state, name)) return "Away on a mission.";
   if (m.trainedDay === state.day) return "Already trained today.";
   if (group && TRAINABLE.has(focus) && trainingBand(state, name, focus) !== "easy" && !crewTrainBlock(state, name, focus)) return "Past 75% of their teacher: needs focused one-on-one training.";
   if (focus === "strength") return m.power >= teacherFor(state, name, focus).level + 10 ? "Nobody aboard can push them further yet." : "";
@@ -1343,3 +1355,25 @@ export function trainAllCrew(state, focus) {
 }
 
 const TRAINABLE = new Set(["strength", "armament", "observation"]);
+
+// ── Crew missions ──
+export const missionOf = (s, name) => (s.missions || []).find((x) => x.crew.includes(name));
+export const isAway = (s, name) => Boolean(missionOf(s, name));
+
+// Sends crewmates away. They leave the scene and can't fight, train or chat until they're back;
+// events.js resolves the mission when its day comes. Returns the new state and the turn text.
+export function dispatchMission(state, { kind, crew, goal, target }) {
+  const def = MISSIONS.find((d) => d.id === kind);
+  if (!def) throw new Error("Pick a mission.");
+  const names = [...new Set(strList(crew))].filter((n) => state.crew.some((m) => m.name === n));
+  if (!names.length) throw new Error("Pick at least one crewmate.");
+  if (names.some((n) => isAway(state, n))) throw new Error("Someone you picked is already away.");
+  if (kind === "poneglyph" && (!(target in state.poneglyphs) || state.poneglyphs[target])) throw new Error("Pick a Road Poneglyph you don't have yet.");
+  const s = structuredClone(state);
+  const aim = str(goal, 140) || def.label.toLowerCase();
+  const until = s.day + def.days;
+  s.missions.push({ id: `${kind}-${s.day}-${names.join("+")}`, kind, crew: names, goal: aim, target: kind === "poneglyph" ? target : "", start: s.day, until });
+  s.present = s.present.filter((n) => !names.includes(n));
+  const who = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return { state: s, summary: `[CREW MISSION — set by the game] I send ${who} away: ${aim} (about ${def.days} days, back around Day ${until}). Narrate a short send-off true to them; they leave now and must NOT appear in scenes until the game says they're back. Don't advance days.` };
+}

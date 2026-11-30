@@ -745,7 +745,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           {state.log.map((e, i) => (e.role === "scene" ? <SceneCard key={i} entry={e} character={findCharacter(e.name, state.era)} /> : (
             <div key={i} className={e.role === "gm" ? "op-gm" : "op-you"}>
               {e.role !== "gm" ? <p>▶ {e.text}</p>
-                : i === storyAt && !rawReplyOf(e.text) ? <StoryScene key={i} text={e.text} state={state} />
+                : i === storyAt && !rawReplyOf(e.text) ? <StoryScene key={`${i}:${e.text.length}:${e.text.slice(0, 40)}`} text={e.text} state={state} />
                 : <GmEntry text={e.text} busy={busy} onApply={(parsed) => setState(applyMissedTurn(state, i, parsed))} />}
             </div>
           )))}

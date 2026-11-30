@@ -3,7 +3,7 @@
 import { FRUIT_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
 import { CANON_FRUITS, FACTIONS } from "./data/world.js";
-import { HAKI_KEYS, addHakiXp, awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
+import { HAKI_KEYS, addHakiXp, isAway, awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(60 + power * 1.5);
@@ -79,7 +79,7 @@ export function startCombat(state, { name, power }, tacticId = "headon", rng = M
     signature: profile.signature, logia: profile.logia, intent: "attack",
     log: [`⚔ ${name} (power ${pw}) squares off against you!`, ...(profile.logia && pl.haki.armament < 1 ? [`⚠ ${name} has a Logia body — your attacks will pass right through without Armament Haki.`] : [])], over: null };
   // Your two strongest crewmates fight alongside you.
-  const crewFighters = [...s.crew].map((m) => ({ name: m.name, power: m.power ?? findCharacter(m.name, s.era)?.power ?? 20, haki: m.haki || {}, style: m.style || "" }))
+  const crewFighters = s.crew.filter((m) => !isAway(s, m.name)).map((m) => ({ name: m.name, power: m.power ?? findCharacter(m.name, s.era)?.power ?? 20, haki: m.haki || {}, style: m.style || "" }))
     .sort((a, b) => b.power - a.power).slice(0, 2);
   // Allies standing in the scene fight beside you too.
   const allyFighters = s.allies.filter((n) => s.present.includes(n) && n !== name && !s.crew.some((m) => m.name === n))

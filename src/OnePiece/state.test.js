@@ -1371,3 +1371,51 @@ test("sprite look picker: choices override the Appearance guess and bad values f
   const s = migrate({ ...newGame({ ...randomCharacter(), name: "X", look: { hair: "afro" } }) });
   assert.deepEqual(s.player.look, { hair: "afro" });
 });
+
+test("crew missions: dispatched crew are away from scenes, fights and training, then return with a rolled result", async () => {
+  const { dispatchMission, isAway, crewTrainBlock } = await import("./state.js");
+  const { resolveMissions } = await import("./events.js");
+  const { startCombat } = await import("./combat.js");
+  let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  s.crew = ["Nami", "Jewelry Bonney", "Nico Robin"].map((name) => ({ name, role: "Crewmate", morale: 60, loyalty: 60, bounty: 0, power: 60, haki: {} }));
+  s.present = ["Nami", "Nico Robin"];
+  assert.throws(() => dispatchMission(s, { kind: "fruit", crew: [] }), /at least one/);
+  const sent = dispatchMission(s, { kind: "fruit", crew: ["Nami", "Jewelry Bonney"], goal: "find the fruit Blackbeard wants" });
+  s = sent.state;
+  assert.match(sent.summary, /Nami and Jewelry Bonney/);
+  assert.ok(isAway(s, "Nami") && !isAway(s, "Nico Robin"));
+  assert.deepEqual(s.present, ["Nico Robin"]);
+  assert.equal(crewTrainBlock(s, "Nami", "strength"), "Away on a mission.");
+  assert.throws(() => dispatchMission(s, { kind: "scout", crew: ["Nami"] }), /already away/);
+  assert.deepEqual(startCombat(s, { name: "Buggy", power: 10 }, "headon", () => 0.5).combat.squad.map((m) => m.name), ["Nico Robin"]);
+  // the AI can't pull an away crewmate into the scene
+  const r = applyResult(s, { narration: "Nami waves from the deck.", present_characters: ["Nami", "Nico Robin"] }, "look");
+  assert.ok(!r.present.includes("Nami") && r.present.includes("Nico Robin"));
+  // not due yet: nothing happens
+  assert.deepEqual(resolveMissions(structuredClone(s), () => 0), []);
+  const back = structuredClone(s); back.day = s.missions[0].until;
+  const hints = resolveMissions(back, () => 0); // rng 0 = success
+  assert.equal(back.missions.length, 0);
+  assert.ok(back.player.items.some((i) => i.startsWith("Devil Fruit: ")));
+  assert.match(hints[0], /SUCCESS/);
+  const fail = structuredClone(s); fail.day = s.missions[0].until;
+  resolveMissions(fail, () => 0.99);
+  assert.ok(!fail.player.items.some((i) => i.startsWith("Devil Fruit: ")));
+  assert.equal(fail.crew.find((m) => m.name === "Nami").morale, 52);
+});
+
+test("a poneglyph mission brings back the chosen rubbing; characters named in the narration who are really here join the scene", async () => {
+  const { dispatchMission } = await import("./state.js");
+  const { resolveMissions } = await import("./events.js");
+  let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  s.crew = [{ name: "Nico Robin", role: "Archaeologist", morale: 60, loyalty: 60, bounty: 0, power: 70, haki: {} }];
+  s = dispatchMission(s, { kind: "poneglyph", crew: ["Nico Robin"], target: "fourth" }).state;
+  s.day = s.missions[0].until;
+  resolveMissions(s, () => 0);
+  assert.equal(s.poneglyphs.fourth, true); // Robin can read it, so it counts right away
+  let t = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  t.location = "wano";
+  t = applyResult(t, { narration: "Kozuki Momonosuke bows. Far away, Shanks raises a cup.", present_characters: [] }, "look");
+  assert.ok(t.present.includes("Kozuki Momonosuke"));
+  assert.ok(!t.present.includes("Shanks")); // named, but not on this island
+});

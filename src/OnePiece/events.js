@@ -1,8 +1,8 @@
 // Game-side events the AI Game Master must weave in: island story arcs, Devil Fruit rumors,
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
-import { LOCATIONS, RANDOM_FRUITS, WG_MEMBERS } from "./data/world.js";
-import { applyResult, clamp, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
+import { LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS } from "./data/world.js";
+import { applyResult, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -47,6 +47,46 @@ function spawnRumor(s, rng) {
   return `DEVIL FRUIT RUMOR: word spreads that the ${rumor.fruit} is hidden at ${LOCATIONS[rumor.location].name}${rumor.seeker ? `, and ${rumor.seeker} is already hunting for it` : ""}. Let the player hear it (news or gossip).`;
 }
 
+// Crew missions whose day has come: roll success from the base odds plus the team's power, apply the
+// reward, and bring the crew home. Returns GM hints. Mutates s.
+export function resolveMissions(s, rng = Math.random) {
+  const hints = [];
+  for (const m of s.missions.filter((x) => s.day >= x.until)) {
+    const def = MISSIONS.find((d) => d.id === m.kind);
+    const team = s.crew.filter((c) => m.crew.includes(c.name));
+    const chance = clamp(def.odds + team.reduce((n, c) => n + (c.power || 0), 0) / 250, 0.1, 0.9);
+    const ok = rng() < chance;
+    const who = m.crew.join(" & ");
+    let result = "";
+    if (ok && m.kind === "fruit") {
+      const rumor = s.fruitRumors[0];
+      const taken = new Set([s.player.fruit, ...s.player.items]);
+      const pool = RANDOM_FRUITS.filter((f) => !taken.has(f) && !taken.has(`Devil Fruit: ${f}`));
+      const fruit = rumor?.fruit || pool[Math.floor(rng() * pool.length)];
+      if (rumor) s.fruitRumors = s.fruitRumors.filter((r) => r !== rumor);
+      if (fruit) { s.player.items.push(`Devil Fruit: ${fruit}`); result = `they bring back the ${fruit}! It's in your items.`; }
+    } else if (ok && m.kind === "poneglyph" && m.target in s.poneglyphs) {
+      s.poneglyphRubbings[m.target] = true;
+      if (hasPoneglyphReader(s)) { s.poneglyphs[m.target] = true; delete s.poneglyphRubbings[m.target]; }
+      result = `they bring back a rubbing of ${ROAD_PONEGLYPHS.find((r) => r.id === m.target)?.name}!`;
+    } else if (ok && m.kind === "treasure") {
+      const loot = Math.round((5e6 + team.reduce((n, c) => n + (c.power || 0), 0) * 4e5) * (0.6 + rng()));
+      s.player.berries += loot;
+      result = `they come back with ฿${loot.toLocaleString()} in treasure.`;
+    } else if (ok && m.kind === "scout") {
+      const rumor = spawnRumor(s, rng);
+      result = "they bring back fresh intelligence.";
+      if (rumor) hints.push(rumor);
+    }
+    for (const c of team) c.morale = clamp(c.morale + (ok ? 6 : -8), 0, 100);
+    const line = ok && result ? `${who} returned: ${result}` : `${who} returned empty-handed from "${m.goal}".`;
+    s.news.push({ day: s.day, text: `Crew: ${line}` });
+    hints.push(`CREW MISSION RETURN (resolved by the game): ${who} came back from their mission "${m.goal}" — ${ok && result ? `SUCCESS: ${result}` : "it FAILED; they're tired and a bit bruised"}. They're back with the player now. Narrate their return and what happened out there.`);
+  }
+  s.missions = s.missions.filter((x) => s.day < x.until);
+  return hints;
+}
+
 // Rolls this turn's events. Returns the updated state and hints for the GM prompt.
 export function rollEvents(state, rng = Math.random) {
   const s = structuredClone(state);
@@ -56,6 +96,7 @@ export function rollEvents(state, rng = Math.random) {
     s.news.push({ day: s.day, text: r.seeker ? `${r.seeker} has claimed the ${r.fruit}!` : `The trail of the ${r.fruit} has gone cold.` });
   }
   s.fruitRumors = s.fruitRumors.filter((x) => s.day < (x.expires ?? x.day + 21));
+  hints.push(...resolveMissions(s, rng));
 
   // Foes left knocked out may be arrested by the Marines before they recover (5 days).
   for (const [name, f] of Object.entries(s.fates)) {

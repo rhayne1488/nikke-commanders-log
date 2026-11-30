@@ -467,6 +467,15 @@ export const CAPTAINS = {
   "Shanks": ["Red Hair Pirates", 100, 55], "Edward Newgate": ["Whitebeard Pirates", 300, 55], "Shiki": ["Golden Lion Pirates", 200, 40],
   "Hody Jones": ["New Fishman Pirates", 100, 20], "Foxy": ["Foxy Pirates", 50, 10], "Caribou": ["Caribou Pirates", 30, 12],
 };
+// Crew missions: send crewmates away for a while. odds is the base success chance; the team's combined
+// power adds to it (see resolveMissions in events.js).
+export const MISSIONS = [
+  { id: "fruit", label: "Hunt a Devil Fruit", days: 14, odds: 0.3, desc: "Track down a Devil Fruit — a rumored one first. Success brings it back to you." },
+  { id: "poneglyph", label: "Investigate a Road Poneglyph", days: 21, odds: 0.2, desc: "Bring back a rubbing of a Road Poneglyph you don't have yet." },
+  { id: "treasure", label: "Treasure hunt", days: 7, odds: 0.5, desc: "Come back with berries." },
+  { id: "scout", label: "Scout and gather intel", days: 5, odds: 0.7, desc: "News, rumors and leads — maybe a Devil Fruit rumor." },
+];
+
 export const FLEET_ORDERS = [
   { id: "standby", label: "Standby", desc: "Wait for orders." },
   { id: "escort", label: "Escort the flagship", desc: "Their best fighter joins your battles." },
