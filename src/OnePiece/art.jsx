@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
 import { useWikiImage } from "./wikiImages.js";
+import { SPRITE_H, SPRITE_W, spriteOf } from "./sprites.js";
 
 const BIOME = {
   dawn: "village", shimotsuki: "village", orange: "village", syrup: "village", cocoyasi: "village", ilusia: "town",
@@ -58,6 +59,18 @@ const Feature = ({ biome, land }) => {
     default: return null;
   }
 };
+
+// Sky, sky, sea, land colors for a location (used by the fight stage backdrop).
+export const sceneColors = (loc) => PALETTE[BIOME[loc] || "village"];
+
+// A pixel-art character. `person` (the player object) builds their look from the Appearance text.
+export function PixelSprite({ name, person, label, className = "" }) {
+  return (
+    <svg className={`op-pixel ${className}`} viewBox={`0 0 ${SPRITE_W} ${SPRITE_H}`} shapeRendering="crispEdges" role="img" aria-label={label || name}>
+      {spriteOf(name, person).map((p) => <path key={p.color} d={p.d} fill={p.color} />)}
+    </svg>
+  );
+}
 
 export function SceneArt({ loc }) {
   const l = LOCATIONS[loc];

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { sideChat } from "./engine.js";
-import { JollyRoger, PortraitArt, WikiPhoto } from "./art.jsx";
+import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
 import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, isEmperor, makePeace, peaceWait, hasPoneglyphReader, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
@@ -16,6 +16,47 @@ function Bar({ value, max, label, color = "#2a9d8f" }) {
   );
 }
 
+// The fight drawn as a 2D stage: you (and your squad) on the left, the enemy on the right. Each round
+// replays what the dice already decided: the attacker lunges, the one who took damage flashes and
+// shakes, and the damage floats up. Purely visual; the log and bars stay the source of truth.
+function FightStage({ state }) {
+  const c = state.combat;
+  const p = state.player;
+  const now = { round: c.round, p: p.hp, o: c.oppHp, phase: c.phase, log: c.log.length };
+  const [last, setLast] = useState(now);
+  const [fx, setFx] = useState(null);
+  if (last.round !== now.round || last.p !== now.p || last.o !== now.o || last.phase !== now.phase) {
+    setLast(now);
+    const said = c.log.slice(last.log).join(" ");
+    setFx({ id: `${c.round}-${c.phase}-${now.o}-${now.p}`, dealt: Math.max(0, last.o - now.o), taken: Math.max(0, last.p - now.p), miss: /miss/i.test(said), dodge: /you dodge/i.test(said) });
+  }
+  const [skyTop, skyBottom, sea, land] = sceneColors(state.location);
+  const boss = c.phases || c.oppPower - powerOf(p) >= 15;
+  // Outer element moves (lunge, knockout, flight); inner element reacts (flash and shake).
+  const you = c.over === "lost" ? "op-ko" : c.over === "fled" ? "op-flee" : fx?.dealt ? "op-lunge-r" : "";
+  const them = c.over === "won" ? "op-ko" : fx?.taken ? "op-lunge-l" : "";
+  return (
+    <div className="op-stage" style={{ background: `linear-gradient(${skyTop}, ${skyBottom} 62%, ${sea} 62%, ${sea} 74%, ${land} 74%)` }} aria-hidden="true">
+      <div className="op-stage-side">
+        {(c.squad || []).slice(0, 3).map((m) => (
+          <PixelSprite key={m.name} name={m.name} className={`op-squad${m.hp ? "" : " op-down"}`} />
+        ))}
+        <div key={`you-${fx?.id}`} className={`op-fighter ${you}`}>
+          <div className={fx?.taken ? "op-hit op-late" : ""}><PixelSprite person={p} /></div>
+          {fx?.taken > 0 ? <span className="op-dmg op-late">-{fx.taken}</span> : fx?.dodge && <span className="op-dmg op-late op-miss">DODGE</span>}
+        </div>
+      </div>
+      <span className="op-vs">VS</span>
+      <div className="op-stage-side op-stage-foe">
+        <div key={`foe-${fx?.id}`} className={`op-fighter ${boss ? "op-boss" : ""} ${them}`}>
+          <div className={fx?.dealt ? "op-hit" : ""}><PixelSprite name={c.opponent} /></div>
+          {fx?.dealt > 0 ? <span className="op-dmg">-{fx.dealt}</span> : fx?.miss && <span className="op-dmg op-miss">MISS</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Combat({ state, setState, onFinish, busy }) {
   const c = state.combat;
   const p = state.player;
@@ -23,12 +64,13 @@ export function Combat({ state, setState, onFinish, busy }) {
     <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-fight-title">
       <div className="op-modal-body op-combat">
         <h2 id="op-fight-title">⚔ {p.name} vs {c.opponent}</h2>
+        <FightStage state={state} />
         <div className="op-row-between op-muted op-num"><span>Your power {powerOf(p)}</span><span>Round {c.round}</span><span>Their power {c.oppPower}</span></div>
         <Bar label="You" value={p.hp} max={p.maxHp} />
         <Bar label={c.phases ? `${c.opponent} · phase ${c.phase}/${c.phases}` : c.opponent} value={c.oppHp} max={c.oppMaxHp} color="#ef476f" />
         {(c.squad || []).map((m) => <Bar key={m.name} label={m.name} value={m.hp} max={m.maxHp} color={m.hp ? "#2a9d8f" : "#555"} />)}
         {!c.over && <p className={`op-intent op-intent-${c.intent}`} role="status"><b>{c.opponent}:</b> {intentText(c)}</p>}
-        <ol className="op-combat-log" aria-live="polite">{c.log.slice(-8).map((l, i) => <li key={i}>{l}</li>)}</ol>
+        <ol className="op-combat-log" aria-live="polite">{c.log.slice(-5).map((l, i) => <li key={i}>{l}</li>)}</ol>
         {c.over === "won" && !c.fate ? (
           <div className="op-fates">
             <p><b>{c.opponent} is down.</b> What now?</p>

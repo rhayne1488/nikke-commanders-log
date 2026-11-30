@@ -1323,3 +1323,25 @@ test("bounty log, tribute, rival Emperors and peace talks", async () => {
   assert.equal(atWarWithWG(calm), false);
   assert.equal(atWarWithWG(migrate(calm)), false, "peace survives a save");
 });
+
+test("pixel sprites: every recipe draws a full outlined grid; minor characters get none", async () => {
+  const { RECIPES, drawSprite, playerRecipe, spriteFor, SPRITE_W, SPRITE_H } = await import("./sprites.js");
+  for (const [name, r] of Object.entries(RECIPES)) {
+    const g = drawSprite(r);
+    assert.equal(g.length, SPRITE_H, name);
+    assert.ok(g.every((row) => row.length === SPRITE_W), name);
+    assert.equal(g[0][0], null, `${name} keeps a transparent corner`);
+    assert.ok(g.flat().includes("#1a1a1a"), `${name} has an outline`);
+  }
+  assert.equal(spriteFor("Some Random Marine"), null);
+  assert.deepEqual(drawSprite(playerRecipe({ name: "Stelle" })), drawSprite(playerRecipe({ name: "Stelle" })));
+});
+
+test("sprite paths cover exactly the drawn pixels; anyone without a recipe still gets a stable sprite", async () => {
+  const { drawSprite, RECIPES, spritePaths, spriteOf } = await import("./sprites.js");
+  const g = drawSprite(RECIPES.Kaido);
+  const area = spritePaths(g).reduce((n, p) => n + [...p.d.matchAll(/h(\d+)v1/g)].reduce((a, m) => a + Number(m[1]), 0), 0);
+  assert.equal(area, g.flat().filter(Boolean).length);
+  assert.deepEqual(spriteOf("Nameless Marine Grunt"), spriteOf("Nameless Marine Grunt"));
+  assert.ok(spriteOf(null, { name: "Stelle", appearance: "gray hair" }).length > 3);
+});
