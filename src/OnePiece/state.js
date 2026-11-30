@@ -95,6 +95,11 @@ export function rollStats(rng = Math.random) {
   }));
 }
 
+// The race bonuses before races became canon-distinct, so old saves can be moved over exactly once.
+const OLD_RACE_BONUS = { human: { charisma: 1 }, fishman: { strength: 2 }, merfolk: { speed: 2 }, mink: { speed: 1, strength: 1 }, giant: { strength: 3, speed: -1 },
+  dwarf: { speed: 2, durability: -1 }, longarm: { strength: 1 }, longleg: { speed: 1 }, skypiean: { intellect: 1 }, lunarian: { durability: 3 }, snakeneck: { speed: 1 },
+  threeeye: { intellect: 2 }, halfgiant: { strength: 2 }, cyborg: { durability: 2 } };
+
 export function computeStats(raceId, styleId, base = DEFAULT_BASE) {
   const stats = Object.fromEntries(STAT_KEYS.map((k) => [k, clamp(num(base[k]) || 11, 3, 18)]));
   for (const src of [RACES.find((r) => r.id === raceId), STYLES.find((s) => s.id === styleId)]) {
@@ -107,9 +112,10 @@ export function computeStats(raceId, styleId, base = DEFAULT_BASE) {
 // modifiers, Haki and fruits add on top. Rookie ≈ 15-20; 100 needs a high level.
 export function powerOf(player) {
   const mods = STAT_KEYS.reduce((s, k) => s + statMod(player.stats?.[k] ?? 10), 0);
+  const race = RACES.find((r) => r.id === player.race)?.power || 0; // a Lunarian or Giant starts ahead of a human
   const haki = HAKI_KEYS.reduce((s, k) => s + num(player.haki?.[k]), 0);
   const fruits = (player.fruit ? 1 : 0) + (player.extraFruits?.length || 0);
-  return clamp(Math.round(10 + (player.level || 1) * 2.5 + mods * 1.5 + haki * 1.5 + fruits * 3), 1, 100);
+  return clamp(Math.round(10 + race + (player.level || 1) * 2.5 + mods * 1.5 + haki * 1.5 + fruits * 3), 1, 100);
 }
 
 // ── Levels (1-20). XP comes only from achievements: fights against strong foes, arcs, quests, events. ──
@@ -231,7 +237,7 @@ export function newGame(form) {
       stats: computeStats(form.race, form.style, form.base),
       statScale: 2, level: 1, xp: 0, statPoints: 0,
       haki: { armament: 0, observation: 0, conqueror: 0 },
-      hp: 100, maxHp: 100,
+      hp: 100 + (RACES.find((r) => r.id === form.race)?.hp || 0), maxHp: 100 + (RACES.find((r) => r.id === form.race)?.hp || 0),
       bounty: 0, berries: 5000,
       items: ["a few days of food"],
       multiFruit: rollMultiFruit(), bodyKnown: false, extraFruits: [],
@@ -272,6 +278,14 @@ export function migrate(raw) {
   if (typeof p.multiFruit !== "boolean") p.multiFruit = rollMultiFruit();
   p.bodyKnown = p.bodyKnown === true;
   p.look = cleanLook(p.look);
+  // Races became canon-distinct: move older characters onto the new bonuses and HP once.
+  if (!s.raceV2) {
+    const old = OLD_RACE_BONUS[p.race] || {};
+    const now = RACES.find((r) => r.id === p.race);
+    if (now && p.stats) for (const k of STAT_KEYS) p.stats[k] = clamp(num(p.stats[k]) + (now.bonus[k] || 0) - (old[k] || 0), 1, 30);
+    p.maxHp = Math.max(20, num(p.maxHp) + (now?.hp || 0)); p.hp = Math.min(p.maxHp, num(p.hp) + Math.max(0, now?.hp || 0));
+    s.raceV2 = true;
+  }
   s.portraitPicks = cleanPicks(s.portraitPicks);
   p.extraFruits = strList(p.extraFruits);
   // v2 kept the ship as a free-text string on the player.

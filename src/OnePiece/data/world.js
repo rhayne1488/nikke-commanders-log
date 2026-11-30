@@ -156,21 +156,38 @@ export const ERAS = [
 ];
 
 // Character creation options.
+// Races follow canon. bonus: ability scores. hp: extra max HP. power: a flat edge in fights
+// (powerOf). trait: what the Game Master is told. Humans are the balanced baseline: a little of
+// everything and no weakness; the others trade a weakness for a big canon strength.
 export const RACES = [
-  { id: "human", name: "Human", bonus: { charisma: 1 } },
-  { id: "fishman", name: "Fish-Man", bonus: { strength: 2 }, note: "10x human strength, breathes underwater" },
-  { id: "merfolk", name: "Merfolk", bonus: { speed: 2 }, note: "Fastest swimmers in the sea; fins split after 30" },
-  { id: "mink", name: "Mink", bonus: { speed: 1, strength: 1 }, note: "Electro; can turn Sulong under a full moon" },
-  { id: "giant", name: "Giant", bonus: { strength: 3, speed: -1 }, note: "Over 15m tall; warriors of Elbaf" },
-  { id: "dwarf", name: "Tontatta (Dwarf)", bonus: { speed: 2, durability: -1 }, note: "Tiny, incredibly strong and gullible" },
-  { id: "longarm", name: "Long-Arm Tribe", bonus: { strength: 1 } },
-  { id: "longleg", name: "Long-Leg Tribe", bonus: { speed: 1 } },
-  { id: "skypiean", name: "Skypiean", bonus: { intellect: 1 }, note: "Small wings; Dials" },
-  { id: "lunarian", name: "Lunarian", bonus: { durability: 3 }, note: "Black wings, fire on their backs; nearly extinct and hunted" },
-  { id: "snakeneck", name: "Snakeneck Tribe", bonus: { speed: 1 } },
-  { id: "threeeye", name: "Three-Eye Tribe", bonus: { intellect: 2 }, note: "Can awaken the Voice of All Things" },
-  { id: "halfgiant", name: "Half-Giant", bonus: { strength: 2 } },
-  { id: "cyborg", name: "Cyborg", bonus: { durability: 2 }, note: "Rebuilt with metal parts" },
+  { id: "human", name: "Human", bonus: { strength: 1, speed: 1, durability: 1, intellect: 1, charisma: 1 }, hp: 0, power: 0,
+    note: "Balanced: a little better at everything, no weaknesses", trait: "Humans are the balanced baseline: adaptable at everything, weak at nothing." },
+  { id: "fishman", name: "Fish-Man", bonus: { strength: 4, durability: 1, charisma: -1 }, hp: 20, power: 4,
+    note: "10× human strength, doubled underwater; Fish-Man Karate", trait: "Fish-Men are born with ten times a human's strength, which doubles underwater; they breathe water and many face prejudice on the surface." },
+  { id: "merfolk", name: "Merfolk", bonus: { speed: 3, charisma: 2, strength: -1 }, hp: 0, power: 2,
+    note: "Fastest swimmers alive; a tail until 30, then legs", trait: "Merfolk are the fastest swimmers in the sea and can talk to fish; mermaids are prized (and hunted) on the surface, and their tail splits into legs at 30." },
+  { id: "mink", name: "Mink", bonus: { speed: 3, strength: 2, intellect: -1 }, hp: 10, power: 4,
+    note: "Born warriors: Electro from birth; Sulong under a full moon", trait: "Minks are born warriors who use Electro from childhood and, if they look at the full moon, turn into a Sulong of enormous power." },
+  { id: "giant", name: "Giant", bonus: { strength: 5, durability: 3, speed: -2, intellect: -1 }, hp: 60, power: 7,
+    note: "Over 15m tall and live 300 years; the warriors of Elbaf", trait: "Giants are over fifteen meters tall, live three hundred years and are the mightiest warriors of Elbaf; they hit like a landslide but make a huge target." },
+  { id: "dwarf", name: "Tontatta (Dwarf)", bonus: { speed: 4, strength: 2, durability: -2, intellect: -1 }, hp: -20, power: 3,
+    note: "Tiny but strong enough to lift a cow; blindingly fast; famously gullible", trait: "Tontatta are tiny people with strength far beyond their size and blinding speed, but they are fragile and famously gullible." },
+  { id: "longarm", name: "Long-Arm Tribe", bonus: { strength: 2, speed: 1 }, hp: 0, power: 2,
+    note: "Arms with an extra joint: huge reach", trait: "The Long-Arm Tribe have arms with a second elbow, giving them great reach and leverage in a fight." },
+  { id: "longleg", name: "Long-Leg Tribe", bonus: { speed: 2, strength: 1 }, hp: 0, power: 2,
+    note: "Legs twice a human's length: powerful kicks and strides", trait: "The Long-Leg Tribe have legs twice a normal length: devastating kicks and long, fast strides." },
+  { id: "skypiean", name: "Skypiean", bonus: { intellect: 2, speed: 1, durability: -1 }, hp: 0, power: 1,
+    note: "Small wings; Dials; Mantra (Observation Haki) comes naturally", trait: "Skypieans come from the sky islands, use Dials and learn Mantra (Observation Haki) more easily than surface people." },
+  { id: "lunarian", name: "Lunarian", bonus: { durability: 6, strength: 2, speed: 1, charisma: -2 }, hp: 80, power: 9,
+    note: "Nearly indestructible while their back-flames burn; can fly; hunted to near extinction", trait: "Lunarians are among the strongest races ever: while the flames on their backs burn they are nearly indestructible and immune to heat and harsh climates, and they have black wings; the World Government hunted them almost to extinction." },
+  { id: "snakeneck", name: "Snakeneck Tribe", bonus: { speed: 1, durability: 1, intellect: 1 }, hp: 0, power: 1,
+    note: "Long, flexible necks: they see over anything", trait: "The Snakeneck Tribe have long, flexible necks that let them see and strike from unusual angles." },
+  { id: "threeeye", name: "Three-Eye Tribe", bonus: { intellect: 3, charisma: 1, strength: -1 }, hp: 0, power: 2,
+    note: "A third eye that can awaken the Voice of All Things", trait: "The Three-Eye Tribe have a third eye; when it awakens they can hear the Voice of All Things and sense what others can't." },
+  { id: "halfgiant", name: "Half-Giant", bonus: { strength: 3, durability: 2, speed: -1 }, hp: 30, power: 4,
+    note: "Giant blood: far stronger and tougher than a human", trait: "Half-Giants carry giant blood: far bigger, stronger and tougher than humans, though slower." },
+  { id: "cyborg", name: "Cyborg", bonus: { durability: 4, strength: 2, speed: -1, charisma: -1 }, hp: 40, power: 4,
+    note: "Rebuilt with metal: a steel body full of weapons", trait: "Cyborgs are rebuilt with metal parts: steel-hard bodies and built-in weapons, but they need fuel (cola, for Franky) and maintenance." },
 ];
 
 export const ORIGINS = ["east", "north", "west", "south", "paradise", "newworld", "sky", "fishman"];

@@ -36,7 +36,7 @@ test("applyResult clamps untrusted AI output", () => {
   assert.equal(next.relations.Buggy.attitude, 100);
   assert.deepEqual(next.options, ["a", "b"]);
   assert.equal(next.log.filter((e) => e.role !== "scene").length, 2);
-  assert.equal(s.player.hp, 100, "input state not mutated");
+  assert.equal(s.player.hp, s.player.maxHp, "input state not mutated");
 });
 
 const fakeStore = () => {
@@ -484,9 +484,10 @@ test("levels: XP only from achievements, stat points on level-up, Haki capped by
   assert.equal(t.player.level, 1);
   // A quest pays XP; enough XP levels you up and grants a stat point to spend.
   const lv = structuredClone(s);
+  const hp0 = lv.player.maxHp; // depends on race (a Giant starts tougher than a Tontatta)
   assert.equal(gainXp(lv, 100), 1);
   assert.equal(lv.player.level, 2);
-  assert.equal(lv.player.maxHp, 110);
+  assert.equal(lv.player.maxHp, hp0 + 10);
   const spent = spendStatPoint(lv, "strength");
   assert.equal(spent.player.stats.strength, lv.player.stats.strength + 1);
   assert.equal(spent.player.statPoints, 0);
@@ -1488,4 +1489,21 @@ test("mood pictures: wiki links become picks; anything else is refused; bad save
   assert.equal(s.portraitPicks.Nami, undefined);
   const loaded = migrate({ ...s, portraitPicks: { Nami: { happy: "https://evil.example/a.png", sad: "File:Ok.png", bogus: "File:x.png" } } });
   assert.deepEqual(loaded.portraitPicks, { Nami: { sad: "File:Ok.png" } });
+});
+
+test("races follow canon: humans balanced, Lunarians and Giants far stronger, old saves moved over once", async () => {
+  const { RACES } = await import("./data/world.js");
+  const { computeStats, powerOf } = await import("./state.js");
+  const make = (race) => migrate(newGame({ ...randomCharacter(), race, name: "X", base: undefined }));
+  const human = make("human"), giant = make("giant"), lunar = make("lunarian"), dwarf = make("dwarf");
+  assert.ok(Object.values(RACES.find((r) => r.id === "human").bonus).every((v) => v === 1), "humans: a little of everything");
+  assert.ok(powerOf(lunar.player) > powerOf(giant.player) && powerOf(giant.player) > powerOf(human.player));
+  assert.ok(lunar.player.maxHp > giant.player.maxHp && giant.player.maxHp > human.player.maxHp && dwarf.player.maxHp < human.player.maxHp);
+  assert.ok(computeStats("giant", "brawler").speed < computeStats("human", "brawler").speed, "giants trade speed for might");
+  // An old Lunarian save (old bonus: +3 durability) gains the difference once, not twice.
+  const old = structuredClone(lunar); delete old.raceV2;
+  old.player.stats = { ...old.player.stats, durability: 14, strength: 11, speed: 11, charisma: 11 }; old.player.maxHp = 100; old.player.hp = 100;
+  const once = migrate(old);
+  assert.equal(once.player.stats.durability, 17); assert.equal(once.player.stats.charisma, 9); assert.equal(once.player.maxHp, 180);
+  assert.deepEqual(migrate(once).player.stats, once.player.stats);
 });
