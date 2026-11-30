@@ -1,0 +1,58 @@
+// Splits a narration into short beats for the visual-novel story view, and finds who appears in each.
+// Pure, so it's tested in node.
+
+const MAX_BEAT = 260;
+
+// Paragraphs first; a long paragraph is cut at sentence ends into chunks of about MAX_BEAT characters.
+export function splitBeats(text) {
+  const out = [];
+  for (const para of String(text || "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)) {
+    if (para.length <= MAX_BEAT * 1.3) { out.push(para); continue; }
+    let cur = "";
+    for (const sentence of para.match(/[^.!?…]+(?:[.!?…]+["”’)*_]*|$)\s*/g) || [para]) {
+      if (cur && cur.length + sentence.length > MAX_BEAT) { out.push(cur.trim()); cur = ""; }
+      cur += sentence;
+    }
+    if (cur.trim()) out.push(cur.trim());
+  }
+  return out;
+}
+
+// What the story calls people besides their full name.
+const NICKNAMES = {
+  Whitebeard: "Edward Newgate", "Big Mom": "Charlotte Linlin", Blackbeard: "Marshall D. Teach", Teach: "Marshall D. Teach",
+  Aokiji: "Kuzan", Akainu: "Sakazuki", Kizaru: "Borsalino", Fujitora: "Issho", Ryokugyu: "Aramaki", Doffy: "Donquixote Doflamingo",
+  "Straw Hat": "Monkey D. Luffy", Mihawk: "Dracule Mihawk", Ace: "Portgas D. Ace", Law: "Trafalgar D. Water Law",
+};
+
+const aliasCache = new Map();
+// name → regex list, built once per roster: the full name, plus the given name (last word) when it's
+// distinctive (4+ letters and not shared by two people), plus the nicknames above.
+function aliases(roster) {
+  if (aliasCache.has(roster)) return aliasCache.get(roster);
+  const count = new Map();
+  const last = (n) => n.replace(/\s*\(.*\)/, "").split(" ").pop();
+  for (const c of roster) count.set(last(c.name), (count.get(last(c.name)) || 0) + 1);
+  const names = new Set(roster.map((c) => c.name));
+  const list = roster.map((c) => {
+    const words = [c.name.replace(/\s*\(.*\)/, "")];
+    const l = last(c.name);
+    if (l.length >= 4 && count.get(l) === 1) words.push(l);
+    return [c.name, words];
+  });
+  for (const [nick, name] of Object.entries(NICKNAMES)) if (names.has(name)) list.push([name, [nick]]);
+  const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const out = list.map(([name, words]) => [name, new RegExp(`\\b(?:${words.map(esc).join("|")})\\b`)]);
+  aliasCache.set(roster, out);
+  return out;
+}
+
+// Roster characters named in a piece of text, in order of first mention.
+export function castIn(text, roster) {
+  const found = [];
+  for (const [name, re] of aliases(roster)) {
+    const m = re.exec(text);
+    if (m && !found.some((f) => f.name === name)) found.push({ name, at: m.index });
+  }
+  return found.sort((a, b) => a.at - b.at).map((f) => f.name);
+}

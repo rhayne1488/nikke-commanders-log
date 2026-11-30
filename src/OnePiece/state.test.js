@@ -1345,3 +1345,16 @@ test("sprite paths cover exactly the drawn pixels; anyone without a recipe still
   assert.deepEqual(spriteOf("Nameless Marine Grunt"), spriteOf("Nameless Marine Grunt"));
   assert.ok(spriteOf(null, { name: "Stelle", appearance: "gray hair" }).length > 3);
 });
+
+test("story beats: long narration splits into short beats and finds who is in each", async () => {
+  const { splitBeats, castIn } = await import("./story.js");
+  const { rosterFor } = await import("./state.js");
+  const long = Array.from({ length: 8 }, (_, i) => `Sentence number ${i} rolls across the deck with salt and thunder.`).join(" ");
+  const beats = splitBeats(`Short opener.\n\n${long}\n\n"Zehahaha!" Teach laughs.`);
+  assert.ok(beats.length >= 4);
+  assert.ok(beats.every((b) => b.length <= 340));
+  assert.equal(beats.join(" ").replace(/\s+/g, " "), `Short opener. ${long} "Zehahaha!" Teach laughs.`.replace(/\s+/g, " "));
+  const roster = rosterFor("present");
+  assert.deepEqual(castIn("Zoro draws Enma while Big Mom and Monkey D. Luffy watch.", roster), ["Roronoa Zoro", "Charlotte Linlin", "Monkey D. Luffy"]);
+  assert.deepEqual(castIn("The law of the sea is cruel.", roster), []);
+});

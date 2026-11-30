@@ -9,7 +9,8 @@ import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat, startTrial } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
-import { PortraitArt, SceneArt, SceneCard, WikiPhoto } from "./art.jsx";
+import { PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
+import { castIn, splitBeats } from "./story.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
@@ -221,6 +222,48 @@ function GmEntry({ text, busy, onApply }) {
       <p className="op-muted"><small>This turn's reply came back garbled, so its changes were never applied.</small></p>
       <ReactMarkdown>{raw.narration}</ReactMarkdown>
       <button disabled={busy} onClick={() => onApply(raw)}>Apply Missed Changes</button>
+    </div>
+  );
+}
+
+// The newest narration as a visual novel: one short beat at a time, with you on the left and whoever
+// the beat names on the right. Tap to go on; "Show all" gives the plain text back.
+function StoryScene({ text, state }) {
+  const beats = useMemo(() => splitBeats(text), [text]);
+  const casts = useMemo(() => beats.map((b) => castIn(b, rosterFor(state.era))), [beats, state.era]);
+  const [i, setI] = useState(0);
+  const [all, setAll] = useState(false);
+  if (all || beats.length < 2) return <ReactMarkdown>{text}</ReactMarkdown>;
+  // Up to two people on the right: those named in this beat, else whoever was last named before it.
+  const here = casts[i].filter((n) => !state.crew.some((m) => m.name === n)).slice(0, 2);
+  const crewHere = casts[i].filter((n) => state.crew.some((m) => m.name === n)).slice(0, 2);
+  const right = here.length ? here : (casts.slice(0, i).reverse().find((c) => c.length) || []).slice(0, 1);
+  const speaking = /["“]/.test(beats[i]);
+  const first = state.player.name.split(" ")[0].replace(/[^\p{L}\p{N}'-]/gu, "");
+  const youActive = new RegExp(String.raw`\b(you|your|${first || "you"})\b`, "iu").test(beats[i]);
+  const [skyTop, skyBottom, sea, land] = sceneColors(state.location);
+  const next = () => setI((n) => Math.min(beats.length - 1, n + 1));
+  return (
+    <div className="op-vn">
+      <div className="op-vn-stage" style={{ background: `linear-gradient(${skyTop}, ${skyBottom} 60%, ${sea} 60%, ${sea} 72%, ${land} 72%)` }} aria-hidden="true">
+        <div className="op-vn-side">
+          <PixelSprite person={state.player} className={youActive ? "op-vn-on" : "op-vn-off"} />
+          {crewHere.map((n) => <PixelSprite key={`${n}-${i}`} name={n} className="op-vn-on op-vn-crew" />)}
+        </div>
+        <div className="op-vn-side">
+          {right.map((n) => <PixelSprite key={`${n}-${here.length ? i : "x"}`} name={n} className={`${here.includes(n) ? "op-vn-on" : "op-vn-off"}${here.includes(n) && speaking ? " op-vn-talk" : ""}`} />)}
+        </div>
+      </div>
+      {right.length > 0 && <p className="op-vn-name">{right.join(" & ")}</p>}
+      <div key={i} className="op-vn-box" onClick={next}>
+        <ReactMarkdown>{beats[i]}</ReactMarkdown>
+      </div>
+      <div className="op-row op-vn-ctrl">
+        <span className="op-muted op-num" aria-live="polite">{i + 1} / {beats.length}</span>
+        <button disabled={i === 0} onClick={() => setI(i - 1)} aria-label="Previous part">◂</button>
+        {i < beats.length - 1 && <button className="op-primary" onClick={next}>Next ▸</button>}
+        <button onClick={() => setAll(true)}>Show All</button>
+      </div>
     </div>
   );
 }
@@ -465,6 +508,8 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [worldTab, setWorldTab] = useState("news");
   const logEnd = useRef(null);
+  // The newest real narration (short system notes like "Bought: X" stay plain).
+  const storyAt = state.log.findLastIndex((e) => e.role === "gm" && e.text.length > 300);
   const inputRef = useRef(null);
   const p = state.player;
   const loc = LOCATIONS[state.location];
@@ -625,7 +670,9 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         <div className="op-log" aria-live="polite" aria-busy={busy}>
           {state.log.map((e, i) => (e.role === "scene" ? <SceneCard key={i} entry={e} character={findCharacter(e.name, state.era)} /> : (
             <div key={i} className={e.role === "gm" ? "op-gm" : "op-you"}>
-              {e.role === "gm" ? <GmEntry text={e.text} busy={busy} onApply={(parsed) => setState(applyMissedTurn(state, i, parsed))} /> : <p>▶ {e.text}</p>}
+              {e.role !== "gm" ? <p>▶ {e.text}</p>
+                : i === storyAt && !rawReplyOf(e.text) ? <StoryScene key={i} text={e.text} state={state} />
+                : <GmEntry text={e.text} busy={busy} onApply={(parsed) => setState(applyMissedTurn(state, i, parsed))} />}
             </div>
           )))}
           {busy && <p className="op-muted">The Game Master is writing…</p>}
