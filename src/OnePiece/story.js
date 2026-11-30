@@ -25,6 +25,10 @@ const NICKNAMES = {
   "Straw Hat": "Monkey D. Luffy", Mihawk: "Dracule Mihawk", Ace: "Portgas D. Ace", Law: "Trafalgar D. Water Law",
 };
 
+// Character names that are also titles or common words (see pattern() in aliases).
+const TITLE_WORDS = new Set(["Dragon", "Queen", "King", "Jack", "Law", "Ace", "Sugar", "Carrot", "Koala", "Pudding", "Smoothie",
+  "Kong", "Brook", "Vista", "Viola", "Cracker", "Mars", "Saturn", "Peter", "Loki", "Monet", "Emet", "Buggy", "Franky"]);
+
 const aliasCache = new Map();
 // name → regex list, built once per roster: the full name, plus the given name (last word) when it's
 // distinctive (4+ letters and not shared by two people), plus the nicknames above.
@@ -42,7 +46,13 @@ function aliases(roster) {
   });
   for (const [nick, name] of Object.entries(NICKNAMES)) if (names.has(name)) list.push([name, [nick]]);
   const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const out = list.map(([name, words]) => [name, new RegExp(`\\b(?:${words.map(esc).join("|")})\\b`)]);
+  // Names that are also titles or everyday words only count when used as a name: not after
+  // "the/a/Celestial/Pirate/..." ("Celestial Dragon", "the Queen") and not before "of"
+  // ("Queen of the Underworld" is Stussy's title, not the Beasts Pirates' Queen).
+  const pattern = (w) => (TITLE_WORDS.has(w)
+    ? String.raw`(?<!\b(?:the|The|a|A|an|An|Celestial|Heavenly|Pirate|Sea|Sky|Fleet|Admiral|Snake|Fire|Dark|Red|Black|White|Golden|Gold|Old|Young|My|my|Your|your)\s)\b${esc(w)}\b(?!\s+of\b)`
+    : String.raw`\b${esc(w)}\b`);
+  const out = list.map(([name, words]) => [name, new RegExp(words.map(pattern).join("|"))]);
   aliasCache.set(roster, out);
   return out;
 }

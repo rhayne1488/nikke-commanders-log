@@ -1581,3 +1581,13 @@ test("leaving a side: plain-word AI changes stick, and the Allegiance buttons re
   assert.equal(deserted.allegiance.faction, "own");
   assert.ok(deserted.deeds.some((d) => d.kind === "betrayed"));
 });
+
+test("title words don't summon characters: Celestial Dragons aren't Dragon, Stussy's title isn't Queen", async () => {
+  const { castIn } = await import("./story.js");
+  const { rosterFor } = await import("./state.js");
+  const r = rosterFor("present");
+  assert.deepEqual(castIn("The Celestial Dragons arrive, and Stussy, Queen of the Underworld, bows.", r), ["Stussy"]);
+  assert.deepEqual(castIn("He dreams of becoming the Pirate King.", r), []);
+  assert.deepEqual(castIn("Queen laughs while Dragon watches from the rooftop.", r), ["Queen", "Monkey D. Dragon"]);
+  assert.deepEqual(castIn("Law smirks. Ace grins.", r), ["Trafalgar D. Water Law", "Portgas D. Ace"]);
+});
