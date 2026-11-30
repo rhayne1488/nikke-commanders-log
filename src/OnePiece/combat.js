@@ -1,6 +1,6 @@
 // Turn-based dice combat, resolved locally so fights follow the power scale instead of the AI's mood.
 // The AI only narrates the aftermath. rng is injectable for tests.
-import { FRUIT_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
+import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
 import { CANON_FRUITS, FACTIONS } from "./data/world.js";
 import { HAKI_KEYS, addHakiXp, isAway, awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, powerOf, statMod } from "./state.js";
@@ -32,6 +32,7 @@ export function knownTechniques(state) {
     if (state.training?.awakened && fruit === p.fruit) out.push(tier(`Awakened ${short}`, 3, "fruit"));
   }
   for (const [n, ok, desc] of SPECIAL_TECHNIQUES) if (ok(p)) out.push(tier(n, SPECIAL_TIER[n] ?? 1, "haki", desc));
+  (RACE_TECHNIQUES[p.race] || []).forEach(([n, lvl, desc], i) => { if (p.level >= lvl) out.push(tier(n, i, "race", desc)); });
   for (const t of p.techniques || []) out.push(tier(t.name, 1, "custom", t.desc));
   return out;
 }
@@ -113,6 +114,16 @@ export function startCombat(state, { name, power }, tacticId = "headon", rng = M
 }
 
 // One round: the player's move, then the opponent's counter. Returns a new state.
+// Race passives in a fight (canon). Deterministic, so a fight's dice stay the only randomness.
+// dealt/taken scale damage, dodge adds to your defence, electro shocks every third round,
+// flames: a Lunarian takes 30% less while their back-flames burn (above half HP),
+// will: a human digs deep below a third of their HP (+2 to hit, +15% damage).
+export const RACE_COMBAT = {
+  human: { will: true }, fishman: { dealt: 1.15 }, merfolk: { dodge: 2 }, mink: { electro: true, dodge: 1 },
+  giant: { dealt: 1.25, dodge: -2 }, dwarf: { dodge: 3 }, lunarian: { flames: true }, skypiean: { dodge: 1 },
+  threeeye: { dodge: 2 }, halfgiant: { dealt: 1.12, dodge: -1 }, cyborg: { taken: 0.85 }, longarm: { dealt: 1.05 }, longleg: { dodge: 1 },
+};
+
 export function combatRound(state, moveId, rng = Math.random) {
   const s = structuredClone(state);
   const c = s.combat;
@@ -140,7 +151,9 @@ export function combatRound(state, moveId, rng = Math.random) {
     const roll = d20(rng);
     const gear = gearBonus(pl);
     const sm = statEffects(pl);
-    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0) + gear.hit + sm.hit;
+    const rc = RACE_COMBAT[pl.race] || {};
+    const will = rc.will && pl.hp > 0 && pl.hp < pl.maxHp / 3;
+    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0) + gear.hit + sm.hit + (will ? 2 : 0);
     const crit = roll >= sm.critOn;
     const def = d20(rng) + c.oppPower / 5;
     const hakiHit = pl.haki.armament >= 1 || tech?.source === "haki" || moveId === "conqueror";
@@ -150,12 +163,14 @@ export function combatRound(state, moveId, rng = Math.random) {
       log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
     } else if (crit || atk >= def) {
       let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1)) * (1 + gear.dmg);
-      dmg *= sm.dmg * armamentCoat(pl);
+      dmg *= sm.dmg * armamentCoat(pl) * (rc.dealt || 1) * (will ? 1.15 : 1);
       if (crit) dmg *= 2;
+      const shock = rc.electro && c.round % 3 === 0 ? Math.round(4 + pPow / 10) : 0;
+      dmg += shock;
       if (c.intent === "guard") dmg /= 2;
       dmg = Math.round(dmg);
       c.oppHp = Math.max(0, c.oppHp - dmg);
-      log.push(`${crit ? "🎲 CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!`);
+      log.push(`${crit ? "🎲 CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!${shock ? ` ⚡ Electro crackles through it (+${shock}).` : ""}${will ? " 🔥 Your will refuses to break." : ""}`);
     } else {
       log.push(`${move.label} misses — ${c.opponent} is too quick.`);
     }
@@ -237,7 +252,8 @@ export function combatRound(state, moveId, rng = Math.random) {
     const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0) + rage * 2;
     const squadUp = (c.squad || []).filter((m) => m.hp > 0);
     const target = intent !== "charge" && intent !== "guard" && squadUp.length && rng() < 0.3 ? squadUp[Math.floor(rng() * squadUp.length)] : null;
-    const def = d20(rng) + pPow / 5 + dodge + obs * 2 + (futureSight ? 4 : 0) + (guard ? 3 : 0) + statEffects(pl).dodge;
+    const race = RACE_COMBAT[pl.race] || {};
+    const def = d20(rng) + pPow / 5 + dodge + obs * 2 + (futureSight ? 4 : 0) + (guard ? 3 : 0) + statEffects(pl).dodge + (race.dodge || 0);
     if (intent === "charge") {
       log.push(`${c.opponent} gathers power for ${c.signature}…`);
     } else if (intent === "guard") {
@@ -254,9 +270,12 @@ export function combatRound(state, moveId, rng = Math.random) {
     } else if (roll !== 1 && (roll === 20 || atk >= def)) {
       let dmg = (6 + c.oppPower / 4) * diff.enemyDmg * (heavy ? 2 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage);
       if (guard) dmg *= heavy ? 0.25 : 0.5;
-      dmg *= statEffects(pl).taken;
+      dmg *= statEffects(pl).taken * (race.taken || 1);
+      const burning = race.flames && pl.hp > pl.maxHp / 2;
+      if (burning) dmg *= 0.7;
       dmg = Math.round(dmg);
       pl.hp = Math.max(0, pl.hp - dmg);
+      if (race.flames && !burning && !c.flamesOut) { c.flamesOut = true; log.push("Your back-flames gutter out — you're no longer shielded by them."); }
       log.push(`${roll === 20 ? "🎲 CRITICAL! " : ""}${heavy ? `${c.opponent} unleashes ${c.signature}` : `${c.opponent} hits you`} for ${dmg}${guard && heavy ? " (you braced for it)" : ""}!`);
     } else {
       log.push(heavy ? `${c.signature} misses you by a hair!` : dodge || obs ? `You see it coming and slip past ${c.opponent}'s attack.` : `You dodge ${c.opponent}'s attack.`);

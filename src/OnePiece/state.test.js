@@ -78,7 +78,7 @@ test("legacy v1 save migrates into a slot", async () => {
 
 test("deeds drive fame, faction standing and character memory", async () => {
   const { fameOf, memoryOf } = await import("./state.js");
-  const s = newGame(randomCharacter());
+  const s = newGame({ ...randomCharacter(), affiliation: "Pirate" });
   assert.equal(fameOf(s).label, "Unknown");
   const next = applyResult(s, {
     narration: "x",
@@ -260,7 +260,7 @@ test("devil fruit rumors spawn on a world tick and can be found or lost", async 
 
 test("bounty jump pops once and is told to the GM on the next turn", async () => {
   const { rollEvents } = await import("./events.js");
-  const s = { ...newGame(randomCharacter()), rival: null };
+  const s = { ...newGame({ ...randomCharacter(), affiliation: "Pirate" }), rival: null }; // Marines get merit, not bounties
   const up = applyResult(s, { narration: "x", bounty: 30000000 }, "a");
   assert.deepEqual([up.bountyJump.from, up.bountyJump.to], [0, 30000000]);
   const { state: pre, hints } = rollEvents(up, () => 0.99);
@@ -474,7 +474,7 @@ test("fame follows bounty and rank, not just headlines", async () => {
 test("levels: XP only from achievements, stat points on level-up, Haki capped by level", async () => {
   const { gainXp, spendStatPoint, hakiCap, rollStats, statMod, migrate } = await import("./state.js");
   const { startCombat, combatRound } = await import("./combat.js");
-  const s = { ...newGame(randomCharacter()), location: "dawn" };
+  const s = { ...newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }), location: "dawn" };
   assert.equal(s.player.level, 1);
   // Training spam: lots of XP but Haki can't pass the level-1 cap, and no level XP at all.
   let t = s;
@@ -532,7 +532,7 @@ test("a fresh rookie is weak and power 100 needs a high level", async () => {
 
 test("fame differs by faction: the family you hurt knows you best", async () => {
   const { fameWith, factionFame, fameOf } = await import("./state.js");
-  let s = newGame(randomCharacter());
+  let s = newGame({ ...randomCharacter(), affiliation: "Pirate" });
   s = applyResult(s, { narration: "x", bounty: 5000000,
     relationship_changes: [{ name: "Charlotte Cracker", change: -60 }],
     deeds: [{ text: "Beat Cracker", kind: "defeated", targets: ["Charlotte Cracker"], notoriety: 2 }] }, "a");
@@ -1288,7 +1288,7 @@ test("an Emperor is left alone by the World Government until they strike it", as
 
 test("bounties follow the canon scale: ~3B for a new Emperor, never past 6B", async () => {
   const { canonBounty, victoryBounty } = await import("./state.js");
-  const s = newGame(randomCharacter());
+  const s = newGame({ ...randomCharacter(), affiliation: "Pirate" });
   s.player.bounty = 1500000000;
   assert.ok(Math.abs(s.player.bounty + victoryBounty(s, "Kaido", 94, 92) - 3.2e9) < 1e8, "Luffy-at-Wano beats Kaido → about 3B");
   assert.equal(canonBounty(2e9), 2e9, "below 3B untouched");
@@ -1511,4 +1511,35 @@ test("races follow canon: humans balanced, Lunarians and Giants far stronger, ol
   const once = migrate(old);
   assert.equal(once.player.stats.durability, 17); assert.equal(once.player.stats.charisma, 9); assert.equal(once.player.maxHp, 180);
   assert.deepEqual(migrate(once).player.stats, once.player.stats);
+});
+
+test("a Marine never gets a bounty from the World Government; a wrongly set one is withdrawn", () => {
+  let s = migrate(newGame({ ...randomCharacter(), affiliation: "Pirate" }));
+  s.allegiance = { ...s.allegiance, faction: "marines", rank: "Captain" };
+  const up = applyResult(s, { narration: "The Marines are impressed.", bounty: 50000000, crew_bounties: [{ name: "Koby", bounty: 9e6 }] }, "a");
+  assert.equal(up.player.bounty, 0);
+  const bugged = { ...structuredClone(s), player: { ...s.player, bounty: 77000000 } };
+  const fixed = migrate(bugged);
+  assert.equal(fixed.player.bounty, 0);
+  assert.ok(fixed.news.some((n) => /WITHDRAWS/.test(n.text)));
+});
+
+test("races fight differently: canon techniques and passives", async () => {
+  const { knownTechniques, startCombat, combatRound } = await import("./combat.js");
+  const mk = (race, level = 12) => { const s = migrate(newGame({ ...randomCharacter(), race, fruit: "", style: "brawler", affiliation: "Pirate" })); s.player.level = level; return s; };
+  const names = (race, level) => knownTechniques(mk(race, level)).filter((t) => t.source === "race").map((t) => t.name);
+  assert.deepEqual(names("fishman", 1), ["Uchimizu"]);
+  assert.ok(names("mink", 15).includes("Sulong") && !names("mink", 14).includes("Sulong"));
+  assert.ok(names("cyborg", 12).includes("Radical Beam"));
+  assert.deepEqual(names("human", 20), []);
+  // Same dice, same foe: a Lunarian above half HP takes 30% less than a Cyborg-free human would.
+  const hitBy = (race) => {
+    let s = mk(race); s.player.hp = s.player.maxHp; s.player.haki = { armament: 0, observation: 0, conqueror: 0 };
+    s = startCombat(s, { name: "Pica", power: 60 }, "headon", () => 0.5);
+    s.combat.intent = "attack";
+    const before = s.player.hp;
+    const rolls = [0.99, 0.0]; let k = 0; // you brace (no roll); the foe rolls a natural 20, which always hits
+    return before - combatRound(s, "defend", () => rolls[k++ % rolls.length]).player.hp;
+  };
+  assert.ok(hitBy("lunarian") < hitBy("human"), `${hitBy("lunarian")} vs ${hitBy("human")}`);
 });

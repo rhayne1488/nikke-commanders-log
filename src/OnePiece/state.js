@@ -287,6 +287,7 @@ export function migrate(raw) {
     s.raceV2 = true;
   }
   s.portraitPicks = cleanPicks(s.portraitPicks);
+  pardonWorldGov(s);
   p.extraFruits = strList(p.extraFruits);
   // v2 kept the ship as a free-text string on the player.
   if (!s.ship || typeof s.ship !== "object") {
@@ -427,7 +428,8 @@ export function applyResult(state, result, actionText) {
   p.berries = Math.max(0, p.berries + Math.round(num(result.berries_change)));
   // A bounty rise pops a new wanted poster; the next turn tells the GM so people react.
   if (s.bountyJump?.told && s.bountyJump.seen) s.bountyJump = null; // keep it until the poster was shown
-  if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "" && !isWarlord(s)) {
+  // Marines and other World Government agents earn merit, never bounties (unless they defect).
+  if (result.bounty !== undefined && num(result.bounty) >= 0 && result.bounty !== "" && !isWarlord(s) && !isWorldGov(s)) {
     // Bounties only go up: the AI sometimes repeats an older figure, which must not undo a raise.
     const next = Math.round(squeezeBounty(p.bounty, num(result.bounty), bountyCeiling(s)) / 1000) * 1000;
     if (next > p.bounty) {
@@ -566,7 +568,7 @@ export function applyResult(state, result, actionText) {
   s.quests = s.quests.slice(-MAX_QUESTS);
 
   // Crew bounties: the story can raise them, the captain's rise lifts everyone, nobody passes the captain.
-  for (const b of Array.isArray(result.crew_bounties) ? result.crew_bounties : []) {
+  for (const b of isWorldGov(s) ? [] : Array.isArray(result.crew_bounties) ? result.crew_bounties : []) {
     const m = s.crew.find((x) => x.name === canonName(str(b?.name, 60), s.era));
     if (m) m.bounty = Math.max(m.bounty, Math.round(num(b.bounty)));
   }
@@ -635,6 +637,7 @@ export function applyResult(state, result, actionText) {
     if (inCrew ? !isAway(s, name) : whereOf(s, findCharacter(name, s.era)) === s.location) s.present.push(name);
   }
   s.present = s.present.slice(0, 12);
+  pardonWorldGov(s); // joining the Marines (or the Cipher Pol) this turn wipes the slate
   // Who's been on screen lately, so the GM can be told to vary the cast.
   s.cast = [...s.cast, ...s.present].slice(-40);
   for (const c of Array.isArray(result.control_changes) ? result.control_changes : []) {
@@ -1449,4 +1452,13 @@ export function setPortraitPick(state, name, mood, link) {
   if (link) mine[mood] = parsePictureLink(link); else delete mine[mood];
   s.portraitPicks = cleanPicks({ ...s.portraitPicks, [name]: mine });
   return s;
+}
+
+// A World Government agent can't be wanted by the World Government: clear any bounty (an old bug let
+// the AI set one, and a pirate who enlists is pardoned). Mutates s.
+function pardonWorldGov(s) {
+  if (!isWorldGov(s) || !(s.player.bounty > 0)) return;
+  s.news.push({ day: s.day, text: `WORLD GOVERNMENT WITHDRAWS THE ฿${s.player.bounty.toLocaleString()} BOUNTY ON ${s.player.name.toUpperCase()}, NOW IN ITS SERVICE.` });
+  s.player.bounty = 0;
+  s.bountyJump = null;
 }

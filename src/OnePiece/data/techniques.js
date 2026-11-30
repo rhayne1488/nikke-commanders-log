@@ -45,3 +45,20 @@ export const SPECIAL_TECHNIQUES = [
   ["Conqueror's Coating", (p) => p.haki.conqueror >= 1 && p.level >= 12, "Coat your attacks in Conqueror's Haki."],
   ["Divine Departure", (p) => p.style === "swordsman" && p.haki.conqueror >= 1 && p.level >= 14, "Roger's and Shanks' sword technique."],
 ];
+
+// Race techniques from canon: [name, min level, desc]. Humans have none: their edge is a passive
+// (see RACE_COMBAT in combat.js).
+export const RACE_TECHNIQUES = {
+  fishman: [["Uchimizu", 1, "Flicks water droplets as hard as bullets."], ["Fish-Man Karate: Senmaigawara Seiken", 5, "A punch that could break a thousand roof tiles."], ["Fish-Man Jujutsu: Water Heart", 10, "Traps the foe in a crushing ball of water."]],
+  merfolk: [["Tail Slam", 1, "A whip of the tail with the force of a wave."], ["Riptide Dash", 5, "Rams in at the speed of the fastest swimmers alive."]],
+  mink: [["Electro", 1, "Every Mink's birthright: electricity through a strike."], ["Electrical Charge", 5, "A full-body Electro discharge."], ["Sulong", 15, "Under the full moon: the white-haired beast form of legend."]],
+  giant: [["Giant's Stomp", 1, "A foot the size of a house comes down."], ["Hakoku", 6, "The Elbaf sword art said to split the sea."], ["Warrior of Elbaf's Charge", 12, "The full weight of a giant behind one blow."]],
+  dwarf: [["Tontatta Lunge", 1, "Darts in faster than the eye can follow."], ["Superhuman Lift", 5, "Lifts and hurls something a hundred times their size."]],
+  longarm: [["Double-Elbow Strike", 1, "A second elbow joint whips the blow around guards."]],
+  longleg: [["Long-Leg Kick", 1, "Legs twice a human's length deliver a crushing kick."]],
+  skypiean: [["Impact Dial", 1, "Releases the force of a stored blow."], ["Reject Dial", 8, "Ten times an Impact Dial — and it hurts the user too."]],
+  lunarian: [["Lunarian Flame", 1, "Fire from the flames on their back."], ["Black-Wing Dive", 6, "Takes flight and dives in wreathed in fire."], ["Inferno of the Red Line", 12, "Burns everything around them — the flames only they can survive."]],
+  snakeneck: [["Coil Strike", 1, "The long neck whips a strike in from above."]],
+  halfgiant: [["Half-Giant Smash", 1, "Giant blood behind a two-handed blow."]],
+  cyborg: [["Fresh Fire", 1, "A jet of flame from a built-in fuel tank."], ["Strong Right", 5, "A rocket-propelled iron fist."], ["Radical Beam", 12, "A beam fired from both wrists."]],
+};
