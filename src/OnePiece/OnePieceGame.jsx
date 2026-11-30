@@ -11,7 +11,7 @@ import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { DrawnPortrait, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
 import { hasPortrait } from "./portraits.js";
-import { castIn, splitBeats } from "./story.js";
+import { castIn, moodOf, splitBeats } from "./story.js";
 import { LOOK, SPRITE_H, SPRITE_W, cleanLook, shipPaths } from "./sprites.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
 import {
@@ -311,7 +311,7 @@ function StoryScene({ text, state }) {
       <div key={i} className="op-vn-box" onClick={next}>
         {/* Drawn pixel portrait for main characters; everyone else shows their wiki photo (sprite if none). */}
         {face && (hasPortrait(face)
-          ? <DrawnPortrait key={face} name={face} className="op-vn-face" />
+          ? <DrawnPortrait key={face} name={face} mood={moodOf(beats[i])} className="op-vn-face" />
           : <WikiPhoto key={face} name={face} alt={face} className="op-vn-face op-vn-photo" fallback={<PixelSprite name={face} className="op-vn-face op-vn-face-sprite" />} />)}
         <div><ReactMarkdown>{beats[i]}</ReactMarkdown></div>
       </div>

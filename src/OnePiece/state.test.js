@@ -1432,3 +1432,15 @@ test("drawn pixel portraits: every sprite character gets a full 40x44 outlined p
   assert.equal(hasPortrait("Some Random Marine"), false);
   assert.equal(portraitOf("Some Random Marine"), null);
 });
+
+test("portrait expressions follow the narration", async () => {
+  const { moodOf } = await import("./story.js");
+  assert.equal(moodOf('"Shishishi!" Luffy laughs, grinning ear to ear.'), "happy");
+  assert.equal(moodOf("Kaido roars in fury and glares down at you."), "angry");
+  assert.equal(moodOf("Tears stream down her face as she sobs."), "sad");
+  assert.equal(moodOf("She gasps, eyes wide-eyed in shock."), "surprised");
+  assert.equal(moodOf("The ship drifts toward the island."), "neutral");
+  const { portraitOf, MOODS } = await import("./portraits.js");
+  const faces = new Set(MOODS.map((m) => JSON.stringify(portraitOf("Nami", m))));
+  assert.equal(faces.size, MOODS.length); // every mood really draws a different face
+});

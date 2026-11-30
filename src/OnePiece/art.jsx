@@ -114,9 +114,9 @@ export function PortraitArt({ c }) {
 }
 
 // A drawn pixel-art portrait (portraits.js) for characters with a sprite recipe; tap to see it big.
-export function DrawnPortrait({ name, className = "" }) {
+export function DrawnPortrait({ name, mood = "neutral", className = "" }) {
   const [open, setOpen] = useState(false);
-  const grid = portraitOf(name);
+  const grid = portraitOf(name, mood);
   if (!grid) return null;
   const art = (cls) => (
     <svg className={cls} viewBox={`0 0 ${PORTRAIT_W} ${PORTRAIT_H}`} shapeRendering="crispEdges" role="img" aria-label={`${name}, pixel portrait`}>
