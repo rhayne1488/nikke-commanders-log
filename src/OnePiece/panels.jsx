@@ -263,7 +263,7 @@ export function CrewShip({ state, setState, act, busy }) {
           <h3>Fleet ({state.fleet.length})</h3>
           {state.fleet.map((u) => (
             <div key={u.id} className="op-card">
-              <div className="op-row-between"><b><Sym name="anchor" /> {u.name}</b><span className="op-muted op-num">{u.size} members · power {u.power}</span></div>
+              <div className="op-row-between"><b><Sym name={u.org ? "roger" : "anchor"} /> {u.name}</b>{u.org && <small className="op-have">organization</small>}<span className="op-muted op-num">{u.size} members · power {u.power}</span></div>
               <div className="op-row op-wrap">
                 <label className="op-muted"><small>Leader </small>
                   <select value={u.leader} onChange={(e) => setState(setFleetUnit(state, u.id, { leader: e.target.value }))}>
@@ -272,7 +272,7 @@ export function CrewShip({ state, setState, act, busy }) {
                 </label>
                 <label className="op-muted"><small>Orders </small>
                   <select value={u.order} onChange={(e) => setState(setFleetUnit(state, u.id, { order: e.target.value }))}>
-                    {FLEET_ORDERS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                    {FLEET_ORDERS.filter((o) => !o.org || u.org).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                   </select>
                 </label>
                 <button className="op-mini op-danger" onClick={() => window.confirm(`Disband the ${u.name}? Its members will scatter.`) && setState(dissolveUnit(state, u.id))}>Dissolve</button>

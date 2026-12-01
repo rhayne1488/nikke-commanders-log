@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import {
-  AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
+  AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, ORGS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, duelChance, groupPower, startCombat, startTrial } from "./combat.js";
@@ -513,8 +513,10 @@ function CharacterCard({ c, state, act, busy, onFight }) {
       )}
       {canIntimidate(state, c.name) && (
         <button disabled={busy} title="Their captain lost to you — make the crew sail under your flag" onClick={() =>
-          act(`[FLEET — resolved by the game] With ${c.name} beaten, I stand before the ${CAPTAINS[c.name][0]} and make them swear to sail under my flag. They are now a unit of my fleet. Narrate the scene.`, intimidateCrew(state, c.name))
-        }>Intimidate the {CAPTAINS[c.name][0]} into Your Fleet</button>
+          act(ORGS[c.name]
+            ? `[ORGANIZATION — resolved by the game] With ${c.name} beaten, I take over the ${ORGS[c.name][0]} (${ORGS[c.name][3]}). Its people now answer to me — not as crewmates, but as my organization in the underworld. Narrate how they take the news.`
+            : `[FLEET — resolved by the game] With ${c.name} beaten, I stand before the ${CAPTAINS[c.name][0]} and make them swear to sail under my flag. They are now a unit of my fleet. Narrate the scene.`, intimidateCrew(state, c.name))
+        }>{ORGS[c.name] ? `Take Over the ${ORGS[c.name][0]}` : `Intimidate the ${CAPTAINS[c.name][0]} into Your Fleet`}</button>
       )}
       <div className="op-row op-wrap">
         {here ? (

@@ -6,7 +6,7 @@ import { cleanLook } from "./sprites.js";
 import { castIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE, seaFoes, LOOT,
+  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE, seaFoes, LOOT,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -354,6 +354,7 @@ export function migrate(raw) {
   if (!s.calls || typeof s.calls !== "object") s.calls = {};
   s.hakiTrial = typeof s.hakiTrial === "string" ? s.hakiTrial : null;
   if (!Array.isArray(s.fleet)) s.fleet = [];
+  for (const u of s.fleet) if (ORGS[u.from]) Object.assign(u, { org: true, name: ORGS[u.from][0] }); // Baroque Works taken before organizations existed
   if (typeof p.willOfD !== "boolean") p.willOfD = /\bD\.\s/.test(p.name);
   if (typeof p.voice !== "boolean") p.voice = Math.random() < (p.willOfD ? 0.25 : 0.03); // hidden until heard
   p.voiceKnown = p.voiceKnown === true;
@@ -835,7 +836,8 @@ export function pursuitEvent(state, rng = Math.random) {
   }
   const b = state.player.bounty;
   // Rare: about 1 turn in 20 at 8M, 1 in 10 at 1B.
-  if (!isWorldGov(state) && !isWarlord(state) && !wgTruce(state) && b > 0 && rng() < clamp(Math.log10(b) / 40 - 0.12, 0, 0.12)) {
+  const covered = state.fleet?.some((u) => u.org && u.order === "cover");
+  if (!covered && !isWorldGov(state) && !isWarlord(state) && !wgTruce(state) && b > 0 && rng() < clamp(Math.log10(b) / 40 - 0.12, 0, 0.12)) {
     return b < 50e6 ? "Bounty hunters have recognized the player's wanted poster."
       : b < 1e9 ? "A Marine patrol led by a Captain or Vice Admiral is closing in."
         : "A Vice Admiral fleet, an Admiral or CP0 agents have come for the player.";
@@ -1653,15 +1655,17 @@ export function absorbCrew(s, captain) {
 }
 // Beat a captain (knocked out, captured or killed) and their crew can be cowed into your fleet.
 const BEATEN = new Set(["knocked out", "captured", "dead"]);
-export const canIntimidate = (s, name) => !!CAPTAINS[name] && BEATEN.has(s.fates?.[name]?.status) && !isWorldGov(s)
+export const canIntimidate = (s, name) => !!(CAPTAINS[name] || ORGS[name]) && BEATEN.has(s.fates?.[name]?.status) && !isWorldGov(s)
+  && !WG_SIDE.has(findCharacter(name, s.era)?.faction)
   && !s.fleet.some((u) => u.from === name) && !s.crew.some((m) => m.name === name);
 export function intimidateCrew(state, name) {
   const s = structuredClone(state);
   if (!canIntimidate(s, name)) return s;
-  const [crewName, size, power] = CAPTAINS[name];
+  const org = !!ORGS[name];
+  const [crewName, size, power] = ORGS[name] || CAPTAINS[name];
   becomeCaptain(s);
   const leader = s.fates[name].status === "dead" ? s.crew[0]?.name || name : name;
-  s.fleet.push({ id: `${name}-${s.day}`, name: crewName, from: name, leader, size, power, order: "standby" });
+  s.fleet.push({ id: `${name}-${s.day}`, name: crewName, from: name, leader, size, power, order: "standby", ...(org ? { org: true } : {}) });
   mergeThreat(s, name, `the ${crewName}`);
   s.news.push({ day: s.day, text: `THE ${crewName.toUpperCase()} BOW TO ${s.player.name.toUpperCase()} AFTER ${name.toUpperCase()}'S DEFEAT!` });
   return s;
@@ -1670,7 +1674,7 @@ export function setFleetUnit(state, id, changes) {
   const s = structuredClone(state);
   const u = s.fleet.find((x) => x.id === id);
   if (!u) return state;
-  if (changes.order && FLEET_ORDERS.some((o) => o.id === changes.order)) u.order = changes.order;
+  if (changes.order && FLEET_ORDERS.some((o) => o.id === changes.order && (!o.org || u.org))) u.order = changes.order;
   if (changes.leader && (s.crew.some((m) => m.name === changes.leader) || changes.leader === u.from)) u.leader = changes.leader;
   return s;
 }
@@ -1696,6 +1700,17 @@ export function runFleetWeek(s, rng = Math.random) {
       lines.push(`${u.name} recruited ${gained} new members (${u.size} strong).`);
     } else if (u.order === "intel") {
       lines.push(`${u.name} brought back intelligence from the seas.`);
+    } else if (u.order === "smuggle" && u.org) {
+      const income = Math.round(u.size * 60000 * (1 + u.power / 50));
+      s.player.berries += income;
+      if (rng() < 0.05) { const lost = Math.max(1, Math.round(u.size * 0.05)); u.size = Math.max(1, u.size - lost); lines.push(`${u.name}'s black-market deals made ฿${income.toLocaleString()}, but the Marines seized a shipment and ${lost} agents.`); }
+      else lines.push(`${u.name}'s black-market deals made ฿${income.toLocaleString()}.`);
+    } else if (u.order === "broker" && u.org) {
+      const wanted = rosterFor(s.era).filter((c) => c.bounty >= 1e8 && !WG_SIDE.has(c.faction) && LOCATIONS[whereOf(s, c)] && !s.crew.some((m) => m.name === c.name));
+      const picks = [0, 1].map(() => wanted[Math.floor(rng() * wanted.length)]).filter(Boolean);
+      for (const c of [...new Set(picks)]) lines.push(`${u.name}'s informants: ${c.name} is at ${LOCATIONS[whereOf(s, c)].name}.`);
+    } else if (u.order === "cover" && u.org) {
+      lines.push(`${u.name} spread false trails and paid off informants: your trail has gone cold.`);
     }
   }
   return lines;

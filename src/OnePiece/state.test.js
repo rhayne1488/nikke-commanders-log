@@ -1874,3 +1874,27 @@ test("a big bounty isn't re-rated for small things: lesser fights and crimes fad
   assert.equal(victoryBounty(at(1e9), "Daz Bonez", 55, 70), 0);
   assert.ok(victoryBounty(at(1e7), "Daz Bonez", 55, 50) > 0);
 });
+
+test("organizations: beat Crocodile, take over Baroque Works with underworld orders; never a Government agency", async () => {
+  const { canIntimidate, intimidateCrew, setFleetUnit, runFleetWeek, pursuitEvent } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }));
+  const beat = (n) => ({ ...s, fates: { [n]: { status: "knocked out", day: 1 } } });
+  const bw = intimidateCrew(beat("Crocodile"), "Crocodile");
+  const u = bw.fleet.find((x) => x.from === "Crocodile");
+  assert.ok(u.org && u.name === "Baroque Works");
+  assert.ok(canIntimidate(beat("Morgans"), "Morgans"), "orgs needn't be pirate crews");
+  assert.equal(canIntimidate(beat("Rob Lucci"), "Rob Lucci"), false, "beating Lucci doesn't hand you Cipher Pol");
+  // Underworld orders: only organizations get them.
+  const smug = setFleetUnit(bw, u.id, { order: "smuggle" });
+  assert.equal(smug.fleet[0].order, "smuggle");
+  const before = smug.player.berries;
+  runFleetWeek(smug, () => 0.5);
+  assert.ok(smug.player.berries > before);
+  const pirates = intimidateCrew(beat("Alvida"), "Alvida");
+  assert.equal(setFleetUnit(pirates, pirates.fleet[0].id, { order: "smuggle" }).fleet[0].order, "standby", "a pirate crew can't run black-market deals");
+  // Cover your tracks: bounty hunters lose the scent.
+  const wanted = { ...setFleetUnit(bw, u.id, { order: "cover" }), rival: null, factions: {}, player: { ...bw.player, bounty: 5e8 } };
+  assert.equal(pursuitEvent(wanted, () => 0.001), "");
+  // An old save with Baroque Works as a plain fleet unit becomes an organization.
+  assert.ok(migrate({ ...s, fleet: [{ id: "x", name: "Baroque Works", from: "Crocodile", leader: "Crocodile", size: 200, power: 25, order: "standby" }] }).fleet[0].org);
+});

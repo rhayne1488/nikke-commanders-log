@@ -549,7 +549,20 @@ export const FLEET_ORDERS = [
   { id: "raid", label: "Raid merchant ships", desc: "Weekly berries, some risk of losses, and the Navy notices." },
   { id: "intel", label: "Gather intelligence", desc: "Rumors of Devil Fruits and news each week." },
   { id: "recruit", label: "Recruit new members", desc: "The unit grows each week." },
+  // Underworld organizations only: they have the contacts pirate crews don't.
+  { id: "smuggle", org: true, label: "Underground trade", desc: "Black-market deals: more berries than raiding, and the Marines rarely notice." },
+  { id: "broker", org: true, label: "Information brokers", desc: "Each week: where some of the world's most wanted are hiding." },
+  { id: "cover", org: true, label: "Cover your tracks", desc: "Bribes and false trails: bounty hunters and Marine patrols lose your scent." },
 ];
+
+// Underworld organizations you can take over by beating their boss: [name, members, power, what they are].
+// Never anything tied to the World Government — beating Lucci doesn't hand you Cipher Pol.
+export const ORGS = {
+  "Crocodile": ["Baroque Works", 200, 25, "a secret criminal company of numbered agents"],
+  "Donquixote Doflamingo": ["Donquixote Family", 150, 45, "Joker's black-market brokerage: weapons, SMILEs and favours across the underworld"],
+  "Capone Bege": ["Fire Tank Family", 60, 35, "a mafia family run on loyalty and fear"],
+  "Morgans": ["World Economy News", 40, 20, "the world's biggest newspaper, and its web of informants"],
+};
 
 // How strong nameless foes are in each sea: [weakest, strongest]. New World crews survived Paradise
 // first, so even their nobodies outclass an East Blue captain.
