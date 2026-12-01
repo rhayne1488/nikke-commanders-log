@@ -2000,3 +2000,21 @@ test("bringing back the dead: Moria's zombie or Vegapunk's clone, once, within 3
   const chopper = applyResult(s, { narration: "x", crew_join: [{ name: "Tony Tony Chopper" }] }, "a");
   assert.ok(doctorsFor(chopper, "Nami").includes("Tony Tony Chopper"));
 });
+
+test("group fights: each beaten foe gets their own fate (kill Moria, spare Perona)", async () => {
+  const { startCombat, combatRound, decideFate, beatenIn } = await import("./combat.js");
+  let s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }));
+  s.player = { ...s.player, hp: 9999, maxHp: 9999, haki: { armament: 1, observation: 0, conqueror: 0 } };
+  let t = startCombat(s, { name: "Gecko Moria", power: 55, others: [{ name: "Perona", power: 30 }] });
+  t = combatRound({ ...t, combat: { ...t.combat, oppHp: 1 } }, "strike", () => 0.99);
+  t = combatRound({ ...t, combat: { ...t.combat, oppHp: 1 } }, "strike", () => 0.99);
+  assert.equal(t.combat.over, "won");
+  assert.equal(beatenIn(t.combat).length, 2);
+  t = decideFate(t, "kill", () => 0, "Gecko Moria");
+  assert.equal(t.combat.fate, undefined, "not done until everyone is decided");
+  assert.equal(t.fates.Perona, undefined, "Perona untouched");
+  t = decideFate(t, "spare", () => 0, "Perona");
+  assert.equal(t.fates["Gecko Moria"].status, "dying");
+  assert.equal(t.fates.Perona.status, "knocked out");
+  assert.ok(t.combat.fate, "decided");
+});

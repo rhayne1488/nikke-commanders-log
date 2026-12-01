@@ -4,7 +4,7 @@ import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSION
 import { sideChat } from "./engine.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
-import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
+import { FATES, MOVES, armamentCoat, beatenIn, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
 import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, twoYearTraining, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
@@ -74,9 +74,31 @@ export function Combat({ state, setState, onFinish, busy }) {
         {c.downed?.length > 0 && <p className="op-muted"><small>Beaten: {c.downed.map((d) => d.name).join(", ")}{c.duels?.some((d) => d.won) ? ` · by your crew: ${c.duels.filter((d) => d.won).map((d) => d.foe).join(", ")}` : ""}</small></p>}
         {!c.over && <p className={`op-intent op-intent-${c.intent}`} role="status"><b>{c.opponent}:</b> {intentText(c)}</p>}
         <ol className="op-combat-log" aria-live="polite">{c.log.slice(-5).map((l, i) => <li key={i}>{l}</li>)}</ol>
-        {c.over === "won" && !c.fate ? (
+        {c.over === "won" && !c.fate && beatenIn(c).length > 1 ? (
           <div className="op-fates">
-            <p><b>{(c.downed?.length || 0) + (c.duels?.filter((d) => d.won).length || 0) > 1 ? "They're all down." : `${c.opponent} is down.`}</b> What now?{(c.downed?.length || 0) + (c.duels?.filter((d) => d.won).length || 0) > 1 ? " (Rolled for each of them; odds shown for the last one.)" : ""}</p>
+            <p><b>They're all down.</b> Decide each one's fate.</p>
+            {beatenIn(c).map((b) => {
+              const done = c.fateAll?.find((f) => f.name === b.name);
+              return (
+                <div key={b.name} className="op-fate-row">
+                  <span>{b.name} <small className="op-muted op-num">({b.power})</small></span>
+                  {done ? <small className="op-muted">{{ "knocked out": "left beaten", captured: "captured", dying: "struck down — dying", escaped: "escaped!" }[done.status] || done.status}</small> : (
+                    <span className="op-row op-wrap">
+                      {FATES.map((f) => (
+                        <button key={f.id} className={`op-mini op-num${f.id === "kill" ? " op-danger" : ""}`} title={f.desc} onClick={() => {
+                          if (f.id === "kill" && !window.confirm(`Strike ${b.name} down? Without a doctor they die when the day passes.`)) return;
+                          setState(decideFate(state, f.id, Math.random, b.name));
+                        }}>{{ spare: "Spare", capture: "Capture", kill: "Finish" }[f.id]}{f.id === "spare" ? "" : ` ${fateChance(state, f.id, b.power)}%`}</button>
+                      ))}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : c.over === "won" && !c.fate ? (
+          <div className="op-fates">
+            <p><b>{c.opponent} is down.</b> What now?</p>
             {FATES.map((f) => (
               <button key={f.id} className={`op-tactic${f.id === "kill" ? " op-danger" : ""}`} onClick={() => {
                 if (f.id === "kill" && !window.confirm(`Strike ${c.opponent} down? Without a doctor they die when the day passes.`)) return;

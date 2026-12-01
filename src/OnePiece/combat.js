@@ -371,16 +371,19 @@ export function fateChance(state, fateId, power = state.combat.oppPower) {
 }
 
 // Rolls the chosen fate; failure means they escape. Records it and applies the consequences.
-export function decideFate(state, fateId, rng = Math.random) {
+// Everyone beaten in a fight: by you, one after another, and by your crewmates in their duels.
+export const beatenIn = (c) => [...(c.downed?.length ? c.downed : [{ name: c.opponent, power: c.oppPower }]), ...(c.duels || []).filter((d) => d.won).map((d) => ({ name: d.foe, power: d.power }))];
+// Decides what happens to the beaten — one of them (`who`), or everyone not yet decided. Each is rolled.
+export function decideFate(state, fateId, rng = Math.random, who = null) {
   const s = structuredClone(state);
   const c = s.combat;
   const fate = FATES.find((f) => f.id === fateId);
   if (!c || c.over !== "won" || c.fate || !fate) return state;
-  // Everyone beaten in this fight (by you or your duelling crewmates) shares the chosen fate, each rolled.
-  const beaten = [...(c.downed?.length ? c.downed : [{ name: c.opponent, power: c.oppPower }]), ...(c.duels || []).filter((d) => d.won).map((d) => ({ name: d.foe, power: d.power }))];
-  c.fateAll = [];
-  for (const b of beaten) settleFate(s, c, fate, b, fateChance(state, fateId, b.power), rng);
-  c.fate = c.fateAll.find((f) => f.name === c.opponent) || c.fateAll[0];
+  c.fateAll ||= [];
+  const pending = beatenIn(c).filter((b) => !c.fateAll.some((f) => f.name === b.name) && (!who || b.name === who));
+  if (!pending.length) return state;
+  for (const b of pending) settleFate(s, c, fate, b, fateChance(state, fateId, b.power), rng);
+  if (beatenIn(c).every((b) => c.fateAll.some((f) => f.name === b.name))) c.fate = c.fateAll.find((f) => f.name === c.opponent) || c.fateAll[0];
   return s;
 }
 function settleFate(s, c, fate, { name, power }, chance, rng) {

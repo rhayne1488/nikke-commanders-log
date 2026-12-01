@@ -423,3 +423,5 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 .op-stamp-dead { border-color: #9d0208; color: #9d0208; }
 .op-input-btns { display: flex; flex-direction: column; gap: 0.3rem; }
 .op-root .op-input-btns .op-mini { margin-left: 0; }
+.op-fate-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem; padding: 0.3rem 0; border-bottom: 1px solid var(--op-line); }
+.op-root .op-fate-row .op-mini { margin-left: 0; min-height: 1.9rem; }
