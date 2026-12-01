@@ -1843,3 +1843,12 @@ test("treasure maps, Coup de Burst, Davy Back Fight, the Colosseum and two years
   assert.ok(ts.crew[0].power > d.crew[0].power);
   assert.throws(() => twoYearTraining(ts), /already/);
 });
+
+test("the dead don't fight again: a killed foe can't be the GM's next opponent, even by code name", () => {
+  const s = { ...migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" })), fates: { Galdino: { status: "dead", day: 1 }, Marianne: { status: "dead", day: 1 } }, whereabouts: { Galdino: "deceased", Marianne: "deceased" } };
+  assert.equal(applyResult(s, { narration: "x", combat_start: { name: "Galdino", power: 25 } }, "a").pendingCombat, undefined);
+  assert.equal(applyResult(s, { narration: "x", combat_start: { name: "Mr. 3", power: 25 } }, "a").pendingCombat, undefined, "his code name is still him");
+  const led = applyResult(s, { narration: "x", combat_start: { name: "Galdino", power: 25, others: [{ name: "Marianne", power: 20 }, { name: "Some Thug", power: 10 }] } }, "a").pendingCombat;
+  assert.equal(led.name, "Some Thug", "a living fighter takes the lead");
+  assert.equal(led.others, undefined);
+});

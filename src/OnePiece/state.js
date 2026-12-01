@@ -47,6 +47,9 @@ export function canonName(name, era = "present") {
   const roster = rosterFor(era);
   const exact = roster.find((c) => nameKey(c.name) === key);
   if (exact) return exact.name;
+  // A unique epithet or code name is a name too: "Mr. 3" is Galdino (shared titles like "Vice Admiral" aren't).
+  const byEpithet = roster.filter((c) => c.epithet && nameKey(c.epithet) === key);
+  if (byEpithet.length === 1) return byEpithet[0].name;
   const words = new Set(key.split(" "));
   // Every word of a roster name appears in what the AI wrote ("Black Leg Sanji" ⊇ "Sanji" fails on
   // "Vinsmoke", so also accept the roster name's last word when it's distinctive).
@@ -326,6 +329,8 @@ export function migrate(raw) {
   if (!s.whereabouts || typeof s.whereabouts !== "object") s.whereabouts = {};
   s.lastWorldTick = num(s.lastWorldTick) || num(s.day) || 1;
   s.combat = s.combat && !s.combat.over ? s.combat : null;
+  // A fight queued against someone already dead (an old bug) is called off.
+  if (s.pendingCombat && (s.fates?.[s.pendingCombat.name]?.status === "dead" || s.whereabouts?.[s.pendingCombat.name] === "deceased")) delete s.pendingCombat;
   // Story arcs, fruit hunt, big events (see events.js).
   s.arc = s.arc && typeof s.arc.title === "string" ? s.arc : null;
   s.bigEvent = s.bigEvent && typeof s.bigEvent.title === "string" ? s.bigEvent : null;
@@ -678,14 +683,17 @@ export function applyResult(state, result, actionText) {
   s.gameOver = s.gameOver || result.game_over === true;
   if (s.pendingDeath) { s.gameOver = true; delete s.pendingDeath; }
   const cs = result.combat_start;
-  if (cs && str(cs.name, 60) && !s.gameOver) {
+  // The dead never fight again, whoever the GM names: a dead main foe hands the lead to a living one.
+  const dead = (n) => s.fates[n]?.status === "dead" || s.whereabouts[n] === "deceased";
+  const fighters = cs && !s.gameOver ? [cs, ...(Array.isArray(cs.others) ? cs.others : [])]
+    .map((o) => ({ name: canonName(str(o?.name, 60), s.era), raw: o?.power })).filter((o) => o.name) : [];
+  const living = fighters.filter((o, i) => !dead(o.name) && fighters.findIndex((x) => x.name === o.name) === i);
+  for (const o of fighters) if (dead(o.name)) notes.push(`_${o.name} is dead — they won't be fighting anyone again._`);
+  if (living.length) {
     // Famous names fight at their real power; anyone made up is at least as strong as this sea's foes.
-    const name = canonName(str(cs.name, 60), s.era);
-    const canon = findCharacter(name, s.era);
     const powerFor = (n, raw) => findCharacter(n, s.era)?.power ?? clamp(Math.max(Math.round(num(raw) || 20), seaFoes(s.location)[0]), 1, 100);
-    const others = (Array.isArray(cs.others) ? cs.others : []).map((o) => canonName(str(o?.name, 60), s.era) && { name: canonName(str(o.name, 60), s.era), power: powerFor(canonName(str(o.name, 60), s.era), o.power) })
-      .filter((o) => o && o.name !== name && s.fates[o.name]?.status !== "dead").slice(0, 6);
-    s.pendingCombat = { name, power: canon ? canon.power : powerFor(name, cs.power), ...(others.length ? { others } : {}) };
+    const [main, ...rest] = living.map((o) => ({ name: o.name, power: powerFor(o.name, o.raw) }));
+    s.pendingCombat = { ...main, ...(rest.length ? { others: rest.slice(0, 6) } : {}) };
   } else delete s.pendingCombat;
 
   // Scene cards: a postcard on the first arrival at an island, a portrait on first meeting a famous name.
