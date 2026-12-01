@@ -24,6 +24,7 @@ test("random character makes a playable game", () => {
 
 test("applyResult clamps untrusted AI output", () => {
   const s = newGame(randomCharacter());
+  s.player.kingly = true; // born with Conqueror's, so the story can awaken it
   const before = s.player.stats.strength;
   const next = applyResult(s, {
     narration: "Fight!", location: "not-a-place", hp_change: -9999, berries_change: "abc",
@@ -456,7 +457,7 @@ test("growth per turn is capped: +2 stats, Haki only via training, one level-up"
   assert.equal(greedy.player.haki.armament + greedy.player.haki.observation, 0, "no direct Haki levels");
   assert.equal(greedy.training.armament + greedy.training.observation, 25, "25 XP per turn total");
   assert.equal(powerOf(greedy.player), before);
-  const awaken = applyResult(s, { narration: "x", haki_changes: { conqueror: 1 } }, "a");
+  const awaken = applyResult({ ...s, player: { ...s.player, kingly: true } }, { narration: "x", haki_changes: { conqueror: 1 } }, "a");
   assert.equal(awaken.player.haki.conqueror, 1, "story awakening of Conqueror's still works");
   let t = { ...s, training: { ...s.training, armament: 90, observation: 90 } };
   t = applyResult(t, { narration: "x", training: { armament: 20, observation: 20 } }, "a");
@@ -2135,4 +2136,33 @@ test("a captive who joined the crew isn't a prisoner; God's Knights die only to 
   assert.ok(fateChance(king, "kill") > 0);
   assert.ok(fateChance(won({ ...s, player: { ...s.player, haki: { ...s.player.haki, conqueror: 1 } } }), "kill", 82, "Crocodile") > 0);
   assert.ok(fateChance(plain, "kill", 40, "Crocodile") > 0, "only Knights are protected");
+});
+
+test("Conqueror's: hidden birthright found by hard training or near death; creation options remove the luck", async () => {
+  const { stirConqueror, crewStats } = await import("./state.js");
+  const { startCombat, combatRound } = await import("./combat.js");
+  // Creation options.
+  const born = newGame({ ...randomCharacter(), bornConqueror: true, twoFruits: true });
+  assert.ok(born.player.haki.conqueror >= 1 && born.player.kingly && born.player.multiFruit && born.player.bodyKnown);
+  // Hard training reveals it: born with it → awakens; not → told so, once.
+  const m = { haki: { armament: 3, observation: 2, conqueror: 0 }, kingly: true };
+  assert.match(stirConqueror(m, "Usopp"), /awakened/);
+  assert.equal(m.haki.conqueror, 1);
+  const n = { haki: { armament: 3, observation: 2, conqueror: 0 }, kingly: false };
+  assert.match(stirConqueror(n, "Nami"), /weren't born/);
+  assert.equal(stirConqueror(n, "Nami"), "", "only finds out once");
+  assert.equal(stirConqueror({ haki: { armament: 1, observation: 1, conqueror: 0 }, kingly: true }), "", "not trained hard enough yet");
+  assert.equal(typeof crewStats(born, "Usopp").kingly, "boolean");
+  // The story can't awaken it in someone not born with it.
+  const plain = { ...newGame(randomCharacter()), player: { ...newGame(randomCharacter()).player, kingly: false, kingSeen: false } };
+  const r = applyResult(plain, { narration: "x", haki_changes: { conqueror: 1 } }, "a");
+  assert.equal(r.player.haki.conqueror, 0);
+  assert.ok(r.player.kingSeen);
+  const k = applyResult({ ...plain, player: { ...plain.player, kingly: true } }, { narration: "x", haki_changes: { conqueror: 1 } }, "a");
+  assert.equal(k.player.haki.conqueror, 1);
+  // Near death in a fight awakens it.
+  const f = startCombat({ ...plain, player: { ...plain.player, kingly: true } }, { name: "Some Thug", power: 1 });
+  const low = Math.round(f.player.maxHp * 0.2);
+  assert.equal(combatRound({ ...f, player: { ...f.player, hp: low } }, "defend", () => 0.5).player.haki.conqueror, 1);
+  assert.equal(combatRound({ ...f, player: { ...f.player, hp: low, kingly: false } }, "defend", () => 0.5).player.haki.conqueror, 0);
 });

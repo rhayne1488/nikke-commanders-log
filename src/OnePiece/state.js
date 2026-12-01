@@ -281,7 +281,8 @@ export function newGame(form) {
       hp: 100 + (RACES.find((r) => r.id === form.race)?.hp || 0), maxHp: 100 + (RACES.find((r) => r.id === form.race)?.hp || 0),
       bounty: 0, berries: 5000,
       items: ["a few days of food"],
-      multiFruit: rollMultiFruit(), bodyKnown: false, extraFruits: [],
+      multiFruit: form.twoFruits === true || rollMultiFruit(), bodyKnown: form.twoFruits === true, extraFruits: [],
+      kingly: form.bornConqueror === true || rollKingly(), kingSeen: form.bornConqueror === true,
     },
   });
   // The background's head start.
@@ -290,6 +291,7 @@ export function newGame(form) {
   p.bounty = bg.bounty || 0;
   p.items.push(...(bg.items || []));
   Object.assign(p.haki, bg.haki || {});
+  if (form.bornConqueror === true) p.haki.conqueror = Math.max(1, p.haki.conqueror);
   Object.assign(p.gear, bg.gear || {});
   p.poneglyphReader = !!bg.reader;
   for (const [f, v] of Object.entries(bg.factions || {})) s.factions[f] = v;
@@ -328,6 +330,8 @@ export function migrate(raw) {
   p.items = strList(p.items);
   for (const k of ["epithet", "fruit", "appearance", "dream", "gender", "affiliation"]) p[k] = typeof p[k] === "string" ? p[k] : "";
   if (typeof p.multiFruit !== "boolean") p.multiFruit = rollMultiFruit();
+  if (typeof p.kingly !== "boolean") p.kingly = (p.haki?.conqueror || 0) >= 1 || rollKingly();
+  p.kingSeen = p.kingSeen === true || (p.haki?.conqueror || 0) >= 1;
   p.bodyKnown = p.bodyKnown === true;
   p.poneglyphReader = p.poneglyphReader === true; // the Ohara Survivor background
   p.look = cleanLook(p.look);
@@ -412,6 +416,7 @@ export function migrate(raw) {
     name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
     morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true, bounty: Math.max(0, num(m.bounty)),
     ...(typeof m.power === "number" ? { power: m.power, haki: m.haki, training: m.training || { armament: 0, observation: 0 }, style: m.style || "", trainedDay: m.trainedDay } : crewStats(s, m.name)),
+    kingly: typeof m.kingly === "boolean" ? m.kingly : rollKingly(), kingSeen: m.kingSeen === true,
   }));
   if (s.crew.length) becomeCaptain(s);
   s.flagSeed = num(s.flagSeed);
@@ -540,8 +545,16 @@ export function applyResult(state, result, actionText) {
   for (const [k, v] of Object.entries(result.haki_changes || {})) {
     if (!HAKI_KEYS.includes(k)) continue;
     const d = clamp(Math.round(num(v)), -1, 1);
+    if (k === "conqueror" && d > 0 && p.haki.conqueror === 0 && !p.kingly) {
+      // The story can test you, but only someone born with it can awaken Conqueror's Haki.
+      if (!p.kingSeen) notes.push("_Your will flares in that moment — but no king's Haki comes. You weren't born with Conqueror's Haki._");
+      p.kingSeen = true;
+      continue;
+    }
     if (d < 0 || (k === "conqueror" && p.haki.conqueror === 0)) p.haki[k] = clamp(p.haki[k] + d, 0, 5);
+    if (k === "conqueror" && p.haki.conqueror >= 1) p.kingSeen = true;
   }
+  { const stir = stirConqueror(p); if (stir) notes.push(stir); }
 
   // Known items get their catalog name ("medical kit" → "Medical Kit") so they work; each loss takes one.
   p.items.push(...strList(result.items_gained).map((x) => (/^treasure map$/i.test(x.trim()) ? newMap(s) : itemDef(x)?.name || x.slice(0, 80))));
@@ -937,6 +950,20 @@ export const worldTickDue = (state) => state.day - state.lastWorldTick >= 7;
 // or a skilled doctor examines them.
 export const MULTI_FRUIT_CHANCE = 0.05;
 function rollMultiFruit() { return Math.random() < MULTI_FRUIT_CHANCE; }
+
+// ── Conqueror's Haki: one in ten people (you, or a crewmate the series never gave it) is secretly born
+// with it. Rolled once and hidden; it shows itself only when they're pushed: hard Haki training, or a
+// fight that brings them to the brink. Anyone without it finds out once they've trained that far.
+export const CONQUEROR_CHANCE = 0.1;
+export function rollKingly() { return Math.random() < CONQUEROR_CHANCE; }
+// Hard training: once Armament + Observation reach 5 levels, the truth comes out. Returns the news or "".
+export function stirConqueror(m, name = "you") {
+  if ((m.haki?.conqueror || 0) >= 1 || m.kingSeen || (m.haki?.armament || 0) + (m.haki?.observation || 0) < 5) return "";
+  m.kingSeen = true;
+  if (!m.kingly) return name === "you" ? "_You've pushed your Haki as far as training goes — and no king's will answers. You weren't born with Conqueror's Haki._" : `${name} trains to the limit, but no Conqueror's Haki stirs — they weren't born with it.`;
+  m.haki.conqueror = 1;
+  return name === "you" ? "_Deep in training, something wakes — a wave of will bursts out of you and the weak around you drop. **You have Conqueror's Haki!**_" : `Mid-training, ${name}'s will bursts out and everyone nearby staggers — ${name} has awakened **Conqueror's Haki**!`;
+}
 
 export const FRUIT_OUTCOME_TEXT = {
   survived: "_Your body convulses… and holds. Two powers now live inside you — just like Blackbeard. The world will never be the same._",
@@ -1513,6 +1540,7 @@ export function crewStats(s, name) {
     haki: { armament: lvl(/Armament|all three Haki/i), observation: lvl(/Observation|all three Haki/i), conqueror: /Conqueror/i.test(ab) ? clamp(Math.round(power / 30), 1, 5) : 0 },
     training: { armament: 0, observation: 0 },
     style: "",
+    kingly: rollKingly(),
   };
 }
 
@@ -1575,6 +1603,8 @@ function trainOne(s, name, focus, master = false) {
     m.training[focus] += (band === "easy" ? 40 : 20) + (master ? 20 : 0);
     if (m.training[focus] >= 100) { m.training[focus] = 0; m.haki[focus] += 1; result = `${name}'s ${focus} Haki reaches level ${m.haki[focus]}${by}!`; }
     else result = `${name} makes progress in ${focus} Haki${by} (${m.training[focus]}/100).`;
+    const stir = stirConqueror(m, name);
+    if (stir) result += ` ${stir}`;
   }
   return result;
 }

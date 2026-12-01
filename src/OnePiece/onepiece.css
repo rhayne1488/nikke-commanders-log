@@ -640,3 +640,7 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 .op-input { flex-wrap: wrap; }
 .op-staged { flex-basis: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 2px dashed #c9a14a; border-radius: 8px; background: rgba(201, 161, 74, .12); color: #fbf1dc; }
 .op-staged span { flex: 1; overflow-wrap: anywhere; }
+
+/* Creator: birthright checkboxes sit inline, box first */
+.op-form label.op-check { flex-direction: row; flex-wrap: wrap; align-items: baseline; color: inherit; }
+.op-form label.op-check input { width: auto; }

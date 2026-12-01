@@ -207,6 +207,8 @@ function Creator({ onStart, onBack }) {
         <label className="op-wide">Era<select value={form.era} onChange={set("era")}>{ERAS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select></label>
         <label className="op-wide">Difficulty<select value={form.difficulty || "normal"} onChange={set("difficulty")}>{DIFFICULTIES.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</select>
           <small className="op-muted">{DIFFICULTIES.find((d) => d.id === (form.difficulty || "normal")).desc}</small></label>
+        <label className="op-check op-wide"><input type="checkbox" checked={!!form.bornConqueror} onChange={(e) => setForm((f) => ({ ...f, bornConqueror: e.target.checked }))} /> Born with Conqueror's Haki <small className="op-muted">(awakened from the start; otherwise a hidden 1-in-10 chance you find out by training or near death)</small></label>
+        <label className="op-check op-wide"><input type="checkbox" checked={!!form.twoFruits} onChange={(e) => setForm((f) => ({ ...f, twoFruits: e.target.checked }))} /> A body that can hold two Devil Fruits <small className="op-muted">(like Blackbeard; otherwise a hidden 1-in-20 chance, and a second fruit kills a normal body)</small></label>
       </div>
       {canon && <p className="op-muted"><Sym name="fruit" /> {canon[1]} — {canon[3]}. In your story, {canon[2]} never ate it.</p>}
       {RACES.find((r) => r.id === form.race)?.note && <p className="op-muted">{RACES.find((r) => r.id === form.race).note}</p>}

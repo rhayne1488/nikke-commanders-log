@@ -349,9 +349,29 @@ export function combatRound(state, moveId, rng = Math.random) {
     }
   }
 
+  awakenOnTheBrink(s, log);
   c.round += 1;
   c.log = [...c.log, ...log].slice(-40);
   return s;
+}
+
+// Life or death: someone secretly born with Conqueror's Haki (see rollKingly) awakens it when a fight
+// drives them to a quarter of their HP or less.
+function awakenOnTheBrink(s, log) {
+  const pl = s.player;
+  if (pl.kingly && !pl.haki.conqueror && pl.hp > 0 && pl.hp <= pl.maxHp * 0.25) {
+    pl.haki.conqueror = 1;
+    pl.kingSeen = true;
+    log.push("On the brink of defeat, your will explodes outward — the air cracks black and red. You've awakened Conqueror's Haki!");
+  }
+  for (const m of s.combat.squad || []) {
+    const mate = s.crew.find((x) => x.name === m.name);
+    if (!mate?.kingly || mate.haki?.conqueror || m.hp <= 0 || m.hp > m.maxHp * 0.25) continue;
+    mate.haki.conqueror = 1;
+    mate.kingSeen = true;
+    m.haki = { ...m.haki, conqueror: 1 };
+    log.push(`${m.name}, beaten to the edge, unleashes a wave of will — Conqueror's Haki awakens!`);
+  }
 }
 
 // ── After a win: what happens to the loser. Strong foes are hard to hold or kill even when beaten. ──
