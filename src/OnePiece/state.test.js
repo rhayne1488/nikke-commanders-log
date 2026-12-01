@@ -1973,3 +1973,30 @@ test("mortal wounds: 'finish them' leaves a foe dying for a day; a doctor (never
   // Someone far away who dies in the story is simply gone.
   assert.equal(applyResult(s, { narration: "x", character_deaths: ["Kaido"] }, "a").whereabouts.Kaido, "deceased");
 });
+
+test("bringing back the dead: Moria's zombie or Vegapunk's clone, once, within 30 days, at a price", async () => {
+  const { revive, revivable, doctorsFor } = await import("./state.js");
+  let s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", style: "swordsman", era: "romance" }));
+  s.location = "water7"; s.player.berries = 5e8;
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Nami" }, { name: "Usopp" }] }, "a");
+  // Usopp dies in the story; nobody's a doctor, so he's lost.
+  let t = applyResult(s, { narration: "x", character_deaths: ["Usopp"] }, "a");
+  t = applyResult(t, { narration: "x", day_advance: 2 }, "a");
+  assert.ok(!t.crew.some((m) => m.name === "Usopp"));
+  assert.deepEqual(revivable(t), ["Usopp"]);
+  assert.throws(() => revive(t, "Usopp", "moria"), /Nobody here/);
+  // At Thriller Bark (Moria's home in this era): back as a zombie, in the crew, weaker.
+  const moria = revive({ ...t, location: "thriller" }, "Usopp", "moria").state;
+  const u = moria.crew.find((m) => m.name === "Usopp");
+  assert.ok(u && u.revived === "zombie" && u.power < s.crew.find((m) => m.name === "Usopp").power);
+  assert.equal(moria.player.berries, t.player.berries - 30000000);
+  assert.deepEqual(revivable(moria), [], "nobody comes back twice");
+  // Vegapunk's lab: Egghead, before the incident only.
+  assert.equal(revive({ ...t, location: "egghead" }, "Usopp", "vegapunk").state.crew.find((m) => m.name === "Usopp").revived, "clone");
+  assert.throws(() => revive({ ...t, location: "egghead", era: "present" }, "Usopp", "vegapunk"));
+  // Too late: bodies keep 30 days.
+  assert.deepEqual(revivable({ ...t, day: t.day + 40 }), []);
+  // Canon doctors count without the role.
+  const chopper = applyResult(s, { narration: "x", crew_join: [{ name: "Tony Tony Chopper" }] }, "a");
+  assert.ok(doctorsFor(chopper, "Nami").includes("Tony Tony Chopper"));
+});

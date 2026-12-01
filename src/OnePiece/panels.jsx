@@ -5,7 +5,7 @@ import { sideChat } from "./engine.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, twoYearTraining, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, twoYearTraining, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -258,6 +258,25 @@ export function CrewShip({ state, setState, act, busy }) {
         </div>
       </div>
 
+      {revivable(state).length > 0 && (
+        <div className="op-card">
+          <b>Bring Back the Dead</b>
+          <p className="op-muted"><small>No true resurrection exists — only these. Bodies keep for 30 days; nobody comes back twice.</small></p>
+          {revivable(state).map((n) => (
+            <div key={n} className="op-row-between op-wrap">
+              <span>{n} <small className="op-muted">(died Day {state.fates[n].day})</small></span>
+              <span className="op-row op-wrap">
+                {REVIVERS.map((r) => r.ok(state)
+                  ? <button key={r.id} className="op-mini op-num" disabled={busy || state.player.berries < r.cost} title={`Comes back as a ${r.kind}`} onClick={() => {
+                    if (!window.confirm(`Bring ${n} back through ${r.label} for ${berries(r.cost)}? They return as a ${r.kind}, weaker than before.`)) return;
+                    const res = revive(state, n, r.id); act(res.summary, res.state);
+                  }}>{r.kind === "zombie" ? "Moria's zombie" : "Vegapunk's clone"} · {berries(r.cost)}</button>
+                  : <small key={r.id} className="op-muted">{r.hint}</small>)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       {takeOverable(state).length > 0 && (
         <div className="op-card">
           <b>Spoils of Victory</b>

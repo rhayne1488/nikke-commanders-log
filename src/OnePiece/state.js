@@ -587,7 +587,7 @@ export function applyResult(state, result, actionText) {
     const name = canonName(raw, s.era);
     if (["dead", "dying"].includes(s.fates[name]?.status)) continue;
     if (s.crew.some((m) => m.name === name) || state.present.includes(name)) {
-      s.fates[name] = { status: "dying", day: s.day, until: s.day + 1, by: "story", location: s.location, power: findCharacter(name, s.era)?.power ?? 0 };
+      s.fates[name] = { status: "dying", day: s.day, until: s.day + 1, by: "story", location: s.location, power: s.crew.find((m) => m.name === name)?.power ?? findCharacter(name, s.era)?.power ?? 0 };
       notes.push(`_${name} is mortally wounded — they'll die when the day passes unless a doctor treats them._`);
     } else s.whereabouts[name] = "deceased";
   }
@@ -1928,9 +1928,11 @@ export function coupDeBurst(state) {
 // for a day. Only a doctor can save them — you, if you fight as a Doctor, or a crewmate with the Doctor
 // role who isn't away (nobody can treat themselves). Otherwise they die when the day passes. ──
 export const dyingList = (s) => Object.entries(s.fates || {}).filter(([, f]) => f.status === "dying").map(([name, f]) => ({ name, ...f }));
+// Canon doctors count even without the role: Chopper, Law, Marco's flames, Dr. Kureha, Crocus.
+const CANON_DOCTORS = new Set(["Tony Tony Chopper", "Trafalgar D. Water Law", "Marco", "Dr. Kureha", "Crocus"]);
 export const doctorsFor = (s, name) => [
   ...(s.player.style === "doctor" && s.player.name !== name ? ["you"] : []),
-  ...s.crew.filter((m) => m.role === "Doctor" && m.name !== name && !isAway(s, m.name) && s.fates[m.name]?.status !== "dying").map((m) => m.name),
+  ...s.crew.filter((m) => (m.role === "Doctor" || CANON_DOCTORS.has(m.name)) && m.name !== name && !isAway(s, m.name) && s.fates[m.name]?.status !== "dying").map((m) => m.name),
 ];
 // Mutates s: anyone whose day has run out dies.
 export function settleDying(s, notes = []) {
@@ -1940,7 +1942,7 @@ export function settleDying(s, notes = []) {
     s.whereabouts[d.name] = "deceased";
     s.present = s.present.filter((n) => n !== d.name);
     const mate = s.crew.find((m) => m.name === d.name);
-    if (mate) s.crew = s.crew.filter((m) => m !== mate);
+    if (mate) { s.crew = s.crew.filter((m) => m !== mate); s.fates[d.name].wasCrew = true; }
     const canon = findCharacter(d.name, s.era);
     if (d.killed && canon && FACTIONS[canon.faction]) s.factions[canon.faction] = clamp((s.factions[canon.faction] || 0) - 40, -100, 100);
     s.deeds.push({ day: s.day, text: mate ? `Lost ${d.name}, who died of their wounds` : `${d.name} died of their wounds`, kind: mate ? "other" : "defeated", targets: [d.name], notoriety: (d.power || 0) >= 70 ? 3 : 2, location: s.location });
@@ -1966,4 +1968,40 @@ export function saveDying(state, name, doctor) {
     s.deeds.push({ day: s.day, text: `Saved the life of ${name} after striking them down`, kind: "spared", targets: [name], notoriety: 1, location: s.location });
   }
   return { state: s, summary: `[MEDICAL — resolved by the game] ${name} was dying, but ${by} worked fast and saved their life${mate ? "; they'll pull through and won't forget it" : "; they're alive, weak, and our captive"}. Narrate the frantic treatment true to the doctor${doctor === "you" ? "" : ` (${doctor})`}.` };
+}
+
+// ── Bringing back the dead: the series has no true resurrection, only these. A body keeps 30 days, and
+// nobody comes back twice.
+//   Gecko Moria's shadow surgery: they rise as a zombie (90% of their power). He has to be here or in
+//   your crew, and not hate you. ฿30,000,000.
+//   Vegapunk's lab on Egghead: a clone from their lineage factor (75%). Only before the Egghead Incident
+//   (not in the present era). ฿100,000,000.
+export const REVIVERS = [
+  { id: "moria", label: "Gecko Moria's shadow surgery", kind: "zombie", cost: 30000000, power: 0.9,
+    hint: "Find Gecko Moria (Thriller Bark in earlier eras).",
+    ok: (s) => { const c = findCharacter("Gecko Moria", s.era); return !!c && (s.crew.some((m) => m.name === c.name) || (whereOf(s, c) === s.location && !["dead", "dying", "captured"].includes(s.fates[c.name]?.status))) && (s.relations["Gecko Moria"]?.attitude ?? 0) > -30; } },
+  { id: "vegapunk", label: "a clone from Vegapunk's lab", kind: "clone", cost: 100000000, power: 0.75,
+    hint: "Reach Egghead before the Egghead Incident (not in the present era).",
+    ok: (s) => s.location === "egghead" && s.era !== "present" },
+];
+export const revivable = (s) => Object.entries(s.fates || {}).filter(([n, f]) => f.status === "dead" && s.day - (f.day || 0) <= 30 && !s.revived?.[n]).map(([n]) => n);
+export function revive(state, name, reviverId) {
+  const r = REVIVERS.find((x) => x.id === reviverId);
+  if (!revivable(state).includes(name)) throw new Error(`${name} can't be brought back.`);
+  if (!r?.ok(state)) throw new Error(`Nobody here can do that. ${r?.hint || ""}`);
+  const s = spend(state, r.cost, `${r.label}`);
+  const before = s.fates[name];
+  delete s.fates[name];
+  s.whereabouts[name] = s.location;
+  s.revived = { ...(s.revived || {}), [name]: r.kind };
+  const canon = findCharacter(name, s.era);
+  const power = Math.max(1, Math.floor((before.power || canon?.power || 20) * r.power)); // never quite what they were
+  if (before.wasCrew) {
+    s.crew.push({ ...newCrewmate(s, name), power, revived: r.kind, loyalty: Math.min(loyaltyRule(name, s.era).cap, 80) });
+  } else {
+    s.relations[name] = { ...(s.relations[name] || { attitude: 0, note: "", bond: "" }), attitude: clamp((s.relations[name]?.attitude || 0) + 30, -100, 100), note: `Brought back as a ${r.kind} by the player` };
+    s.present = [...new Set([...s.present, name])];
+  }
+  s.news.push({ day: s.day, text: `RUMOURS FROM ${(LOCATIONS[s.location]?.name || "THE SEA").toUpperCase()}: ${name.toUpperCase()} SEEN ALIVE?!` });
+  return { state: s, summary: `[REVIVAL — resolved by the game] I brought ${name}'s body to ${r.label}. They're back — as a ${r.kind} (${r.kind === "zombie" ? "a stolen shadow in a stitched body: their own personality, but weak to salt and to sunlight on the shadow" : "a clone grown from their lineage factor, with their memories up to their death but not quite the same"}), at about ${Math.round(r.power * 100)}% of their old strength. Narrate it, and how unsettling it is (this is the ONLY revival — never revive anyone else on your own).` };
 }

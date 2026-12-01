@@ -43,7 +43,7 @@ function buildSystemPrompt(state) {
     const growth = `power ${m.power}; Haki A${m.haki?.armament || 0}/O${m.haki?.observation || 0}/C${m.haki?.conqueror || 0}${m.style ? `; now fights as a ${STYLES.find((x) => x.id === m.style)?.name}` : ""}`;
     const mission = missionOf(state, m.name);
     const away = mission ? ` [AWAY ON A MISSION: ${mission.goal}; back around Day ${mission.until} — NOT with the player, never in scenes until the game says they're back]` : "";
-    return `- ${m.name} (${m.role}; morale ${m.morale}, loyalty ${m.loyalty}; bounty ${m.bounty.toLocaleString()}; ${growth})${away}${trust}${c ? `: ${c.personality}${c.abilities ? ` Canon abilities: ${c.abilities}.` : ""}` : ""}`;
+    return `- ${m.name} (${m.role}; morale ${m.morale}, loyalty ${m.loyalty}; bounty ${m.bounty.toLocaleString()}; ${growth})${away}${trust}${m.revived ? ` [revived as a ${m.revived}]` : ""}${c ? `: ${c.personality}${c.abilities ? ` Canon abilities: ${c.abilities}.` : ""}` : ""}`;
   });
   const relations = Object.entries(state.relations).slice(-25)
     .map(([n, r]) => `- ${n}: ${r.attitude > 0 ? "+" : ""}${r.attitude}${r.bond ? ` [${r.bond}]` : ""} (${r.note || ""})`);
@@ -143,8 +143,8 @@ ${standings.join("\n") || "- neutral with everyone"}
 What characters here remember about the player:
 ${memories.join("\n") || "- nobody here knows the player personally"}
 
-${dyingList(state).length ? `DYING (mortally wounded; the GAME decides if they live — never kill or heal them in the narration): ${dyingList(state).map((d) => `${d.name} (dies after day ${d.until} unless the player's doctor treats them)`).join("; ")}\n` : ""}CIPHER POL: CP agents (CP9, CP0) are rare elites busy with their own missions. The Government does NOT keep sending them after the player — ordinary pursuit is Marines and bounty hunters; CP only comes when the game's event says so or the player threatens the Government's secrets directly.
-${Object.keys(state.fates).length ? `FATES OF DEFEATED FOES (permanent — the dead stay dead: no clones, revivals or look-alikes): ${Object.entries(state.fates).filter(([, f], i, all) => f.status === "dead" || i >= all.length - 15).map(([n, f]) => `${n}: ${f.status} (day ${f.day})`).join("; ")}
+${dyingList(state).length ? `DYING (mortally wounded; the GAME decides if they live — never kill or heal them in the narration): ${dyingList(state).map((d) => `${d.name} (dies after day ${d.until} unless the player's doctor treats them)`).join("; ")}\n` : ""}${Object.keys(state.revived || {}).length ? `REVIVED (by the game, once each — they're alive again): ${Object.entries(state.revived).map(([n, k]) => `${n} as a ${k}`).join("; ")}\n` : ""}CIPHER POL: CP agents (CP9, CP0) are rare elites busy with their own missions. The Government does NOT keep sending them after the player — ordinary pursuit is Marines and bounty hunters; CP only comes when the game's event says so or the player threatens the Government's secrets directly.
+${Object.keys(state.fates).length ? `FATES OF DEFEATED FOES (permanent — the dead stay dead: no clones, revivals or look-alikes unless the game itself revived them, as listed under REVIVED): ${Object.entries(state.fates).filter(([, f], i, all) => f.status === "dead" || i >= all.length - 15).map(([n, f]) => `${n}: ${f.status} (day ${f.day})`).join("; ")}
 
 ` : ""}${overusedCast(state).length ? `CAST VARIETY: these characters have appeared a lot lately — bring in different people unless the story truly needs them: ${overusedCast(state).join(", ")}.
 
