@@ -256,7 +256,8 @@ test("devil fruit rumors spawn on a world tick and can be found or lost", async 
   assert.ok(hints.some((h) => h.startsWith("DEVIL FRUIT RUMOR")));
   const fruit = r.fruitRumors[0].fruit;
   const got = applyEventResult(r, { fruit_found: fruit });
-  assert.ok(got.player.items.includes(`Devil Fruit: ${fruit}`));
+  const { fruitId } = await import("./state.js"); // the inventory keeps the fruit's name, without the rumour's description
+  assert.ok(got.player.items.includes(`Devil Fruit: ${fruitId(fruit)}`), `${fruit} -> ${got.player.items.join(", ")}`);
   assert.equal(got.fruitRumors.length, 0);
   const lost = applyEventResult(r, { fruit_lost: fruit });
   assert.equal(lost.fruitRumors.length, 0);
@@ -1202,7 +1203,7 @@ test("trained Armament Haki coats every attack passively", async () => {
   assert.equal(armamentCoat(at(1).player), 1, "level 1: only lets you hit Logia");
   assert.ok(Math.abs(armamentCoat(at(3).player) - 1.2) < 1e-9);
   // Same rolls, plain Strike: level 3 hits harder than level 1. (Power differs with Haki, so compare the coat only.)
-  const dmg = (s) => { let i = 0; const r = combatRound(startCombat(s, { name: "Foe", power: 10 }), "strike", () => [0.9, 0.0, 0.5, 0.5, 0.5][i++ % 5]); return r.combat.oppMaxHp - r.combat.oppHp; };
+  const dmg = (s) => { let i = 0; const r = combatRound(startCombat(s, { name: "Foe", power: 60 }), "strike", () => [0.9, 0.0, 0.5, 0.5, 0.5][i++ % 5]); return r.combat.oppMaxHp - r.combat.oppHp; };
   const one = dmg(at(1));
   const three = dmg({ ...at(3), player: { ...at(3).player, level: at(1).player.level } });
   assert.ok(three > one, `${three} > ${one}`);
@@ -2198,4 +2199,17 @@ test("portrait kit: outfits per body, every look hat has a portrait version, wro
   assert.deepEqual(cleanLook({ kitTop: "kimono", hat: "straw" }), { kitTop: "kimono", hat: "straw" });
   assert.equal(cleanLook({ kitTop: "<script>" }), undefined);
   assert.equal(KIT_OUTFITS.male.length + KIT_OUTFITS.female.length, 8);
+});
+
+test("portrait kit: nonbinary characters choose their face, which sets their hair and outfit lists", async () => {
+  const { kitBody, kitHairFor, kitOutfitFor } = await import("./portraitKit.js");
+  const { cleanLook } = await import("./sprites.js");
+  assert.equal(kitBody("Nonbinary", undefined), "male");
+  assert.equal(kitBody("Nonbinary", { body: "female" }), "female");
+  assert.equal(kitBody("Male", { body: "female" }), "male", "only nonbinary characters choose");
+  assert.equal(kitHairFor({ body: "female", kitHair: "twin" }, "Nonbinary"), "twin");
+  assert.equal(kitOutfitFor({ body: "female", kitTop: "kimono" }, "Nonbinary"), "kimono");
+  assert.equal(kitHairFor({ body: "male", kitHair: "twin" }, "Nonbinary"), "flat");
+  assert.deepEqual(cleanLook({ body: "female" }), { body: "female" });
+  assert.equal(cleanLook({ body: "robot" }), undefined);
 });

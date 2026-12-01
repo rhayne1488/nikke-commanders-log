@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { sideChat } from "./engine.js";
 import { Sym } from "./symbols.jsx";
-import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
+import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
 import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
@@ -541,7 +541,7 @@ export function Training({ state }) {
 }
 
 // Draws a wanted poster (or a Marine ID card) onto a canvas and downloads it as a PNG.
-export function downloadPoster(state) {
+export async function downloadPoster(state) {
   const p = state.player;
   const wg = isWorldGov(state);
   const cv = document.createElement("canvas");
@@ -554,9 +554,15 @@ export function downloadPoster(state) {
   g.fillStyle = "#cdb98a"; g.fillRect(70, 175, 460, 400);
   g.strokeRect(70, 175, 460, 400);
   g.fillStyle = "#3d2b1f";
-  g.font = "bold 160px Georgia, serif";
-  g.fillText(p.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase(), 300, 425);
-  g.font = "italic 28px Georgia, serif"; g.fillText(p.appearance.slice(0, 40), 300, 550);
+  // The player's pixel portrait in the photo box (crisp, centred); initials if it can't be drawn.
+  const url = await composeKit(p).catch(() => null);
+  const img = url && await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
+  if (img) { g.imageSmoothingEnabled = false; const h = 396, w = Math.round((h * 120) / 132); g.drawImage(img, 300 - w / 2, 177, w, h); }
+  else {
+    g.font = "bold 160px Georgia, serif";
+    g.fillText(p.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase(), 300, 425);
+    g.font = "italic 28px Georgia, serif"; g.fillText(p.appearance.slice(0, 40), 300, 550);
+  }
   g.font = "bold 40px Georgia, serif"; g.fillText(wg ? state.allegiance.rank || "OFFICER" : "DEAD OR ALIVE", 300, 630);
   g.font = "bold 54px Georgia, serif"; g.fillText(p.name.toUpperCase().slice(0, 18), 300, 700);
   g.font = "bold 58px Georgia, serif";

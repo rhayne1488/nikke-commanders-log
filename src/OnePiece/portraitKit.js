@@ -28,15 +28,16 @@ export const KIT_HATS = ["straw", "cowboy", "tophat", "bandana", "beret", "marin
 export const HAT_COVERS = new Set(["straw", "cowboy", "tophat", "bandana", "beret", "marine", "tricorne", "bicorne", "gothic"]);
 export const hatOffset = (body) => (body === "female" ? -4 : 0);
 export function kitOutfitFor(look, gender) {
-  const list = KIT_OUTFITS[kitBody(gender)];
+  const list = KIT_OUTFITS[kitBody(gender, look)];
   return list.some(([k]) => k === look?.kitTop) ? look.kitTop : "base";
 }
 // Hats can come as an id or [id, colour] (sprite recipes); only the id matters for the portrait.
 export const hatId = (hat) => { const id = Array.isArray(hat) ? hat[0] : hat; return KIT_HATS.includes(id) ? id : null; };
 
-export const kitBody = (gender) => (gender === "Female" ? "female" : "male");
+// Male and female characters get their face; nonbinary characters choose one (look.body), male by default.
+export const kitBody = (gender, look) => (gender === "Female" ? "female" : gender === "Male" ? "male" : look?.body === "female" ? "female" : "male");
 export function kitHairFor(look, gender) {
-  const body = kitBody(gender);
+  const body = kitBody(gender, look);
   const ok = (id) => KIT[body].some(([k]) => k === id);
   if (ok(look?.kitHair)) return look.kitHair;
   return FROM_SPRITE[body][look?.hair] || KIT[body][0][0];

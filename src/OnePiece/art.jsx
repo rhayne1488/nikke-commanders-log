@@ -130,9 +130,9 @@ function kitLayer(name) {
   return kitPixels.get(name);
 }
 const kitDone = new Map(); // look key -> data URL
-async function composeKit(person) {
+export async function composeKit(person) {
   const look = cleanLook(person.look) || {};
-  const body = kitBody(person.gender), hair = kitHairFor(look, person.gender);
+  const body = kitBody(person.gender, look), hair = kitHairFor(look, person.gender);
   const recipe = playerRecipe(person);
   const hairHex = look.hairColor || recipe.hair[1] || "#1a1a1a";
   const outfit = kitOutfitFor(look, person.gender);

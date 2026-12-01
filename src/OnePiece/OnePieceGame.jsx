@@ -145,7 +145,15 @@ function LookPicker({ person, onChange }) {
     </label>
   );
   // Hair: the portrait styles drawn for this body (male or female face); the chibi sprite follows along.
-  const body = kitBody(person.gender);
+  const body = kitBody(person.gender, look);
+  // Nonbinary characters pick which face (and so which hairstyles and outfits) their portrait uses.
+  const facePick = person.gender === "Male" || person.gender === "Female" ? null : (
+    <label>Face
+      <select value={body} onChange={(e) => onChange(cleanLook({ ...look, body: e.target.value }))}>
+        {LOOK.body.map(([name, v]) => <option key={v} value={v}>{name}</option>)}
+      </select>
+    </label>
+  );
   const hairPick = (
     <label>Hair
       <select value={kitHairFor(look, person.gender)} onChange={(e) => onChange(cleanLook({ ...look, kitHair: e.target.value, hair: KIT_TO_SPRITE[e.target.value] }))}>
@@ -168,7 +176,7 @@ function LookPicker({ person, onChange }) {
         <PixelSprite person={person} label={`${person.name || "Your character"}'s sprite`} className="op-look-sprite" />
       </div>
       <div className="op-look-controls">
-        <div className="op-row op-wrap">{hairPick}{outfitPick}{choose("hat", "Hat")}{choose("coat", "Coat")}</div>
+        <div className="op-row op-wrap">{facePick}{hairPick}{outfitPick}{choose("hat", "Hat")}{choose("coat", "Coat")}</div>
         <Swatches label="Hair color" options={LOOK.hairColor} value={look.hairColor} onPick={set("hairColor")} />
         <Swatches label="Skin" options={LOOK.skin} value={look.skin} onPick={set("skin")} />
         <Swatches label="Top" options={LOOK.top} value={look.top} onPick={set("top")} />

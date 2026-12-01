@@ -406,6 +406,7 @@ export const LOOK = {
 LOOK.pants = LOOK.top;
 // The portrait kit's hairstyle (portraitKit.js); which ones a character can pick depends on their body.
 LOOK.kitHair = [...KIT.male, ...KIT.female].map(([id, label]) => [label, id]);
+LOOK.body = [["Male face", "male"], ["Female face", "female"]];
 LOOK.kitTop = [...KIT_OUTFITS.male, ...KIT_OUTFITS.female].map(([id, label]) => [label, id]);
 
 // Keeps only known choices (saves can be imported, so this is a trust boundary).
