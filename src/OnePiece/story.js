@@ -67,19 +67,3 @@ export function castIn(text, roster) {
   return found.sort((a, b) => a.at - b.at).map((f) => f.name);
 }
 
-// The face a portrait should make for a piece of narration: whichever mood its words point to most.
-// Ties go to the stronger feeling (angry, then surprised, sad, happy); no cues means neutral.
-const MOOD_WORDS = {
-  angry: /\b(roar|snarl|glar|furious|fury|rage|angr|shout|yell|growl|scowl|bellow|threaten|seeth|bares? (his|her|their) teeth|kill you)\w*/gi,
-  surprised: /\b(gasp|shock|stun|startl|eyes widen|wide-eyed|surpris|astonish|jaw drops?|what\?!)\w*|\?!/gi,
-  sad: /\b(tears?|cry|cries|crying|sob|sad|sorrow|grief|griev|whimper|trembl|mourn|heartbr|weep)\w*/gi,
-  happy: /\b(laugh|grin|smil|cheer|beam|chuckl|giggl|shishishi|zehahaha|yohoho|delight|happ|joy|wink)\w*/gi,
-};
-export function moodOf(text) {
-  let best = "neutral", score = 0;
-  for (const [mood, re] of Object.entries(MOOD_WORDS)) {
-    const n = (String(text).match(re) || []).length;
-    if (n > score) { best = mood; score = n; }
-  }
-  return best;
-}

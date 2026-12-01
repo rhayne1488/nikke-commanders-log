@@ -2,7 +2,6 @@
 // straight from the wiki's image host. Nothing is downloaded into this repo. Lookups are batched
 // (50 titles per request) and remembered in localStorage.
 import { useEffect, useState } from "react";
-import { loadImage } from "./localImages.js";
 
 const API = "https://onepiece.fandom.com/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&pithumbsize=400&titles=";
 const KEY = "op_wiki_img_v1";
@@ -58,35 +57,5 @@ export function useWikiImage(name) {
     if (!timer) timer = setTimeout(flush, 30);
     return () => waiting.get(title)?.delete(setUrl);
   }, [title]);
-  return url;
-}
-
-// A specific wiki file ("File:Nami Furious with Brook.png") → its image URL at 400px wide. Used for
-// the mood pictures. Remembered in localStorage like page pictures; "" if the file is gone.
-const FILE_KEY = "op_wiki_file_v1";
-let files = {};
-try { files = JSON.parse(localStorage.getItem(FILE_KEY)) || {}; } catch { files = {}; }
-export function useWikiFile(file) {
-  const [url, setUrl] = useState(() => (file?.startsWith("http") ? file : files[file]));
-  useEffect(() => {
-    if (!file || file.startsWith("http")) { setUrl(file || ""); return undefined; }
-    if (file.startsWith("local:")) { // a picture pasted or uploaded on this device
-      let live = true;
-      loadImage(file).then((u) => live && setUrl(u)).catch(() => live && setUrl(""));
-      return () => { live = false; };
-    }
-    if (file in files) { setUrl(files[file]); return undefined; }
-    let live = true;
-    fetch(`https://onepiece.fandom.com/api.php?action=query&format=json&origin=*&redirects=1&prop=imageinfo&iiprop=url&iiurlwidth=400&titles=${encodeURIComponent(file)}`)
-      .then((r) => r.json())
-      .then((j) => {
-        const found = Object.values(j.query?.pages || {})[0]?.imageinfo?.[0]?.thumburl || "";
-        files[file] = found;
-        try { localStorage.setItem(FILE_KEY, JSON.stringify(files)); } catch { /* storage full: look it up again next time */ }
-        if (live) setUrl(found);
-      })
-      .catch(() => live && setUrl("")); // offline: fall back this session, retry next time
-    return () => { live = false; };
-  }, [file]);
   return url;
 }

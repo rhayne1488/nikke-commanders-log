@@ -343,7 +343,7 @@ export function migrate(raw) {
     p.maxHp = Math.max(20, num(p.maxHp) + (now?.hp || 0)); p.hp = Math.min(p.maxHp, num(p.hp) + Math.max(0, now?.hp || 0));
     s.raceV2 = true;
   }
-  s.portraitPicks = cleanPicks(s.portraitPicks);
+  delete s.portraitPicks; // mood pictures were removed; old saves drop them
   pardonWorldGov(s);
   p.extraFruits = strList(p.extraFruits);
   // v2 kept the ship as a free-text string on the player.
@@ -1923,37 +1923,6 @@ export function mergeThreat(s, name, what) {
   const added = raiseBounty(s, s.player.bounty + b * 0.6, `Merged with ${what}`);
   if (added) s.news.push({ day: s.day, text: `WORLD GOVERNMENT RE-RATES ${s.player.name.toUpperCase()}: WITH ${what.toUpperCase()} AT THEIR SIDE, THEIR BOUNTY NOW STANDS AT ฿${s.player.bounty.toLocaleString()}!` });
   return added;
-}
-
-// ── Mood pictures the player chose for a character (wiki images only) ──
-const PICK_MOODS = ["neutral", "happy", "angry", "sad", "surprised"];
-// A wiki file title, an https image link from any site, or a pasted/uploaded picture ("local:<id>").
-const okPick = (v) => typeof v === "string" && (/^File:[^<>|[\]{}\n]{1,200}$/.test(v) || /^https:\/\/[^\s"'<>]{4,600}$/.test(v) || /^local:[a-z0-9]{6,40}$/.test(v));
-function cleanPicks(picks) {
-  const out = {};
-  for (const [name, moods] of Object.entries(picks && typeof picks === "object" ? picks : {})) {
-    const m = Object.fromEntries(PICK_MOODS.filter((k) => okPick(moods?.[k])).map((k) => [k, moods[k]]));
-    if (Object.keys(m).length) out[String(name).slice(0, 80)] = m;
-  }
-  return out;
-}
-// Turns what the player pasted (a wiki file page link, an image link, or "File:...") into a pick.
-export function parsePictureLink(text) {
-  const t = String(text || "").trim();
-  // Wiki links: a file page (/wiki/File:X), or a picture opened on an article (?file=X).
-  const page = t.match(/fandom\.com\/wiki\/(File:[^?#]+)/i) || t.match(/fandom\.com\/.*[?&]file=([^&#]+)/i);
-  const wikiFile = page && `File:${decodeURIComponent(page[1]).replace(/^File:/i, "").replace(/_/g, " ")}`;
-  const pick = wikiFile || (/^file:/i.test(t) ? `File:${t.slice(5).trim()}` : t);
-  if (!okPick(pick)) throw new Error("Paste a picture, or a link to one (starting with https://).");
-  return pick;
-}
-export function setPortraitPick(state, name, mood, link) {
-  if (!PICK_MOODS.includes(mood)) throw new Error("Unknown mood.");
-  const s = structuredClone(state);
-  const mine = { ...(s.portraitPicks[name] || {}) };
-  if (link) mine[mood] = parsePictureLink(link); else delete mine[mood];
-  s.portraitPicks = cleanPicks({ ...s.portraitPicks, [name]: mine });
-  return s;
 }
 
 // A World Government agent can't be wanted by the World Government: clear any bounty (an old bug let

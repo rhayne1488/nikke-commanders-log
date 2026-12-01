@@ -1436,31 +1436,6 @@ test("a poneglyph mission brings back the chosen rubbing; characters named in th
   assert.ok(!t.present.includes("Shanks")); // named, but not on this island
 });
 
-test("drawn pixel portraits: every sprite character gets a full 40x44 outlined portrait; others get none", async () => {
-  const { portraitOf, hasPortrait, PORTRAIT_W, PORTRAIT_H } = await import("./portraits.js");
-  const { RECIPES } = await import("./sprites.js");
-  for (const name of Object.keys(RECIPES)) {
-    const g = portraitOf(name);
-    assert.equal(g.length, PORTRAIT_H, name);
-    assert.ok(g.every((row) => row.length === PORTRAIT_W), name);
-    assert.ok(g.flat().includes("#1a1a1a"), `${name} has an outline`);
-  }
-  assert.equal(hasPortrait("Some Random Marine"), false);
-  assert.equal(portraitOf("Some Random Marine"), null);
-});
-
-test("portrait expressions follow the narration", async () => {
-  const { moodOf } = await import("./story.js");
-  assert.equal(moodOf('"Shishishi!" Luffy laughs, grinning ear to ear.'), "happy");
-  assert.equal(moodOf("Kaido roars in fury and glares down at you."), "angry");
-  assert.equal(moodOf("Tears stream down her face as she sobs."), "sad");
-  assert.equal(moodOf("She gasps, eyes wide-eyed in shock."), "surprised");
-  assert.equal(moodOf("The ship drifts toward the island."), "neutral");
-  const { portraitOf, MOODS } = await import("./portraits.js");
-  const faces = new Set(MOODS.map((m) => JSON.stringify(portraitOf("Nami", m))));
-  assert.equal(faces.size, MOODS.length); // every mood really draws a different face
-});
-
 test("bounty above 3B keeps rising after every win (was stuck at 5,171,860,000); merged threats lift the ceiling", async () => {
   const { awardVictory, bountyCeiling, intimidateCrew, squeezeBounty } = await import("./state.js");
   let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
@@ -1490,24 +1465,9 @@ test("bounty above 3B keeps rising after every win (was stuck at 5,171,860,000);
   assert.ok(t.player.bounty > 5.5e9 && bountyCeiling(t) > 9e9);
 });
 
-test("mood pictures: wiki links become picks; anything else is refused; bad saved picks are dropped", async () => {
-  const { parsePictureLink, setPortraitPick } = await import("./state.js");
-  assert.equal(parsePictureLink("https://onepiece.fandom.com/wiki/File:Nami_Furious_with_Brook.png"), "File:Nami Furious with Brook.png");
-  assert.equal(parsePictureLink("File:Nami Crying.png"), "File:Nami Crying.png");
-  assert.match(parsePictureLink("https://static.wikia.nocookie.net/onepiece/images/a/ab/Nami.png/revision/latest?cb=1"), /^https:\/\/static\.wikia\.nocookie\.net\//);
-  assert.equal(parsePictureLink("https://onepiece.fandom.com/wiki/Nami?file=Nami_Crying_in_Luffy%27s_Arms.png"), "File:Nami Crying in Luffy's Arms.png");
-  assert.equal(parsePictureLink("https://i.example.com/nami.png"), "https://i.example.com/nami.png"); // any site's picture
-  assert.equal(parsePictureLink("local:abc123def"), "local:abc123def"); // a pasted/uploaded picture
-  assert.throws(() => parsePictureLink("javascript:alert(1)"), /https/);
-  assert.throws(() => parsePictureLink("http://insecure.example/a.png"), /https/);
-  assert.throws(() => parsePictureLink('https://x.com/a.png" onerror="x'), /https/);
-  let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
-  s = setPortraitPick(s, "Nami", "angry", "https://onepiece.fandom.com/wiki/File:Nami_Furious_with_Brook.png");
-  assert.equal(s.portraitPicks.Nami.angry, "File:Nami Furious with Brook.png");
-  s = setPortraitPick(s, "Nami", "angry", "");
-  assert.equal(s.portraitPicks.Nami, undefined);
-  const loaded = migrate({ ...s, portraitPicks: { Nami: { happy: "javascript:alert(1)", sad: "File:Ok.png", bogus: "File:x.png" } } });
-  assert.deepEqual(loaded.portraitPicks, { Nami: { sad: "File:Ok.png" } });
+test("mood pictures are gone: old saves drop them on load", () => {
+  const loaded = migrate({ ...newGame(randomCharacter()), portraitPicks: { Nami: { sad: "File:Ok.png" } } });
+  assert.equal(loaded.portraitPicks, undefined);
 });
 
 test("races follow canon: humans balanced, Lunarians and Giants far stronger, old saves moved over once", async () => {

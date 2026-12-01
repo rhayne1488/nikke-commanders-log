@@ -9,19 +9,16 @@ import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, duelChance, groupPower, startCombat, startTrial } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
-import { DrawnPortrait, JollyRoger, PickedPhoto, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
-import { MOODS, hasPortrait } from "./portraits.js";
+import { JollyRoger, PixelSprite, PlayerPortrait, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
 import { Sym } from "./symbols.jsx";
-import { MOOD_IMAGES } from "./data/moodImages.js";
-import { saveImage } from "./localImages.js";
-import { castIn, moodOf, splitBeats } from "./story.js";
+import { castIn, splitBeats } from "./story.js";
 import { LOOK, SPRITE_H, SPRITE_W, cleanLook, shipPaths } from "./sprites.js";
 import { KIT, KIT_OUTFITS, KIT_TO_SPRITE, kitBody, kitHairFor, kitOutfitFor } from "./portraitKit.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit,
-  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -172,7 +169,7 @@ function LookPicker({ person, onChange }) {
   return (
     <div className="op-look">
       <div className="op-look-preview">
-        <DrawnPortrait person={person} name={person.name || "Your character"} className="op-look-portrait" />
+        <PlayerPortrait person={person} name={person.name || "Your character"} className="op-look-portrait" />
         <PixelSprite person={person} label={`${person.name || "Your character"}'s sprite`} className="op-look-sprite" />
       </div>
       <div className="op-look-controls">
@@ -313,64 +310,11 @@ function GmEntry({ text, busy, onApply }) {
 
 // The newest narration as a visual novel: one short beat at a time, with you on the left and whoever
 // the beat names on the right. Tap to go on; "Show all" gives the plain text back.
-// The picture for a character in a mood: the player's pick, else a hand-picked wiki shot, else none.
-// Returns { file, x } (x = horizontal focus in a wide shot) or null.
-const moodPick = (state, name, mood) => {
-  const own = state.portraitPicks?.[name]?.[mood];
-  const c = own || MOOD_IMAGES[name]?.[mood];
-  if (!c) return null;
-  return Array.isArray(c) ? { file: c[0], x: c[1] } : { file: c, x: 50 };
-};
-
-// Choose wiki pictures for each of a character's moods (paste a link from the One Piece Wiki).
-function PicturePicker({ name, state, setState, onClose }) {
-  const [drafts, setDrafts] = useState({});
-  const [error, setError] = useState("");
-  const save = (mood, link) => {
-    try { setState(setPortraitPick(state, name, mood, link)); setDrafts((d) => ({ ...d, [mood]: "" })); setError(""); } catch (e) { setError(e.message); }
-  };
-  // A copied picture pasted into the box, or one chosen from the device, is stored on this device.
-  const keep = (mood, file) => saveImage(file).then((pick) => save(mood, pick)).catch((e) => setError(e.message));
-  const onPaste = (mood) => (e) => {
-    const img = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
-    if (img) { e.preventDefault(); keep(mood, img.getAsFile()); }
-  };
-  const wiki = `https://onepiece.fandom.com/wiki/${encodeURIComponent(name.replace(/ /g, "_"))}/Gallery`;
-  return (
-    <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-pics-title" onClick={(e) => e.stopPropagation()}>
-      <div className="op-modal-body op-pics">
-        <div className="op-row-between"><h2 id="op-pics-title">Pictures: {name}</h2><button onClick={onClose}>Close</button></div>
-        <p className="op-muted"><small>Pick a picture for each mood: paste a copied picture or a link to one, or choose one from your device with Upload. The <a href={wiki} target="_blank" rel="noreferrer">One Piece Wiki gallery</a> is a good place to look. Pasted and uploaded pictures stay on this device. Moods without a picture use the portrait.</small></p>
-        {error && <p className="op-error" role="alert">{error}</p>}
-        {MOODS.map((mood) => {
-          const mine = state.portraitPicks?.[name]?.[mood];
-          const current = moodPick(state, name, mood);
-          return (
-            <div key={mood} className="op-pics-row">
-              <div className="op-pics-thumb">{current ? <PickedPhoto file={current.file} x={current.x} label={`${name} (${mood})`} className="op-pics-img" /> : <span className="op-muted">—</span>}</div>
-              <div className="op-pics-edit">
-                <b>{mood[0].toUpperCase() + mood.slice(1)}</b>{!mine && current && <small className="op-muted"> · suggested</small>}
-                <div className="op-row">
-                  <input aria-label={`Picture or link for ${name} ${mood}`} name={`op-pic-${mood}`} autoComplete="off" value={drafts[mood] || ""} placeholder="Paste a picture or link" onPaste={onPaste(mood)} onChange={(e) => setDrafts((d) => ({ ...d, [mood]: e.target.value }))} />
-                  <button className="op-mini" disabled={!drafts[mood]} onClick={() => save(mood, drafts[mood])}>Save</button>
-                  <label className="op-mini op-file" title="Choose a picture from this device">Upload<input type="file" accept="image/*" aria-label={`Choose a picture for ${name} ${mood}`} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) keep(mood, f); }} /></label>
-                  {mine && <button className="op-mini op-ghost" onClick={() => save(mood, "")}>Clear</button>}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function StoryScene({ text, state, setState }) {
   const beats = useMemo(() => splitBeats(text), [text]);
   const casts = useMemo(() => beats.map((b) => castIn(b, rosterFor(state.era))), [beats, state.era]);
   const [i, setI] = useState(0);
   const [all, setAll] = useState(false);
-  const [picking, setPicking] = useState("");
   if (beats.length < 2) return <ReactMarkdown components={MD}>{text}</ReactMarkdown>;
   if (all) return (
     <>
@@ -401,20 +345,13 @@ function StoryScene({ text, state, setState }) {
       </div>
       {(face || right.length > 0) && (
         <div className="op-vn-namebar">
-          {face && <button className="op-mini op-ghost" onClick={() => setPicking(face)} aria-label={`Choose pictures for ${face}`}>Pictures</button>}
           <p className="op-vn-name">{face || right.join(" & ")}</p>
         </div>
       )}
-      {picking && <PicturePicker name={picking} state={state} setState={setState} onClose={() => setPicking("")} />}
       <div key={i} className="op-vn-box" onClick={next}>
-        {/* Drawn pixel portrait for main characters; everyone else shows their wiki photo (sprite if none). */}
-        {face && (moodPick(state, face, moodOf(beats[i]))
-          ? <PickedPhoto key={`${face}-${moodOf(beats[i])}`} file={moodPick(state, face, moodOf(beats[i])).file} x={moodPick(state, face, moodOf(beats[i])).x} label={face} className="op-vn-face op-vn-photo"
-            fallback={hasPortrait(face) ? <DrawnPortrait name={face} mood={moodOf(beats[i])} className="op-vn-face" /> : null} />
-          : hasPortrait(face)
-          ? <DrawnPortrait key={face} name={face} mood={moodOf(beats[i])} className="op-vn-face" />
-          : <WikiPhoto key={face} name={face} alt={face} className="op-vn-face op-vn-photo" fallback={<PixelSprite name={face} className="op-vn-face op-vn-face-sprite" />} />)}
-        {!face && youActive && <DrawnPortrait person={state.player} name={state.player.name} mood={moodOf(beats[i])} className="op-vn-face" />}
+        {/* Whoever this part names shows their wiki picture (their sprite if the wiki has none); you, your portrait. */}
+        {face && <WikiPhoto key={face} name={face} alt={face} className="op-vn-face op-vn-photo" fallback={<PixelSprite name={face} className="op-vn-face op-vn-face-sprite" />} />}
+        {!face && youActive && <PlayerPortrait person={state.player} name={state.player.name} className="op-vn-face" />}
         <div><ReactMarkdown components={MD}>{beats[i]}</ReactMarkdown></div>
       </div>
       <div className="op-row op-vn-ctrl">
@@ -857,7 +794,7 @@ function PosterWall({ state }) {
       {posters.map((w) => (
         <figure key={w.name} className="op-wanted">
           <figcaption className="op-wanted-head">WANTED</figcaption>
-          <div className="op-wanted-photo">{w.sprite ? <DrawnPortrait person={p} name={p.name} className="op-wanted-me" /> : <WikiPhoto name={w.name} alt={w.name} className="op-thumb" fallback={<PixelSprite name={w.name} />} />}</div>
+          <div className="op-wanted-photo">{w.sprite ? <PlayerPortrait person={p} name={p.name} className="op-wanted-me" /> : <WikiPhoto name={w.name} alt={w.name} className="op-thumb" fallback={<PixelSprite name={w.name} />} />}</div>
           <small>DEAD OR ALIVE</small>
           <b>{w.name}</b>
           <span className="op-num">฿{w.bounty.toLocaleString()}</span>

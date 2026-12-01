@@ -343,7 +343,6 @@ svg.op-zoom-fill { height: auto; }
 .op-lightbox::backdrop { background: rgba(0, 0, 0, .8); }
 .op-lightbox-img { display: block; width: auto; max-width: min(88vw, 560px); max-height: 76vh; margin: 0 auto; object-fit: contain; border-radius: 6px; }
 .op-root .op-drawn { background: radial-gradient(circle at 50% 35%, #3a7fc0, #12325a); }
-svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gradient(circle at 50% 35%, #3a7fc0, #12325a); }
 .op-lightbox p { margin: 8px 0; }
 
 /* Crew missions */
@@ -367,18 +366,9 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 @keyframes op-dot { 0%, 100% { opacity: 0; } 33%, 99% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .op-writing-sea, .op-writing-ship, .op-dots span { animation: none; opacity: 1; } }
 
-/* Mood pictures: player picks and hand-picked wiki shots */
-.op-mood-photo { object-position: center 25%; }
+/* Story box name bar */
 .op-vn-namebar { display: flex; justify-content: flex-end; align-items: flex-end; gap: 8px; margin-bottom: -6px; }
 .op-vn-namebar .op-vn-name { margin-bottom: 0; }
-.op-pics { width: min(560px, 100%); }
-.op-pics-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, .1); }
-.op-pics-thumb { width: 72px; height: 90px; flex-shrink: 0; display: grid; place-items: center; background: #1f130a; border-radius: 6px; overflow: hidden; }
-.op-pics-img { width: 72px; height: 90px; }
-.op-pics-edit { flex: 1; min-width: 0; }
-.op-pics-edit input { flex: 1; min-width: 0; }
-.op-file { position: relative; cursor: pointer; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, .08); }
-.op-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 
 /* Side-panel children must not shrink: open dropdowns used to squash the HP/XP bars to nothing. */
 .op-sheet > * { flex-shrink: 0; }

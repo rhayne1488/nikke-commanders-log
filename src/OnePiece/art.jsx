@@ -2,11 +2,10 @@
 // arrival at each location, and a portrait card for the first meeting with a famous character.
 import { useEffect, useRef, useState } from "react";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
-import { useWikiFile, useWikiImage } from "./wikiImages.js";
-import { SPRITE_H, SPRITE_W, cleanLook, playerRecipe, spriteOf, spritePaths } from "./sprites.js";
+import { useWikiImage } from "./wikiImages.js";
+import { SPRITE_H, SPRITE_W, cleanLook, playerRecipe, spriteOf } from "./sprites.js";
 import { HAT_COVERS, KIT_ACC, hairLevel, hairRamp, hatId, hatOffset, hexRgb, isSkin, kitBody, kitHairFor, kitOutfitFor, retint, rgbHsl } from "./portraitKit.js";
 const KIT_W = 120, KIT_H = 132;
-import { PORTRAIT_H, PORTRAIT_W, playerPortrait, portraitOf } from "./portraits.js";
 
 const BIOME = {
   dawn: "village", shimotsuki: "village", orange: "village", syrup: "village", cocoyasi: "village", ilusia: "town",
@@ -176,35 +175,18 @@ function useKitPortrait(person) {
   return url;
 }
 
-// A drawn pixel-art portrait (portraits.js) for characters with a sprite recipe, or for the player
-// (`person`: their portrait kit, with the older drawn portrait while it loads); tap to see it big.
-export function DrawnPortrait({ name, person, mood = "neutral", className = "" }) {
+// The player's portrait (their portrait kit); nothing while it loads. Tap to see it big.
+export function PlayerPortrait({ name, person, className = "" }) {
   const [open, setOpen] = useState(false);
   const kit = useKitPortrait(person);
-  if (kit) {
-    const img = (cls) => <img className={`${cls} op-kit`} src={kit} width={KIT_W} height={KIT_H} alt={`${name}, pixel portrait`} />;
-    return (
-      <>
-        <button type="button" className={`op-zoom op-drawn ${className}`} aria-label={`Enlarge portrait of ${name}`} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
-          {img("op-zoom-fill")}
-        </button>
-        {open && <Lightbox label={name} onClose={() => setOpen(false)}>{img("op-lightbox-img op-drawn-big")}</Lightbox>}
-      </>
-    );
-  }
-  const grid = person ? playerPortrait(person, mood) : portraitOf(name, mood);
-  if (!grid) return null;
-  const art = (cls) => (
-    <svg className={cls} viewBox={`0 0 ${PORTRAIT_W} ${PORTRAIT_H}`} shapeRendering="crispEdges" role="img" aria-label={`${name}, pixel portrait`}>
-      {spritePaths(grid).map((p) => <path key={p.color} d={p.d} fill={p.color} />)}
-    </svg>
-  );
+  if (!kit) return null;
+  const img = (cls) => <img className={`${cls} op-kit`} src={kit} width={KIT_W} height={KIT_H} alt={`${name}, pixel portrait`} />;
   return (
     <>
       <button type="button" className={`op-zoom op-drawn ${className}`} aria-label={`Enlarge portrait of ${name}`} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
-        {art("op-zoom-fill")}
+        {img("op-zoom-fill")}
       </button>
-      {open && <Lightbox label={name} onClose={() => setOpen(false)}>{art("op-lightbox-img op-drawn-big")}</Lightbox>}
+      {open && <Lightbox label={name} onClose={() => setOpen(false)}>{img("op-lightbox-img op-drawn-big")}</Lightbox>}
     </>
   );
 }
@@ -228,21 +210,6 @@ export function WikiPhoto({ name, alt, className, fallback }) {
           <img className="op-lightbox-img" src={big} alt={label} referrerPolicy="no-referrer" />
         </Lightbox>
       )}
-    </>
-  );
-}
-
-// A chosen wiki picture (a mood shot); tap to enlarge. Falls back while loading or if the file is gone.
-export function PickedPhoto({ file, x = 50, label, className = "", fallback = null }) {
-  const url = useWikiFile(file);
-  const [open, setOpen] = useState(false);
-  if (!url) return fallback;
-  return (
-    <>
-      <button type="button" className={`op-zoom ${className}`} aria-label={`Enlarge picture of ${label}`} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
-        <img className="op-zoom-fill op-mood-photo" src={url} alt="" referrerPolicy="no-referrer" style={{ objectPosition: `${x}% 25%` }} />
-      </button>
-      {open && <Lightbox label={label} onClose={() => setOpen(false)}><img className="op-lightbox-img" src={url} alt={label} referrerPolicy="no-referrer" /></Lightbox>}
     </>
   );
 }
