@@ -2102,3 +2102,18 @@ test("a captive the story moves (ransomed, freed) is no longer held and can figh
   assert.equal(r.fates.Borsalino.status, "released");
   assert.equal(r.pendingCombat?.name, "Borsalino");
 });
+
+test("executing a captive kills them for good and empties the cell", async () => {
+  const { captives, executeCaptive, whereOf, findCharacter } = await import("./state.js");
+  const s = { ...newGame(randomCharacter()), fates: { Borsalino: { status: "captured", day: 3 } }, whereabouts: { Borsalino: "captured" } };
+  const x = executeCaptive(s, "Borsalino");
+  assert.deepEqual(captives(x), []);
+  assert.equal(x.fates.Borsalino.status, "dead");
+  assert.equal(whereOf(x, findCharacter("Borsalino")), "deceased");
+  assert.equal(applyResult(x, { narration: "x", combat_start: { name: "Borsalino", power: 89 } }, "a").pendingCombat, undefined);
+  // A fruit you have ready catches his power, and the original state is left untouched.
+  const ready = { ...s, player: { ...s.player, items: ["Ordinary Fruit"] } };
+  const y = executeCaptive(ready, "Borsalino");
+  assert.ok(y.player.items.some((i) => /^Devil Fruit: Pika Pika/.test(i)), y.player.items.join());
+  assert.deepEqual(ready.player.items, ["Ordinary Fruit"]);
+});

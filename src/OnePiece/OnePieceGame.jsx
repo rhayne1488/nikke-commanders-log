@@ -865,7 +865,10 @@ const QUICK_ACTIONS = ["Explore the area", "Train hard", "Rest and recover", "Lo
 
 function Play({ state, setState, onMenu, onSettings, saveError }) {
   const [input, setInput] = useState("");
-  const [staged, setStaged] = useState(null); // a chosen button action, waiting for Act so you can add to it
+  // Chosen button actions waiting for Act, so you can stack several and add your own words.
+  // base: undefined (plain), a game-resolved state, or a function applied to the state on Act.
+  const [staged, setStaged] = useState([]);
+  const stagedFrom = useRef(state);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("here");
@@ -907,7 +910,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
       turnStart.current = next;
       setState(next);
       setInput("");
-      setStaged(null);
+      setStaged([]);
     } catch (e) {
       setError(e?.message || String(e));
     } finally { setBusy(false); }
@@ -915,17 +918,22 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
 
   // Buttons stage their action instead of sending it: add your own words, then Act (or ✕ to cancel).
   const stage = (text, base = state) => {
-    if (busy || base.gameOver) return;
+    if (busy || state.gameOver) return;
     if (text.endsWith(": ")) { act(text); return; }
-    setStaged({ text, base, from: state });
+    const item = { text, base: base === state ? undefined : base };
+    // Two game-resolved results can't both apply (each was worked out from the same moment): the newer wins.
+    setStaged((cur) => [...cur.filter((i) => i.text !== text && !(typeof item.base === "object" && typeof i.base === "object")), item]);
+    stagedFrom.current = state;
     inputRef.current?.focus();
   };
-  // Anything else that changes the game first (a purchase, a fight) makes the staged snapshot stale.
-  useEffect(() => { if (staged && staged.from !== state) setStaged(null); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Anything else that changes the game first (a purchase, a fight) makes the staged snapshots stale.
+  useEffect(() => { if (staged.length && stagedFrom.current !== state) setStaged([]); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = () => {
     const extra = input.trim();
-    if (staged) act(extra ? `${staged.text}\n${extra}` : staged.text, staged.base);
-    else if (extra) act(extra);
+    if (!staged.length) { if (extra) act(extra); return; }
+    const start = staged.find((i) => typeof i.base === "object")?.base ?? state;
+    const base = staged.reduce((s, i) => (typeof i.base === "function" ? i.base(s) : s), start);
+    act([...staged.map((i) => i.text), extra].filter(Boolean).join("\n"), base);
   };
 
   // First scene is narrated automatically.
@@ -1199,17 +1207,17 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </select>
         </div>
         <form className="op-input" onSubmit={(e) => { e.preventDefault(); send(); }}>
-          {staged && (
-            <div className="op-staged">
-              <span><Sym name="scroll" /> {staged.text.replace(/^\[[^\]]*\]\s*/, "").split(" Narrate")[0]}</span>
-              <button type="button" className="op-mini" aria-label="Cancel this action" onClick={() => setStaged(null)}>✕</button>
+          {staged.map((i) => (
+            <div key={i.text} className="op-staged">
+              <span><Sym name="scroll" /> {i.text.replace(/^\[[^\]]*\]\s*/, "").split(" Narrate")[0]}</span>
+              <button type="button" className="op-mini" aria-label="Cancel this action" onClick={() => setStaged((cur) => cur.filter((x) => x !== i))}>✕</button>
             </div>
-          )}
+          ))}
           <textarea ref={inputRef} name="op-action" autoComplete="off" aria-label="Your action" value={input} onChange={(e) => setInput(e.target.value)}
-            placeholder={staged ? "Add anything else you say or do (optional), then press Enter or Act…" : "What do you do? Type, or pick suggestions to combine them — then press Enter or Act…"}
+            placeholder={staged.length ? "Add anything else you say or do (optional), then press Enter or Act…" : "What do you do? Type, or pick suggestions to combine them — then press Enter or Act…"}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
           <span className="op-input-btns">
-            <button className="op-primary" disabled={busy || (!input.trim() && !staged)}>{busy ? "Writing…" : "Act"}</button>
+            <button className="op-primary" disabled={busy || (!input.trim() && !staged.length)}>{busy ? "Writing…" : "Act"}</button>
             <button type="button" className="op-mini" disabled={busy || !undoStack.length || !!state.combat} title="Go back to before your last turn" onClick={undo}>Undo{undoStack.length > 1 ? ` (${undoStack.length})` : ""}</button>
           </span>
         </form>

@@ -806,7 +806,17 @@ export const whereOf = (state, c) => (state.fates?.[c.name]?.status === "dead" ?
 export const captives = (state) => [...new Set([
   ...Object.keys(state.fates || {}).filter((n) => state.fates[n]?.status === "captured"),
   ...Object.keys(state.whereabouts || {}).filter((n) => state.whereabouts[n] === "captured" && state.fates?.[n]?.status !== "released"),
-])];
+])].filter((n) => state.whereabouts?.[n] !== "deceased");
+
+// Executing a captive is settled by the game, so the story can't forget it. A prepared fruit catches
+// a Devil Fruit user's power, as with any death nearby.
+export const executeCaptive = (state, name) => reincarnateFruit({
+  ...state,
+  player: { ...state.player, items: [...state.player.items] },
+  deeds: [...state.deeds],
+  fates: { ...state.fates, [name]: { ...state.fates?.[name], status: "dead", day: state.day, by: "execution" } },
+  whereabouts: { ...state.whereabouts, [name]: "deceased" },
+}, { name });
 
 export const isWorldGov = (state) => WG_SIDE.has(state.allegiance.faction);
 
