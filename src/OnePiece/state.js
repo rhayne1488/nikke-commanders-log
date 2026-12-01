@@ -1960,6 +1960,7 @@ export function settleDying(s, notes = []) {
     s.deeds.push({ day: s.day, text: mate ? `Lost ${d.name}, who died of their wounds` : `${d.name} died of their wounds`, kind: mate ? "other" : "defeated", targets: [d.name], notoriety: (d.power || 0) >= 70 ? 3 : 2, location: s.location });
     s.news.push({ day: s.day, text: `${d.name.toUpperCase()} IS DEAD.` });
     notes.push(`_${d.name} didn't make it — no doctor reached them in time._`);
+    reincarnateFruit(s, d, notes);
   }
   return s;
 }
@@ -2027,5 +2028,26 @@ export function markAlive(state, name) {
   s.whereabouts[name] = s.location;
   s.deeds = s.deeds.filter((d) => !(d.targets?.includes(name) && /^(Killed|Struck down|.* died of their wounds)/.test(d.text)) && d.text !== `${name} died of their wounds`);
   s.news = s.news.filter((n) => n.text !== `${name.toUpperCase()} IS DEAD.`);
+  return s;
+}
+
+// ── When a Devil Fruit user dies, their power is reborn in the nearest ordinary fruit. If the player
+// is there with one prepared (an Ordinary Fruit, or any plain fruit the story gave them), it becomes
+// that Devil Fruit. Mutates s.
+export const userFruit = (s, name) => {
+  const c = findCharacter(name, s.era);
+  const row = CANON_FRUITS.find(([, , owner]) => owner.split(" / ").some((o) => o === name || findCharacter(o, s.era)?.name === name));
+  return row?.[0] || (c?.abilities || "").match(/\b[A-Z][a-z]+ [A-Z][a-z]+ no Mi\b/)?.[0] || "";
+};
+const isPlainFruit = (i) => !i.startsWith("Devil Fruit: ") && /\b(fruit|apple|orange|banana|melon|tangerine|peach|pear|grapes?|mango|lemon)s?\b/i.test(i);
+export function reincarnateFruit(s, d, notes = []) {
+  const fruit = userFruit(s, d.name);
+  const held = [s.player.fruit, ...(s.player.extraFruits || [])];
+  const plain = s.player.items.findIndex(isPlainFruit);
+  if (!fruit || plain < 0 || (d.location && d.location !== s.location) || held.some((f) => f?.startsWith(fruit)) || s.player.items.includes(`Devil Fruit: ${fruit}`)) return s;
+  const was = s.player.items[plain];
+  s.player.items.splice(plain, 1, `Devil Fruit: ${fruit}`);
+  s.deeds.push({ day: s.day, text: `Caught the ${fruit} as it was reborn after ${d.name}'s death`, kind: "other", targets: [d.name], notoriety: 2, location: s.location });
+  notes.push(`_The ${was.toLowerCase()} you had ready twists and swirls with strange patterns — ${d.name}'s power was reborn in it. You have the **${fruit}**._`);
   return s;
 }

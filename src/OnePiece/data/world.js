@@ -479,6 +479,7 @@ export const SHOP = [
   { id: "medkit", icon: "cross", name: "Medical Kit", cost: 200000, desc: "Heals 40 HP. Usable in a fight.", heal: 40, fight: true },
   { id: "tonic", icon: "bottle", name: "Doctor's Tonic", cost: 2000000, desc: "Heals 100 HP. Usable in a fight.", heal: 100, fight: true },
   { id: "smoke", icon: "smoke", name: "Smoke Bomb", cost: 400000, desc: "In a fight: escape for sure.", escape: true, fight: true },
+  { id: "plainfruit", icon: "fruit", name: "Ordinary Fruit", cost: 1000, desc: "Keep one on you: when a Devil Fruit user dies near you, their power is reborn in the nearest fruit — this one." },
   { id: "sake", icon: "bottle", name: "Barrel of Sake", cost: 300000, desc: "Share it: +10 morale for the whole crew.", morale: 10 },
   { id: "feast", icon: "meat", name: "Crew Feast", cost: 1000000, desc: "A party on deck: +15 morale for the whole crew.", instant: true },
   { id: "eternalpose", icon: "logpose", name: "Eternal Pose", cost: 1500000, desc: "Always points true: storms at sea can't throw you off course (+5 to navigation)." },

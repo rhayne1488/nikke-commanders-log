@@ -2038,3 +2038,27 @@ test("a smart Government: no nameless Marines at a monster, long waits after los
   const t = applyResult({ ...s, fates: { Moria: { status: "dead", day: 1 } } }, { narration: "x", crew_join: [{ name: "Moria" }] }, "a");
   assert.ok(!t.crew.some((m) => m.name === "Moria"));
 });
+
+test("a Devil Fruit user who dies near you reincarnates into the ordinary fruit you prepared", async () => {
+  const { startCombat, decideFate } = await import("./combat.js");
+  const { buyItem, userFruit } = await import("./state.js");
+  let s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", fruit: "" }));
+  s.location = "water7";
+  s = { ...s, player: { ...s.player, hp: 9999, maxHp: 9999, fruit: "", extraFruits: [], berries: 10000, haki: { armament: 1, observation: 0, conqueror: 0 } } };
+  assert.equal(userFruit(s, "Gecko Moria"), "Kage Kage no Mi");
+  const kill = (st) => {
+    const t = startCombat(st, { name: "Gecko Moria", power: 55 });
+    return { ...decideFate({ ...t, combat: { ...t.combat, over: "won" } }, "kill", () => 0), combat: null };
+  };
+  // No fruit ready: the power goes elsewhere.
+  assert.ok(!applyResult(kill(s), { narration: "x", day_advance: 2 }, "a").player.items.some((i) => i.startsWith("Devil Fruit")));
+  // A fruit ready: it becomes the Kage Kage no Mi.
+  const ready = buyItem(s, "plainfruit");
+  const after = applyResult(kill(ready), { narration: "x", day_advance: 2 }, "a");
+  assert.equal(after.fates["Gecko Moria"].status, "dead");
+  assert.ok(after.player.items.includes("Devil Fruit: Kage Kage no Mi"));
+  assert.ok(!after.player.items.includes("Ordinary Fruit"), "the fruit was used");
+  // Sailed away before they died: too far.
+  const away = { ...kill(ready), location: "enies" };
+  assert.ok(!applyResult(away, { narration: "x", day_advance: 2 }, "a").player.items.includes("Devil Fruit: Kage Kage no Mi"));
+});
