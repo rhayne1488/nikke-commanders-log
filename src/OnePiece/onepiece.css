@@ -425,3 +425,24 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 .op-root .op-input-btns .op-mini { margin-left: 0; }
 .op-fate-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem; padding: 0.3rem 0; border-bottom: 1px solid var(--op-line); }
 .op-root .op-fate-row .op-mini { margin-left: 0; min-height: 1.9rem; }
+
+/* Devil Fruit Codex: an old book, one fruit per page; pages turn from the spine. */
+.op-book { display: grid; gap: 0.6rem; }
+.op-book-head { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline; justify-content: space-between; }
+.op-book-cover { perspective: 1400px; padding: 10px; border-radius: 6px 14px 14px 6px; background: linear-gradient(90deg, #4a2412, #7a3b1c 6%, #6a3118); box-shadow: inset 6px 0 10px rgba(0,0,0,0.5), 0 6px 18px rgba(0,0,0,0.45); }
+.op-book-cover:focus-visible { outline: 2px solid var(--op-gold); }
+.op-book-page { color: #2b1d0e; background: radial-gradient(ellipse at center, #f6ecd2, #e8d6aa 85%, #d9c08a); border-radius: 2px 8px 8px 2px; padding: 1rem 1.1rem; min-height: 26rem; box-shadow: inset 14px 0 16px -10px rgba(60,30,0,0.45); transform-origin: left center; text-align: center; }
+.op-book-page h3 { margin: 0.5rem 0 0.2rem; font-size: 1.4rem; color: #5a1e0e; }
+.op-book-page .op-muted { color: #6b5532; }
+.op-book-pic { width: min(220px, 70%); aspect-ratio: 1; margin: 0 auto; display: grid; place-items: center; border: 3px double #8a6a3a; border-radius: 50%; overflow: hidden; background: #fff8e6; font-size: 5rem; color: #7a4a8a; }
+.op-book-pic .op-book-img, .op-book-pic img { width: 100%; height: 100%; object-fit: cover; border: 0; padding: 0; border-radius: 0; background: none; }
+.op-book-stamp { display: inline-block; margin: 0.4rem 0; padding: 0.15rem 0.6rem; border: 2px solid #8a6a3a; border-radius: 4px; color: #6b5532; transform: rotate(-3deg); font-weight: bold; letter-spacing: 0.05em; }
+.op-book-stamp.op-got { border-color: #2e6b2e; color: #2e6b2e; }
+.op-book-folio { margin-top: 0.6rem; }
+.op-book-nav { display: grid; grid-template-columns: auto 1fr auto; gap: 0.5rem; }
+.op-book-nav select { min-width: 0; }
+.op-turn-next { animation: op-turn-next 0.45s ease-out; }
+.op-turn-prev { animation: op-turn-prev 0.45s ease-out; }
+@keyframes op-turn-next { from { transform: rotateY(-75deg); opacity: 0.3; } to { transform: none; opacity: 1; } }
+@keyframes op-turn-prev { from { transform: rotateY(75deg); transform-origin: right center; opacity: 0.3; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .op-turn-next, .op-turn-prev { animation: none; } }

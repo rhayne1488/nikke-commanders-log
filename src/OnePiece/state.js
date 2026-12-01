@@ -73,6 +73,39 @@ export const findCharacter = (name, era = "present") => {
 };
 export const findCanonFruit = (name) => CANON_FRUITS.find(([n]) => n.toLowerCase() === String(name || "").toLowerCase()) || null;
 
+// ── The Devil Fruit codex: every fruit the game knows. `id` is the name the game stores (items, p.fruit).
+const baseFruit = (f) => String(f || "").replace(/^devil fruit:\s*/i, "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+export const FRUIT_BOOK = [
+  ...CANON_FRUITS.map(([name, type, owner, power]) => ({ id: name, name, type, owner, power })),
+  ...RANDOM_FRUITS.filter((f) => !findCanonFruit(baseFruit(f))).map((f) => {
+    const [, type = "", power = ""] = f.match(/\(([^:)]*)(?::\s*([^)]*))?\)$/) || [];
+    return { id: f, name: baseFruit(f), type, owner: "", power };
+  }),
+];
+// Any spelling of a fruit → the stored name: "Devil Fruit: Shio Shio no Mi" → "Shio Shio no Mi (Paramecia: …)".
+// The AI sometimes garbles one ("Nami Kusa no Mi"): a mixed name whose first word doubled is a known
+// fruit becomes that fruit. Unknown fruits keep their own name.
+export function fruitId(raw) {
+  const base = baseFruit(raw).toLowerCase();
+  const doubled = base.replace(/^(\w+) \w+ no mi/, "$1 $1 no mi");
+  const hit = FRUIT_BOOK.find((f) => f.name.toLowerCase() === base) || FRUIT_BOOK.find((f) => f.name.toLowerCase() === doubled);
+  return hit ? hit.id : String(raw || "").replace(/^devil fruit:\s*/i, "").trim();
+}
+const isFruitItem = (i) => /^devil fruit:/i.test(i) || /\bno Mi\b/.test(i);
+// Mutates p: every fruit item gets its stored name, and nobody holds two of one fruit (or one they ate).
+export function tidyFruits(p) {
+  const seen = new Set([p.fruit, ...(p.extraFruits || [])].filter(Boolean).map((f) => fruitId(f)));
+  p.items = p.items.filter((i) => {
+    if (!isFruitItem(i)) return true;
+    const id = fruitId(i);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  }).map((i) => (isFruitItem(i) ? `Devil Fruit: ${fruitId(i)}` : i));
+  return p;
+}
+export const hasFruit = (p, id) => [p.fruit, ...(p.extraFruits || []), ...p.items.filter(isFruitItem)].some((f) => f && fruitId(f) === id);
+
 // Starting island per origin sea.
 const ORIGIN_START = {
   east: "dawn", north: "spidermiles", west: "ilusia", south: "baterilla",
@@ -387,6 +420,7 @@ export function migrate(raw) {
   for (const k of ["relations", "factions", "recruitTries", "fates", "enroute"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
   s.slotId = typeof s.slotId === "string" ? s.slotId : "";
+  tidyFruits(s.player);
   s.version = SAVE_VERSION;
   return s;
 }
@@ -509,6 +543,7 @@ export function applyResult(state, result, actionText) {
 
   // Known items get their catalog name ("medical kit" → "Medical Kit") so they work; each loss takes one.
   p.items.push(...strList(result.items_gained).map((x) => (/^treasure map$/i.test(x.trim()) ? newMap(s) : itemDef(x)?.name || x.slice(0, 80))));
+  tidyFruits(p);
   for (const x of strList(result.items_lost)) {
     const i = p.items.findIndex((it) => it.toLowerCase() === (itemDef(x)?.name || x).toLowerCase());
     if (i >= 0) p.items.splice(i, 1);

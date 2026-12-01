@@ -2062,3 +2062,18 @@ test("a Devil Fruit user who dies near you reincarnates into the ordinary fruit 
   const away = { ...kill(ready), location: "enies" };
   assert.ok(!applyResult(away, { narration: "x", day_advance: 2 }, "a").player.items.includes("Devil Fruit: Kage Kage no Mi"));
 });
+
+test("Devil Fruits: one of each, proper names, and a codex of them all", async () => {
+  const { tidyFruits, fruitId, hasFruit, FRUIT_BOOK } = await import("./state.js");
+  const p = tidyFruits({ fruit: "Ope Ope no Mi", extraFruits: [], items: ["Meat on the Bone", "Tetsu Tetsu no Mi", "Devil Fruit: Tetsu Tetsu no Mi", "Inu Inu no Mi, Model: Fenrir", "Devil Fruit: Inu Inu no Mi, Model: Fenrir",
+    "Devil Fruit: Shio Shio no Mi", "Devil Fruit: Shio Shio no Mi", "Devil Fruit: Nami Kusa no Mi", "Devil Fruit: Ope Ope no Mi", "Devil Fruit: Mystery Mystery no Mi"] });
+  assert.deepEqual(p.items, ["Meat on the Bone", "Devil Fruit: Tetsu Tetsu no Mi (Paramecia: iron chains)", "Devil Fruit: Inu Inu no Mi, Model: Fenrir (Mythical Zoan)",
+    "Devil Fruit: Shio Shio no Mi (Paramecia: salt manipulation)", "Devil Fruit: Nami Nami no Mi (Paramecia: create waves on land)", "Devil Fruit: Mystery Mystery no Mi"]);
+  assert.equal(fruitId("Jiki Jiki no Mi (Paramecia: magnetism of others' blood)"), "Jiki Jiki no Mi", "one page per fruit");
+  assert.equal(new Set(FRUIT_BOOK.map((f) => f.id)).size, FRUIT_BOOK.length);
+  assert.ok(hasFruit(p, "Ope Ope no Mi") && hasFruit(p, "Kusa Kusa no Mi (Paramecia: grow plants)") === false);
+  // The story can't hand over a second copy.
+  const s = migrate(newGame({ ...randomCharacter(), fruit: "" }));
+  const twice = applyResult(applyResult(s, { narration: "x", items_gained: ["Devil Fruit: Hari Hari no Mi"] }, "a"), { narration: "x", items_gained: ["Hari Hari no Mi"] }, "a");
+  assert.equal(twice.player.items.filter((i) => i.includes("Hari Hari")).length, 1);
+});

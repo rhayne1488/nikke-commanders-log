@@ -19,7 +19,7 @@ import { LOOK, SPRITE_H, SPRITE_W, cleanLook, shipPaths } from "./sprites.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
-  rollStats, spendStatPoint, statMod, xpToNext,
+  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit,
   answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
@@ -602,15 +602,66 @@ function Codex({ state, act, busy, onFight }) {
           {state.factions[id] ? <p className="op-muted">Your standing: {state.factions[id]}</p> : null}
           <p className="op-muted">{rosterFor(state.era).filter((c) => c.faction === id).map((c) => c.name).join(", ")}</p></div>
       ))}
-      {tab === "fruits" && CANON_FRUITS.map(([n, type, owner, power]) => (
-        <div key={n} className="op-card"><b>{n}</b> <span className="op-muted">· {type}</span><p>{power}</p><p className="op-muted">Canon user: {owner}</p></div>
-      ))}
+      {tab === "fruits" && <FruitCodex player={state.player} />}
       {tab === "locations" && Object.values(LOCATIONS).map((l) => (
         <div key={l.id} className="op-card"><b>{l.name}</b> <span className="op-muted">· {SEAS[l.sea].name}</span><p>{l.desc}</p></div>
       ))}
       {tab === "history" && HISTORY.map(([when, what], i) => (
         <div key={i} className="op-card"><b>{when}</b><p>{what}</p></div>
       ))}
+    </div>
+  );
+}
+
+// The Devil Fruit Codex: a book, one fruit per page. Fruits you hold or ate are marked collected.
+function FruitCodex({ player: p }) {
+  const ownedIds = [...new Set([p.fruit, ...(p.extraFruits || []), ...p.items.filter((i) => i.startsWith("Devil Fruit: "))].filter(Boolean).map(fruitId))];
+  // Fruits you found that the codex has no record of still get a page.
+  const pages = [...FRUIT_BOOK, ...ownedIds.filter((id) => !FRUIT_BOOK.some((f) => f.id === id)).map((id) => ({ id, name: id, type: "", owner: "", power: "No record in the codex — known only from your own travels." }))];
+  const [only, setOnly] = useState(false);
+  const [at, setAt] = useState(0);
+  const [dir, setDir] = useState(1);
+  const swipe = useRef(null);
+  const list = only ? pages.filter((f) => hasFruit(p, f.id)) : pages;
+  const i = Math.min(at, Math.max(0, list.length - 1));
+  const f = list[i];
+  const turn = (to) => { if (to < 0 || to >= list.length || to === i) return; setDir(to > i ? 1 : -1); setAt(to); };
+  const got = pages.filter((x) => hasFruit(p, x.id)).length;
+  const eaten = f && [p.fruit, ...(p.extraFruits || [])].some((x) => x && fruitId(x) === f.id);
+  return (
+    <div className="op-book">
+      <div className="op-book-head">
+        <b><Sym name="fruit" /> Devil Fruit Codex</b>
+        <span className="op-muted op-num">{got} / {pages.length} collected</span>
+        <label className="op-muted"><input type="checkbox" checked={only} onChange={(e) => { setOnly(e.target.checked); setAt(0); }} /> Collected only</label>
+      </div>
+      {!f ? <p className="op-muted">You haven't collected any Devil Fruits yet.</p> : (
+        <div className="op-book-cover" tabIndex={0} aria-label="Devil Fruit Codex. Use the arrow keys to turn pages."
+          onKeyDown={(e) => { if (e.key === "ArrowRight") turn(i + 1); if (e.key === "ArrowLeft") turn(i - 1); }}
+          onTouchStart={(e) => { swipe.current = e.touches[0].clientX; }}
+          onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - (swipe.current ?? e.changedTouches[0].clientX); if (Math.abs(dx) > 50) turn(dx < 0 ? i + 1 : i - 1); swipe.current = null; }}>
+          <article key={f.id} className={`op-book-page ${dir > 0 ? "op-turn-next" : "op-turn-prev"}`} aria-live="polite">
+            <div className="op-book-pic">
+              <WikiPhoto name={f.name} alt={f.name} className="op-book-img" fallback={<Sym name="fruit" />} />
+            </div>
+            <h3>{f.name}</h3>
+            {f.type && <p className="op-muted">{f.type}</p>}
+            <p>{f.power}</p>
+            {f.owner && <p className="op-muted">Known user: {f.owner}</p>}
+            <p className={`op-book-stamp ${hasFruit(p, f.id) ? "op-got" : ""}`}>{eaten ? "Collected — you ate it" : hasFruit(p, f.id) ? "Collected — in your items" : "Not collected"}</p>
+            <p className="op-book-folio op-num op-muted">Page {i + 1} of {list.length}</p>
+          </article>
+        </div>
+      )}
+      {f && (
+        <div className="op-book-nav">
+          <button disabled={i === 0} onClick={() => turn(i - 1)} aria-label="Previous page">‹ Prev</button>
+          <select aria-label="Go to page" value={i} onChange={(e) => turn(Number(e.target.value))}>
+            {list.map((x, n) => <option key={x.id} value={n}>{hasFruit(p, x.id) ? "✓ " : ""}{x.name}</option>)}
+          </select>
+          <button disabled={i >= list.length - 1} onClick={() => turn(i + 1)} aria-label="Next page">Next ›</button>
+        </div>
+      )}
     </div>
   );
 }

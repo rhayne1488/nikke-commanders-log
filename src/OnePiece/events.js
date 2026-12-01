@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
-import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
+import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -256,7 +256,8 @@ export function applyEventResult(state, result) {
   const found = str(result?.fruit_found, 80);
   if (found) {
     s.fruitRumors = s.fruitRumors.filter((r) => r.fruit !== found);
-    if (!s.player.items.includes(`Devil Fruit: ${found}`)) s.player.items.push(`Devil Fruit: ${found}`);
+    s.player.items.push(`Devil Fruit: ${found}`);
+    tidyFruits(s.player); // its proper name, and never a second copy
   }
   const lost = str(result?.fruit_lost, 80);
   const rumor = s.fruitRumors.find((r) => r.fruit === lost);
