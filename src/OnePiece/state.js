@@ -423,6 +423,7 @@ export function importSave(text, store = ls()) {
 // coerce types, clamp numbers, ignore unknown locations.
 export function applyResult(state, result, actionText) {
   const s = structuredClone(state);
+  typedOfferAnswer(s, String(actionText || "")); // "I refuse the Warlord seat" typed in the box counts as an answer
   const p = s.player;
   const narration = String(result?.narration || "").trim() || "_The sea is quiet…_";
 
@@ -794,8 +795,19 @@ export function pursuitEvent(state, rng = Math.random) {
   if (!rivalDone(state) && rng() < 0.05) {
     return `The player's rival ${state.rival.name} "${state.rival.epithet}" ${state.rival.seen ? "shows up again" : "appears for the first time"} — someone who keeps pace with the player's growth and wants to surpass them. Set rival_seen true.`;
   }
-  const enemies = Object.entries(state.factions).filter(([, v]) => v <= -40).sort((a, b) => a[1] - b[1]);
-  if (enemies.length && rng() < 0.06) return `Agents of the ${FACTIONS[enemies[0][0]].name} have tracked the player down seeking payback.`;
+  // Payback from a faction you've hurt: at most every 3 weeks per faction. Cipher Pol and the
+  // Government's other elites are busy with their own missions: they only come once you're a
+  // world-level threat (฿1B+), at most every 2 months, and the GM is told to send Marines otherwise.
+  const elite = new Set(["cp", "worldgov", "celestial", "knights"]);
+  const last = state.lastPayback || {};
+  const enemies = Object.entries(state.factions).filter(([f, v]) => v <= -40
+    && (!elite.has(f) || state.player.bounty >= 1e9)
+    && !(state.day - (last[f] ?? -999) < (elite.has(f) ? 60 : 21))).sort((a, b) => a[1] - b[1]);
+  if (enemies.length && rng() < 0.06) {
+    const f = enemies[0][0];
+    state.lastPayback = { ...last, [f]: state.day };
+    return `Agents of the ${FACTIONS[f].name} have tracked the player down seeking payback.`;
+  }
   const b = state.player.bounty;
   // Rare: about 1 turn in 20 at 8M, 1 in 10 at 1B.
   if (!isWorldGov(state) && !isWarlord(state) && !wgTruce(state) && b > 0 && rng() < clamp(Math.log10(b) / 40 - 0.12, 0, 0.12)) {
@@ -1229,24 +1241,41 @@ export function claimSeats(s, defeated) {
 }
 
 // The World Government courts strong pirates with a Warlord seat (only in eras that have them).
+// Warlords still holding their seat: the dead and the captured have lost it.
+const liveWarlords = (s) => s.seats.warlord.filter((n) => !["dead", "captured"].includes(s.fates?.[n]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[n]));
+// The Government only recruits when a seat is open (a Warlord fell, died, was captured or stripped).
 export function warlordOfferDue(s, rng = Math.random) {
   if (!WARLORD_ERAS.has(s.era) || isWorldGov(s) || isWarlord(s) || s.warlordOffer || s.player.bounty < 100000000) return false;
   if (s.warlordRefused != null && s.day - s.warlordRefused < 60) return false; // they wait after a refusal
-  return rng() < (s.seats.warlord.length < 7 ? 0.25 : 0.1);
+  if (liveWarlords(s).length >= 7) return false;
+  return rng() < 0.25;
 }
 export function answerWarlordOffer(state, accept) {
   const s = structuredClone(state);
+  answerOffer(s, accept);
+  return s;
+}
+// Mutating version, also used when the player answers in their own words.
+function answerOffer(s, accept) {
   s.warlordOffer = null;
   if (!accept) {
     s.warlordRefused = s.day;
     s.news.push({ day: s.day, text: `${s.player.name} turns down a seat among the Seven Warlords!` });
-    return s;
+    return;
   }
-  if (s.seats.warlord.length >= 7) s.seats.warlord.shift(); // the Government drops its least useful Warlord
+  s.seats.warlord = liveWarlords(s).slice(0, 6); // you take an empty seat
   s.seats.warlord.push(s.player.name);
   s.news.push({ day: s.day, text: `${s.player.name.toUpperCase()} JOINS THE SEVEN WARLORDS OF THE SEA! Bounty frozen.` });
   s.deeds.push({ day: s.day, text: "Accepted a seat among the Seven Warlords of the Sea", kind: "allied", targets: [], notoriety: 3, location: s.location });
-  return s;
+}
+// Answering the Warlord offer by typing: it has to mention the offer and say yes or no.
+const OFFER_WORDS = /warlord|offer|seat|title|government|envoy/i;
+const REFUSE_WORDS = /\b(refuse|decline|reject|turn(ing)? (it|that|this|them|the offer|their offer)? ?down|no thanks|not interested|never)\b/i;
+const ACCEPT_WORDS = /\b(accept|agree|i'?ll take|take the (seat|title|offer)|become a warlord|join the (seven )?warlords)\b/i;
+function typedOfferAnswer(s, text) {
+  if (!s.warlordOffer || !OFFER_WORDS.test(text)) return;
+  if (REFUSE_WORDS.test(text)) answerOffer(s, false);
+  else if (ACCEPT_WORDS.test(text)) answerOffer(s, true);
 }
 
 // ── Crew growth: crewmates have their own power, Haki and style, and the captain can train them. ──

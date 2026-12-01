@@ -699,7 +699,12 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
     inputRef.current?.focus();
   };
   const nearby = rosterFor(state.era).filter((c) => whereOf(state, c) === state.location && !state.present.includes(c.name) && !state.crew.some((m) => m.name === c.name));
-  const present = state.present.map((n) => findCharacter(n, state.era) || { name: n, epithet: "", faction: "independent", loc: state.location, bounty: 0, power: 0, personality: "Not in the codex.", abilities: "" });
+  // Crewmates show their trained power, not the codex's starting value.
+  const present = state.present.map((n) => {
+    const c = findCharacter(n, state.era) || { name: n, epithet: "", faction: "independent", loc: state.location, bounty: 0, power: 0, personality: "Not in the codex.", abilities: "" };
+    const m = state.crew.find((x) => x.name === n);
+    return m ? { ...c, power: m.power ?? c.power } : c;
+  });
   const sel = LOCATIONS[selectedLoc];
   const selCard = sel && (
     <div className="op-card">

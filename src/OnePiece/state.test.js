@@ -999,8 +999,10 @@ test("titles: beat an Emperor to take their seat; Marines take Admiral seats; Wa
   // Warlords exist only in some eras; a 100M+ pirate may be offered a seat; bounty freezes.
   const rookieEra = { ...newGame({ ...randomCharacter(), era: "romance", affiliation: "Rookie Pirate (own crew)" }), player: { ...newGame(randomCharacter()).player, bounty: 150e6 } };
   assert.equal(warlordOfferDue({ ...rookieEra, era: "present", seats: { ...rookieEra.seats } }, () => 0), false, "abolished in 1524");
-  assert.equal(warlordOfferDue(rookieEra, () => 0), true);
-  const warlord = answerWarlordOffer(rookieEra, true);
+  assert.equal(warlordOfferDue(rookieEra, () => 0), false, "all seven seats are filled");
+  const opening = { ...rookieEra, fates: { "Gecko Moria": { status: "captured", day: 1 } } };
+  assert.equal(warlordOfferDue(opening, () => 0), true, "a captured Warlord opens a seat");
+  const warlord = answerWarlordOffer(opening, true);
   assert.ok(isWarlord(warlord) && warlord.seats.warlord.length === 7);
   assert.equal(applyResult(warlord, { narration: "x", bounty: 900e6 }, "a").player.bounty, 150e6, "bounty frozen");
   assert.equal(isWarlord(applyResult(warlord, { narration: "x", warlord_revoked: true }, "a")), false);
@@ -1728,4 +1730,28 @@ test("train until a target, crew gear, honing, loot from famous foes, and no cre
   assert.ok(won.player.items.includes("Yoru"));
   // "None" isn't a crew name.
   assert.equal(applyResult(s, { narration: "x", crew_name: "None" }, "a").crewName, "");
+});
+
+test("Warlord offers need an open seat and typed answers count; Cipher Pol isn't sent every week", async () => {
+  const { warlordOfferDue, pursuitEvent } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", era: "timeskip" }));
+  s.player.bounty = 3e8;
+  assert.equal(s.seats.warlord.length, 7);
+  assert.equal(warlordOfferDue(s, () => 0), false, "all seven seats filled: no offer");
+  const dead = { ...s, fates: { [s.seats.warlord[0]]: { status: "dead", day: 1 } } };
+  assert.equal(warlordOfferDue(dead, () => 0), true, "a Warlord died: a seat is open");
+  // Refusing in your own words clears the offer.
+  const offered = { ...dead, warlordOffer: 1 };
+  const no = applyResult(offered, { narration: "x" }, "I refuse the Government's Warlord offer.");
+  assert.equal(no.warlordOffer, null);
+  assert.equal(no.warlordRefused, offered.day);
+  assert.equal(applyResult(offered, { narration: "x" }, "I accept Nami's challenge.").warlordOffer, 1, "unrelated 'accept' doesn't answer it");
+  const yes = applyResult(offered, { narration: "x" }, "I accept the seat among the Warlords.");
+  assert.ok(yes.seats.warlord.includes(s.player.name) && !yes.seats.warlord.includes(s.seats.warlord[0]), "takes the dead Warlord's seat");
+  // Cipher Pol payback: not below ฿1B, and not again within 60 days.
+  const hated = { ...s, rival: null, factions: { cp: -80 }, player: { ...s.player, bounty: 5e8 } };
+  assert.ok(!/Cipher/.test(pursuitEvent(structuredClone(hated), () => 0.01)), "not a world-level threat yet");
+  const big = structuredClone({ ...hated, player: { ...hated.player, bounty: 2e9 } });
+  assert.match(pursuitEvent(big, () => 0.01), /Cipher/);
+  assert.ok(!/Cipher/.test(pursuitEvent(big, () => 0.01)), "cooldown after a visit");
 });
