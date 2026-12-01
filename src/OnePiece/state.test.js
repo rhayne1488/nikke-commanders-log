@@ -1632,6 +1632,7 @@ test("inventory: stacks, use, equip/unequip, sell, drop, fight items, and story 
   const { combatRound } = await import("./combat.js");
   const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", fruit: "" }));
   s.player.items = []; s.player.gear = {}; s.player.berries = 1e8; s.player.hp = 10;
+  s.location = "water7"; // has a market
   const got = applyResult(s, { narration: "x", items_gained: ["medical kit", "Medical Kit", "Gold Bar", "Old Map"] }, "a");
   assert.deepEqual(got.player.items, ["Medical Kit", "Medical Kit", "Gold Bar", "Old Map"]);
   assert.equal(applyResult(got, { narration: "x", items_lost: ["Medical Kit"] }, "a").player.items.filter((i) => i === "Medical Kit").length, 1, "a loss takes one");
