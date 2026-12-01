@@ -1630,7 +1630,7 @@ test("defying the World Government raises your bounty even without a fight", asy
   marine.allegiance = { faction: "marines", rank: "Captain", captain: "", merit: 0 };
   const m = applyResult(marine, { narration: "x", deeds: [{ text: "Secretly sabotaged a Marine base", kind: "other", notoriety: 2 }] }, "a");
   assert.equal(m.player.bounty, 0);
-  assert.ok(m.hiddenBounty >= 50000000, "a Marine's sabotage goes on the hidden record");
+  assert.ok(m.hiddenBounty >= 30000000, "a Marine's sabotage goes on the hidden record");
 });
 
 test("inventory: stacks, use, equip/unequip, sell, drop, fight items, and story items get catalog names", async () => {
@@ -1851,4 +1851,26 @@ test("the dead don't fight again: a killed foe can't be the GM's next opponent, 
   const led = applyResult(s, { narration: "x", combat_start: { name: "Galdino", power: 25, others: [{ name: "Marianne", power: 20 }, { name: "Some Thug", power: 10 }] } }, "a").pendingCombat;
   assert.equal(led.name, "Some Thug", "a living fighter takes the lead");
   assert.equal(led.others, undefined);
+});
+
+test("a big bounty isn't re-rated for small things: lesser fights and crimes fade, one Enies Lobby at a time", async () => {
+  const { crimeBounty, victoryBounty } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }));
+  s.allegiance = { faction: "own", rank: "Captain", captain: "", merit: 0 };
+  const at = (bounty) => ({ ...s, player: { ...s.player, bounty } });
+  const papers = [{ text: "Sank a Marine warship", kind: "other", notoriety: 2 }];
+  assert.equal(crimeBounty(at(0), papers).add, 30000000);
+  assert.ok(crimeBounty(at(9e8), papers).add <= 3000000, "almost nothing at 900M");
+  assert.equal(crimeBounty(at(1e9), [{ text: "Insulted a Marine", kind: "insulted", notoriety: 1 }]).add, 0);
+  // Several crimes in one turn: only the worst counts.
+  assert.equal(crimeBounty(at(0), [...papers, ...papers, ...papers]).add, 30000000);
+  // World-shaking still matters at 1B, but only once per 10 days.
+  const big = [{ text: "Burned the World Government flag at Enies Lobby", kind: "other", notoriety: 3 }];
+  assert.equal(crimeBounty(at(1e9), big).add, 170000000);
+  const after = applyResult(at(1e9), { narration: "x", deeds: big }, "a");
+  assert.ok(after.player.bounty > 1e9 && after.lastBigCrime === s.day);
+  assert.ok(crimeBounty(after, big).add < 3000000, "a second one right after counts as a papers-level crime");
+  // Beating Baroque Works at ฿1B: worth nothing; beating them as a rookie: worth something.
+  assert.equal(victoryBounty(at(1e9), "Daz Bonez", 55, 70), 0);
+  assert.ok(victoryBounty(at(1e7), "Daz Bonez", 55, 50) > 0);
 });

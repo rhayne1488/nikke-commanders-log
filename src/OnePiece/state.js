@@ -455,6 +455,7 @@ export function applyResult(state, result, actionText) {
   // Crimes against the Government raise it even when the AI forgets to; when it does raise it, the
   // bigger of the two wins (no double count).
   const crime = crimeBounty(s, result.deeds);
+  if (crime.big && crime.add > 0) s.lastBigCrime = s.day;
   const aiBounty = result.bounty !== undefined && result.bounty !== "" ? num(result.bounty) : 0;
   // Marines and other World Government agents earn merit, never bounties (unless they defect).
   if ((aiBounty > 0 || crime.add > 0) && !isWarlord(s) && !isWorldGov(s)) {
@@ -1584,27 +1585,37 @@ export function victoryBounty(s, foe, foePower, myPower, cur = s.player.bounty) 
   const fameB = findCharacter(foe, s.era)?.bounty || 0;
   const gap = foePower - myPower;
   const base = foePower * foePower * 8000; // power 30 ≈ 7M, 50 ≈ 20M, 80 ≈ 51M
+  // Someone worth under a tenth of your bounty doesn't move it (a ฿1B pirate beating Mr. 1 at ฿75M).
+  if (Math.max(fameB, base * 3) < cur * 0.1) return 0;
   if (gap <= -15) return Math.round(fameB * 0.05);
   return Math.round(Math.max(base + fameB * 0.15, fameB * 0.7 - cur));
 }
 // Defying or hindering the World Government (robbing, insulting, freeing its prisoners or slaves, saving
-// people from it, sabotage...) is a crime with a price: about 10M for a minor one, 50M for one in the
-// papers, 150M+ for an Enies Lobby (plus a share of the current bounty, so it still matters later on).
+// people from it, sabotage...) is a crime with a price. Only the worst crime of a turn counts, and the
+// bigger your bounty the less small crimes matter (canon: a billion-berry pirate isn't re-rated for
+// a brawl with Marines):
+//   local (1): ฿5M, nothing once you're past ฿100M
+//   in the papers (2): ฿30M, fading to nothing at ฿1B
+//   world-shaking (3, an Enies Lobby): ฿120M + 5% of your bounty, at most once every 10 days
 // Defeats are left out: winning a fight already pays.
+const CRIME_BASE = [0, 5e6, 3e7, 1.2e8];
+const CRIME_FADE = [0, 1e8, 1e9, Infinity];
 const WG_WORDS = /\b(marines?|navy|world government|government|celestial dragons?|tenryuubito|cipher pol|cp-?\d+|impel down|enies lobby|mary geoise|marineford|admirals?|vice[- ]admirals?|five elders|gorosei|holy knights?|god's knights?|pacifistas?|seraphim)\b/i;
 const NOT_CRIMES = new Set(["defeated", "lost_to", "spared", "helped", "allied", "trained_with", "recruited"]);
 export function crimeBounty(s, deeds) {
-  let add = 0, why = "";
+  const b = s.player.bounty;
+  let best = { add: 0, why: "", big: false };
   for (const d of Array.isArray(deeds) ? deeds : []) {
     const text = str(d?.text, 200);
-    const n = clamp(Math.round(num(d?.notoriety)), 0, 3);
+    let n = clamp(Math.round(num(d?.notoriety)), 0, 3);
     if (!text || !n || NOT_CRIMES.has(d.kind)) continue;
     const vsWG = WG_WORDS.test(text) || strList(d.targets).some((t) => WG_SIDE.has(findCharacter(t, s.era)?.faction));
     if (!vsWG) continue;
-    add += [0, 1e7, 5e7, 1.5e8][n] + s.player.bounty * [0, 0.02, 0.08, 0.2][n];
-    why ||= text.slice(0, 90);
+    if (n === 3 && s.lastBigCrime != null && s.day - s.lastBigCrime < 10) n = 2; // one Enies Lobby at a time
+    const add = Math.round(CRIME_BASE[n] * clamp(1 - b / CRIME_FADE[n], 0, 1) + (n === 3 ? b * 0.05 : 0));
+    if (add > best.add) best = { add, why: text.slice(0, 90), big: n === 3 };
   }
-  return { add: Math.round(add), why };
+  return best;
 }
 const logBounty = (s, from, to, why) => { s.bountyLog = [...(s.bountyLog || []), { day: s.day, from, to, why: String(why || "").slice(0, 90) }].slice(-12); };
 export function raiseBounty(s, to, why = "") {
