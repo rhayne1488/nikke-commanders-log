@@ -264,13 +264,17 @@ function exportSave(state) {
 }
 
 // A story entry. Raw AI replies that failed to parse back then get an "apply" button.
+// Story text, manga-style: a paragraph with spoken lines becomes a speech bubble.
+const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map(textOf).join("") : c?.props ? textOf(c.props.children) : "");
+const MD = { p: ({ children }) => <p className={/["“]/.test(textOf(children)) ? "op-say" : undefined}>{children}</p> };
+
 function GmEntry({ text, busy, onApply }) {
   const raw = rawReplyOf(text);
-  if (!raw) return <ReactMarkdown>{text}</ReactMarkdown>;
+  if (!raw) return <ReactMarkdown components={MD}>{text}</ReactMarkdown>;
   return (
     <div className="op-card op-alert">
       <p className="op-muted"><small>This turn's reply came back garbled, so its changes were never applied.</small></p>
-      <ReactMarkdown>{raw.narration}</ReactMarkdown>
+      <ReactMarkdown components={MD}>{raw.narration}</ReactMarkdown>
       <button disabled={busy} onClick={() => onApply(raw)}>Apply Missed Changes</button>
     </div>
   );
@@ -336,10 +340,10 @@ function StoryScene({ text, state, setState }) {
   const [i, setI] = useState(0);
   const [all, setAll] = useState(false);
   const [picking, setPicking] = useState("");
-  if (beats.length < 2) return <ReactMarkdown>{text}</ReactMarkdown>;
+  if (beats.length < 2) return <ReactMarkdown components={MD}>{text}</ReactMarkdown>;
   if (all) return (
     <>
-      <ReactMarkdown>{text}</ReactMarkdown>
+      <ReactMarkdown components={MD}>{text}</ReactMarkdown>
       <div className="op-row op-vn-ctrl"><button onClick={() => setAll(false)}>Scene View</button></div>
     </>
   );
@@ -379,7 +383,7 @@ function StoryScene({ text, state, setState }) {
           : hasPortrait(face)
           ? <DrawnPortrait key={face} name={face} mood={moodOf(beats[i])} className="op-vn-face" />
           : <WikiPhoto key={face} name={face} alt={face} className="op-vn-face op-vn-photo" fallback={<PixelSprite name={face} className="op-vn-face op-vn-face-sprite" />} />)}
-        <div><ReactMarkdown>{beats[i]}</ReactMarkdown></div>
+        <div><ReactMarkdown components={MD}>{beats[i]}</ReactMarkdown></div>
       </div>
       <div className="op-row op-vn-ctrl">
         <span className="op-muted op-num" aria-live="polite">{i + 1} / {beats.length}</span>
@@ -1014,7 +1018,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
       </aside>
 
       <main className="op-panel op-story">
-        <div className="op-location"><Sym name="logpose" /> {loc?.name} <span className="op-muted">· {SEAS[loc?.sea]?.name}{controlOf(state, state.location) && ` · ruled by ${controlOf(state, state.location) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, state.location)]?.name}`}</span></div>
+        <div className="op-location"><Sym name="logpose" /> {loc?.name} <span className="op-day op-num">Day {state.day}</span> <span className="op-muted">{SEAS[loc?.sea]?.name}{controlOf(state, state.location) && ` · ruled by ${controlOf(state, state.location) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, state.location)]?.name}`}</span></div>
         {marineHeat(state).level !== "none" && (
           <p className={`op-heat op-heat-${marineHeat(state).level}`} role="status"><small><Sym name="gull" /> Marine attention here: {marineHeat(state).level} — big acts and long stays draw them in. Leave to shake them off.</small></p>
         )}
@@ -1031,8 +1035,8 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         )}
         <div className="op-log" aria-live="polite" aria-busy={busy}>
           {state.log.map((e, i) => (e.role === "scene" ? <SceneCard key={i} entry={e} character={findCharacter(e.name, state.era)} /> : (
-            <div key={i} className={e.role === "gm" ? "op-gm" : "op-you"}>
-              {e.role !== "gm" ? <p>▶ {e.text}</p>
+            <div key={i} className={`${e.role === "gm" ? "op-gm" : "op-you"}${i === state.log.length - 1 ? " op-new" : ""}`}>
+              {e.role !== "gm" ? <p><span className="op-you-tag">{p.name.split(" ")[0]}</span>{e.text}</p>
                 : i === storyAt && !rawReplyOf(e.text) ? <StoryScene key={`${i}:${e.text.length}:${e.text.slice(0, 40)}`} text={e.text} state={state} setState={setState} />
                 : <GmEntry text={e.text} busy={busy} onApply={(parsed) => setState(applyMissedTurn(state, i, parsed))} />}
             </div>
@@ -1086,6 +1090,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </div>
         )}
         <div className="op-suggest">
+          {state.options.length > 0 && <button className="op-chip op-chip-clear" aria-label="Clear suggestions" onClick={() => setState({ ...state, options: [] })}>✕ Clear</button>}
           {state.options.map((o) => <button key={o} className="op-chip" aria-label={`Add to action: ${o}`} onClick={() => queue(o)}>+ {o}</button>)}
           <select aria-label="Add a quick action" value="" onChange={(e) => e.target.value && queue(e.target.value)}>
             <option value="">Quick action…</option>

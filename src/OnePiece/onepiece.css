@@ -446,3 +446,62 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 @keyframes op-turn-next { from { transform: rotateY(-75deg); opacity: 0.3; } to { transform: none; opacity: 1; } }
 @keyframes op-turn-prev { from { transform: rotateY(75deg); transform-origin: right center; opacity: 0.3; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .op-turn-next, .op-turn-prev { animation: none; } }
+
+/* ── One Piece look: a ship's frame around each panel, a red banner for the island, manga speech
+   bubbles for dialogue, Straw Hat red for the main action and waves rolling under it all. ── */
+.op-root::before {
+  content: ""; position: fixed; left: 0; bottom: 0; width: 200%; height: 90px; z-index: -1; pointer-events: none; opacity: 0.22;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='90'%3E%3Cpath d='M0 30 Q25 10 50 30 T100 30 T150 30 T200 30 V90 H0Z' fill='%234cc9f0'/%3E%3Cpath d='M0 55 Q25 38 50 55 T100 55 T150 55 T200 55 V90 H0Z' fill='%23023e8a'/%3E%3C/svg%3E") repeat-x bottom / 200px 90px;
+  animation: op-waves 24s linear infinite;
+}
+@keyframes op-waves { to { transform: translateX(-50%); } }
+.op-panel { border: 2px solid #6b4423; box-shadow: inset 0 0 0 1px rgba(255, 209, 102, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45); }
+.op-primary { background: linear-gradient(#e03131, #9d0208) !important; border-color: var(--op-gold) !important; color: #fff; text-shadow: 0 1px 0 #000; box-shadow: 0 3px 0 #5a0000; }
+.op-root .op-primary:hover:not(:disabled) { background: linear-gradient(#f03e3e, #b5000b) !important; }
+.op-root .op-primary:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #5a0000; }
+
+.op-location {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.45rem;
+  margin: -12px -12px 0.5rem; padding: 0.55rem 0.8rem; border-radius: 10px 10px 0 0;
+  background: linear-gradient(#a4161a, #6a040f); color: #ffe8a3; border-bottom: 3px solid var(--op-gold);
+  text-shadow: 0 1px 0 #000; letter-spacing: 0.02em;
+}
+.op-location .op-muted { color: #f3d9b1; flex-basis: 100%; font-weight: normal; }
+.op-day { margin-left: auto; font-size: 0.8rem; padding: 0 0.5rem; border: 1px solid var(--op-gold); border-radius: 99px; }
+
+.op-gm p { margin: 0 0 0.75rem; }
+.op-log .op-say {
+  position: relative; margin: 0.3rem 0.4rem 1.1rem 0; padding: 0.5rem 0.85rem;
+  background: #fdf6e3; color: #1b1b1b; border: 2px solid #111; border-radius: 20px; box-shadow: 3px 3px 0 #000;
+}
+.op-log .op-say:nth-of-type(even) { margin: 0.3rem 0 1.1rem 0.4rem; }
+.op-log .op-say::after {
+  content: ""; position: absolute; left: 24px; bottom: -9px; width: 14px; height: 14px;
+  background: #fdf6e3; border-right: 2px solid #111; border-bottom: 2px solid #111; transform: rotate(45deg);
+}
+.op-log .op-say:nth-of-type(even)::after { left: auto; right: 24px; }
+.op-log .op-say strong { color: #000; }
+.op-log .op-say a { color: #9d0208; }
+.op-you { margin: 0.4rem 0 1rem; }
+.op-log .op-you p {
+  margin: 0; padding: 0.4rem 0.75rem; color: var(--op-text); font-style: italic;
+  background: linear-gradient(90deg, rgba(214, 40, 40, 0.38), rgba(214, 40, 40, 0.05)); border-left: 4px solid #e03131; border-radius: 0 8px 8px 0;
+}
+.op-you-tag { display: block; font-style: normal; font-weight: bold; font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--op-gold); }
+.op-new { animation: op-enter 0.45s ease-out; }
+.op-new .op-say { animation: op-pop 0.35s ease-out backwards; }
+.op-new .op-say:nth-of-type(2) { animation-delay: 0.12s; }
+.op-new .op-say:nth-of-type(3) { animation-delay: 0.24s; }
+@keyframes op-enter { from { opacity: 0; transform: translateY(12px); } }
+@keyframes op-pop { from { opacity: 0; transform: scale(0.85); } }
+
+.op-root .op-chip { background: #f1e3c2; color: #3d2b1f; border: 1px dashed #8a6a3a; border-radius: 6px; }
+.op-root .op-chip:hover:not(:disabled) { background: #fff1cf; border-color: #3d2b1f; }
+.op-root .op-chip-clear { background: transparent; color: var(--op-muted); border: 1px solid var(--op-line); }
+.op-root .op-chip-clear:hover:not(:disabled) { background: #1a4a78; color: var(--op-text); }
+/* Phones: one swipeable row instead of a tall stack. */
+@media (max-width: 700px) {
+  .op-suggest { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .op-suggest > * { flex: none; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) { .op-root::before, .op-new, .op-new .op-say { animation: none; } }
