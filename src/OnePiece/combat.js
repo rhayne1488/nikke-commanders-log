@@ -361,9 +361,19 @@ export const FATES = [
   { id: "kill", label: "Finish them", status: "dead", desc: "A mortal wound: they die within a day unless someone's doctor gets to them. A Dead or Alive bounty still pays. Their crew and the world will react." },
 ];
 
-export function fateChance(state, fateId, power = state.combat.oppPower) {
+// God's Knights regenerate from any wound unless the blow is coated in Conqueror's Haki: they can be
+// beaten and captured, but only killed if you, or a crewmate fighting beside you, has Conqueror's.
+export const cantKill = (state, name) => {
+  if (findCharacter(name, state.era)?.faction !== "knights") return false;
+  const c = state.combat;
+  const fighters = [state.player, ...(c?.squad || []), ...(c?.duels || []).map((d) => state.crew.find((m) => m.name === d.crew))];
+  return !fighters.some((f) => (f?.haki?.conqueror || 0) >= 1);
+};
+
+export function fateChance(state, fateId, power = state.combat.oppPower, name = state.combat.opponent) {
   const c = state.combat;
   if (fateId === "spare") return 100;
+  if (fateId === "kill" && cantKill(state, name)) return 0;
   const gap = Math.max(0, power - (c.startPower ?? powerOf(state.player)));
   const legend = Math.max(0, power - 60);
   const help = fateId === "capture" ? (state.crew.length ? 10 : 0) + (gearBonus(state.player).cuffs ? 15 : 0) : 0;
@@ -382,7 +392,11 @@ export function decideFate(state, fateId, rng = Math.random, who = null) {
   c.fateAll ||= [];
   const pending = beatenIn(c).filter((b) => !c.fateAll.some((f) => f.name === b.name) && (!who || b.name === who));
   if (!pending.length) return state;
-  for (const b of pending) settleFate(s, c, fate, b, fateChance(state, fateId, b.power), rng);
+  // An unkillable foe is left beaten instead (the UI won't offer it, but never let it become an escape).
+  for (const b of pending) {
+    const f = fateId === "kill" && cantKill(state, b.name) ? FATES[0] : fate;
+    settleFate(s, c, f, b, fateChance(state, f.id, b.power, b.name), rng);
+  }
   if (beatenIn(c).every((b) => c.fateAll.some((f) => f.name === b.name))) c.fate = c.fateAll.find((f) => f.name === c.opponent) || c.fateAll[0];
   return s;
 }

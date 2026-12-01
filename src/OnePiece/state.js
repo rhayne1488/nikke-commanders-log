@@ -421,6 +421,8 @@ export function migrate(raw) {
   s.gameOver = s.gameOver === true;
   s.slotId = typeof s.slotId === "string" ? s.slotId : "";
   tidyFruits(s.player);
+  // A captive who later joined your crew isn't a prisoner any more.
+  for (const m of s.crew) if (s.fates[m.name]?.status === "captured") s.fates[m.name] = { ...s.fates[m.name], status: "released" };
   s.version = SAVE_VERSION;
   return s;
 }
@@ -624,6 +626,11 @@ export function applyResult(state, result, actionText) {
   for (const raw of strList(result.character_deaths)) {
     const name = canonName(raw, s.era);
     if (["dead", "dying"].includes(s.fates[name]?.status)) continue;
+    // God's Knights regenerate: only Conqueror's Haki (yours or a crewmate's) can finish one.
+    if (findCharacter(name, s.era)?.faction === "knights" && ![p, ...s.crew].some((m) => (m.haki?.conqueror || 0) >= 1)) {
+      notes.push(`_${name}'s wounds knit shut — a God's Knight can't be killed without Conqueror's Haki._`);
+      continue;
+    }
     if (s.crew.some((m) => m.name === name) || state.present.includes(name)) {
       s.fates[name] = { status: "dying", day: s.day, until: s.day + 1, by: "story", location: s.location, power: s.crew.find((m) => m.name === name)?.power ?? findCharacter(name, s.era)?.power ?? 0 };
       notes.push(`_${name} is mortally wounded — they'll die when the day passes unless a doctor treats them._`);
@@ -806,7 +813,7 @@ export const whereOf = (state, c) => (state.fates?.[c.name]?.status === "dead" ?
 export const captives = (state) => [...new Set([
   ...Object.keys(state.fates || {}).filter((n) => state.fates[n]?.status === "captured"),
   ...Object.keys(state.whereabouts || {}).filter((n) => state.whereabouts[n] === "captured" && state.fates?.[n]?.status !== "released"),
-])].filter((n) => state.whereabouts?.[n] !== "deceased");
+])].filter((n) => state.whereabouts?.[n] !== "deceased" && !state.crew?.some((m) => m.name === n));
 
 // Executing a captive is settled by the game, so the story can't forget it. A prepared fruit catches
 // a Devil Fruit user's power, as with any death nearby.

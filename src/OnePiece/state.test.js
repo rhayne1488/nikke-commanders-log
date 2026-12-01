@@ -2117,3 +2117,22 @@ test("executing a captive kills them for good and empties the cell", async () =>
   assert.ok(y.player.items.some((i) => /^Devil Fruit: Pika Pika/.test(i)), y.player.items.join());
   assert.deepEqual(ready.player.items, ["Ordinary Fruit"]);
 });
+
+test("a captive who joined the crew isn't a prisoner; God's Knights die only to Conqueror's Haki", async () => {
+  const { captives } = await import("./state.js");
+  const { startCombat, fateChance, decideFate } = await import("./combat.js");
+  const s = { ...newGame(randomCharacter()), fates: { "Nico Robin": { status: "captured", day: 3 } } };
+  const joined = { ...s, crew: [{ name: "Nico Robin", role: "Archaeologist" }] };
+  assert.deepEqual(captives(joined), []);
+  assert.equal(migrate(joined).fates["Nico Robin"].status, "released");
+
+  const won = (st) => ({ ...st, combat: { ...startCombat(st, { name: "Saint Shepherd Sommers", power: 82 }).combat, over: "won" } });
+  const plain = won(s);
+  assert.equal(fateChance(plain, "kill"), 0);
+  assert.ok(fateChance(plain, "capture") > 0, "still beatable and capturable");
+  assert.equal(decideFate(plain, "kill", () => 0).combat.fate.status, "knocked out", "a kill attempt leaves him beaten, not escaped");
+  const king = won({ ...s, player: { ...s.player, haki: { ...s.player.haki, conqueror: 1 } } });
+  assert.ok(fateChance(king, "kill") > 0);
+  assert.ok(fateChance(won({ ...s, player: { ...s.player, haki: { ...s.player.haki, conqueror: 1 } } }), "kill", 82, "Crocodile") > 0);
+  assert.ok(fateChance(plain, "kill", 40, "Crocodile") > 0, "only Knights are protected");
+});
