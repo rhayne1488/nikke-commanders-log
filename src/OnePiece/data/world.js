@@ -389,6 +389,7 @@ export const SHIP_UPGRADES = [
   { id: "burst", name: "Coup de Burst", cost: 25000000, note: "Launch the ship through the air to escape.", at: "water7" },
   { id: "seastone", name: "Seastone Keel", cost: 40000000, note: "Sea Kings can't sense the ship — cross the Calm Belt. Marine tech." },
   { id: "library", name: "Library & Map Room", cost: 3000000, note: "For navigators and archaeologists." },
+  { id: "coupdeburst", name: "Coup de Burst", cost: 25000000, note: "Blast the ship into the sky to escape any fight at sea (฿500,000 of cola a shot)." },
 ];
 
 // ── Main quest: the Road Poneglyphs that point to Laugh Tale ──
@@ -480,7 +481,8 @@ export const SHOP = [
   { id: "smoke", icon: "smoke", name: "Smoke Bomb", cost: 400000, desc: "In a fight: escape for sure.", escape: true, fight: true },
   { id: "sake", icon: "bottle", name: "Barrel of Sake", cost: 300000, desc: "Share it: +10 morale for the whole crew.", morale: 10 },
   { id: "feast", icon: "meat", name: "Crew Feast", cost: 1000000, desc: "A party on deck: +15 morale for the whole crew.", instant: true },
-  { id: "eternalpose", icon: "logpose", name: "Eternal Pose", cost: 1500000, desc: "Points forever to one island. Tell the story where you're headed." },
+  { id: "eternalpose", icon: "logpose", name: "Eternal Pose", cost: 1500000, desc: "Always points true: storms at sea can't throw you off course (+5 to navigation)." },
+  { id: "map", icon: "scroll", name: "Treasure Map", cost: 3000000, desc: "A black-market map. X marks a spot on some island — dig there for treasure." },
   { id: "cutlass", icon: "swords", name: "Fine Cutlass", cost: 1000000, desc: "Weapon: +5% damage.", slot: "weapon", dmg: 0.05 },
   { id: "wazamono", icon: "swords", name: "Wazamono-grade Sword", cost: 30000000, desc: "Weapon: +15% damage. A named blade.", slot: "weapon", dmg: 0.15 },
   { id: "owazamono", icon: "swords", name: "O Wazamono-grade Sword", cost: 150000000, desc: "Weapon: +25% damage. One of the great blades.", slot: "weapon", dmg: 0.25 },

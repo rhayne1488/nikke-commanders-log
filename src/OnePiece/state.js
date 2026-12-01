@@ -499,7 +499,7 @@ export function applyResult(state, result, actionText) {
   }
 
   // Known items get their catalog name ("medical kit" → "Medical Kit") so they work; each loss takes one.
-  p.items.push(...strList(result.items_gained).map((x) => itemDef(x)?.name || x.slice(0, 80)));
+  p.items.push(...strList(result.items_gained).map((x) => (/^treasure map$/i.test(x.trim()) ? newMap(s) : itemDef(x)?.name || x.slice(0, 80))));
   for (const x of strList(result.items_lost)) {
     const i = p.items.findIndex((it) => it.toLowerCase() === (itemDef(x)?.name || x).toLowerCase());
     if (i >= 0) p.items.splice(i, 1);
@@ -511,7 +511,7 @@ export function applyResult(state, result, actionText) {
     const name = canonName(str(m?.name, 60), s.era);
     if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
       absorbCrew(s, name);
-      s.crew.push({ name, role: str(m.role, 40) || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(findCharacter(name, s.era)?.bounty || 0, crewBountyCap(s)), ...crewStats(s, name) });
+      s.crew.push(newCrewmate(s, name, str(m.role, 40)));
     }
   }
   for (const m of Array.isArray(result.crew_changes) ? result.crew_changes : []) {
@@ -682,7 +682,10 @@ export function applyResult(state, result, actionText) {
     // Famous names fight at their real power; anyone made up is at least as strong as this sea's foes.
     const name = canonName(str(cs.name, 60), s.era);
     const canon = findCharacter(name, s.era);
-    s.pendingCombat = { name, power: canon ? canon.power : clamp(Math.max(Math.round(num(cs.power) || 20), seaFoes(s.location)[0]), 1, 100) };
+    const powerFor = (n, raw) => findCharacter(n, s.era)?.power ?? clamp(Math.max(Math.round(num(raw) || 20), seaFoes(s.location)[0]), 1, 100);
+    const others = (Array.isArray(cs.others) ? cs.others : []).map((o) => canonName(str(o?.name, 60), s.era) && { name: canonName(str(o.name, 60), s.era), power: powerFor(canonName(str(o.name, 60), s.era), o.power) })
+      .filter((o) => o && o.name !== name && s.fates[o.name]?.status !== "dead").slice(0, 6);
+    s.pendingCombat = { name, power: canon ? canon.power : powerFor(name, cs.power), ...(others.length ? { others } : {}) };
   } else delete s.pendingCombat;
 
   // Scene cards: a postcard on the first arrival at an island, a portrait on first meeting a famous name.
@@ -1054,7 +1057,7 @@ export function buyItem(state, id, qty = 1) {
   if (item.slot && (state.player.gear[item.slot] === id || state.player.items.includes(item.name))) throw new Error("You already have it.");
   let s = spend(state, item.cost * n, n > 1 ? `${n} × ${item.name}` : item.name);
   if (item.instant) for (const m of s.crew) m.morale = clamp(m.morale + 15, 0, 100);
-  else for (let k = 0; k < n; k++) s.player.items.push(item.name);
+  else for (let k = 0; k < n; k++) s.player.items.push(item.id === "map" ? newMap(s) : item.name);
   if (item.slot && !s.player.gear[item.slot]) s = equipItem(s, item.name); // first one of its kind: wear it
   s.log = [...s.log, { role: "gm", text: `_${item.instant ? `You throw a ${item.name.toLowerCase()} — the crew is in high spirits!` : `Bought: **${n > 1 ? `${n} × ` : ""}${item.name}**.`}_` }];
   return s;
@@ -1289,6 +1292,119 @@ function typedOfferAnswer(s, text) {
   if (!s.warlordOffer || !OFFER_WORDS.test(text)) return;
   if (REFUSE_WORDS.test(text)) answerOffer(s, false);
   else if (ACCEPT_WORDS.test(text)) answerOffer(s, true);
+}
+
+export const newCrewmate = (s, name, role = "") => ({ name, role: role || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(findCharacter(name, s.era)?.bounty || 0, crewBountyCap(s)), ...crewStats(s, name) });
+
+// ── Treasure maps: "Treasure Map: <island>". Dig at that island for treasure worth its sea. ──
+export const mapIsland = (item) => (String(item).match(/^Treasure Map: (.+)$/) || [])[1] || "";
+export function newMap(s, rng = Math.random) {
+  const isles = Object.keys(LOCATIONS).filter((id) => id !== "laughtale" && id !== s.location && id !== "maryGeoise");
+  return `Treasure Map: ${LOCATIONS[isles[Math.floor(rng() * isles.length)]].name}`;
+}
+export function digTreasure(state, item, rng = Math.random) {
+  const isle = mapIsland(item);
+  if (!isle || !state.player.items.includes(item)) throw new Error("No such map.");
+  if (LOCATIONS[state.location]?.name !== isle) throw new Error(`The X is on ${isle}. Sail there first.`);
+  const s = structuredClone(state);
+  s.player.items.splice(s.player.items.indexOf(item), 1);
+  const [lo, hi] = seaFoes(s.location); // richer seas, richer hoards: East Blue ฿5-20M, New World ฿45-80M
+  const berries = Math.round((lo + rng() * (hi - lo)) * 1000000);
+  s.player.berries += berries;
+  const extra = rng() < 0.25 ? TREASURE[Math.min(TREASURE.length - 1, Math.floor(rng() * TREASURE.length))].name : "";
+  if (extra) s.player.items.push(extra);
+  s.day += 1;
+  return { state: s, summary: `[TREASURE — resolved by the game] Following my map, I dug at the X on ${isle} and found ฿${berries.toLocaleString()}${extra ? ` and a ${extra}` : ""}. Narrate the dig briefly (day_advance 0, the game already used the day).` };
+}
+
+// ── Davy Back Fight: three games against a pirate crew. Each game's winner takes one of the loser's crew. ──
+export function davyBackFight(state, captain, rng = Math.random) {
+  const cap = CAPTAINS[captain];
+  if (!cap || !state.present.includes(captain)) throw new Error("Their captain has to be here to accept.");
+  if (!state.crew.length) throw new Error("You need a crew to bet.");
+  const s = structuredClone(state);
+  const foe = findCharacter(captain, s.era);
+  const theirs = () => rosterFor(s.era).filter((c) => c.faction === foe?.faction && c.name !== captain && whereOf(s, c) !== "deceased" && !s.crew.some((m) => m.name === c.name));
+  const mine = [...s.crew].sort((a, b) => (b.power || 0) - (a.power || 0));
+  const d20 = () => 1 + Math.floor(rng() * 20);
+  const games = [
+    ["Donut Race", d20() + statMod(s.player.stats.intellect) + (s.crew.some((m) => m.role === "Navigator") ? 4 : 0) + Math.floor((SHIPS.find((x) => x.id === s.ship.type)?.hull || 40) / 60), d20() + Math.floor(cap[2] / 8)],
+    ["Groggy Ring", d20() + Math.round(((mine[0]?.power || 0) + (mine[1]?.power || 0)) / 10), d20() + Math.round(cap[2] / 5)],
+    ["Combat", d20() + powerOf(s.player) / 5, d20() + (foe?.power || 30) / 5],
+  ];
+  const lines = [];
+  for (const [game, a, b] of games) {
+    if (a >= b) {
+      const pick = theirs().sort((x, y) => y.power - x.power)[0];
+      if (pick) { s.crew.push(newCrewmate(s, pick.name)); s.whereabouts[pick.name] = s.location; }
+      lines.push(`${game}: won (${a} vs ${b})${pick ? ` — I take ${pick.name}` : " — they have nobody left to give"}`);
+    } else {
+      const lost = [...s.crew].filter((m) => !m.bonded).sort((x, y) => x.loyalty - y.loyalty)[0];
+      if (lost) { s.crew = s.crew.filter((m) => m !== lost); s.whereabouts[lost.name] = s.location; }
+      lines.push(`${game}: lost (${a} vs ${b})${lost ? ` — they take ${lost.name}` : " — every crewmate is bonded to me, so they take my flag's honor instead"}`);
+    }
+  }
+  s.day += 1;
+  return { state: s, lines, summary: `[DAVY BACK FIGHT — resolved by the game] I challenged ${captain}'s ${cap[0]} to a Davy Back Fight. ${lines.join(". ")}. Crewmates taken are bound by the rules of the game. Narrate the three games with spectacle (day_advance 0).` };
+}
+
+// ── The Corrida Colosseum (Dressrosa) or a Pirates Festival: three rounds of rising opponents. ──
+export const arenaOpen = (s) => s.location === "dressrosa" || (s.bigEvent?.id === "festival" && s.bigEvent.phase !== "brewing");
+export const arenaWait = (s) => Math.max(0, (s.arenaDay ?? -999) + 30 - s.day);
+export function enterArena(state, rng = Math.random) {
+  if (!arenaOpen(state)) throw new Error("There's no tournament here.");
+  if (arenaWait(state)) throw new Error(`The next tournament is in ${arenaWait(state)} days.`);
+  const s = structuredClone(state);
+  const fee = 1000000;
+  if (s.player.berries < fee) throw new Error("The entry fee is ฿1,000,000.");
+  s.player.berries -= fee;
+  s.arenaDay = s.day;
+  const [, hi] = seaFoes(s.location);
+  const me = powerOf(s.player);
+  const lines = [];
+  let won = 0;
+  for (const foe of [hi - 10, hi, Math.min(100, hi + 10)]) {
+    const chance = clamp(Math.round(50 + (me - foe) * 4), 3, 97);
+    const ok = rng() * 100 < chance;
+    s.player.hp = Math.max(1, s.player.hp - Math.round(s.player.maxHp * (ok ? 0.15 : 0.35)));
+    lines.push(`Round ${won + 1} vs a power-${foe} fighter (${chance}%): ${ok ? "won" : "lost"}`);
+    if (!ok) break;
+    won += 1;
+  }
+  let prize = "";
+  if (won === 3) {
+    const taken = new Set([s.player.fruit, ...s.player.items]);
+    const fruit = RANDOM_FRUITS.find((f) => !taken.has(f) && !taken.has(`Devil Fruit: ${f}`));
+    if (s.location === "dressrosa" && fruit) { s.player.items.push(`Devil Fruit: ${fruit}`); prize = `the grand prize: the ${fruit}`; }
+    else { s.player.berries += 50000000; prize = "the ฿50,000,000 purse"; }
+    s.deeds.push({ day: s.day, text: `Won the ${s.location === "dressrosa" ? "Corrida Colosseum" : "Pirates Festival"} tournament`, kind: "other", targets: [], notoriety: 2, location: s.location });
+  } else if (won) { s.player.berries += won * 5000000; prize = `฿${(won * 5000000).toLocaleString()} for the rounds won`; }
+  if (won) gainXp(s, won * 60);
+  s.day += 1;
+  return { state: s, won, lines, summary: `[TOURNAMENT — resolved by the game] I entered the ${s.location === "dressrosa" ? "Corrida Colosseum" : "Pirates Festival tournament"}. ${lines.join(". ")}.${prize ? ` I won ${prize}.` : " I was knocked out of the tournament."} Narrate the bouts and the crowd (hp_change 0, day_advance 0).` };
+}
+
+// ── Two-year training: once per game, the crew splits up to train apart, then regroups. ──
+export function twoYearTraining(state) {
+  if (state.timeskipDone) throw new Error("You've already done your two years of training.");
+  const s = structuredClone(state);
+  s.timeskipDone = s.day;
+  s.day += 730;
+  const p = s.player;
+  for (let i = 0; i < 4; i++) gainXp(s, xpToNext(p.level) - p.xp);
+  for (const k of ["armament", "observation"]) p.haki[k] = Math.min(hakiCap(p.level), p.haki[k] + 1);
+  if (p.haki.conqueror >= 1) p.haki.conqueror = Math.min(hakiCap(p.level), p.haki.conqueror + 1);
+  const grew = s.crew.map((m) => {
+    const before = m.power;
+    m.power = Math.min(100, m.power + 12);
+    for (const k of ["armament", "observation"]) if (m.power >= 40) m.haki[k] = Math.min(5, (m.haki[k] || 0) + 1);
+    m.loyalty = Math.min(loyaltyRule(m.name, s.era).cap, m.loyalty + 10);
+    return `${m.name} ${before}→${m.power}`;
+  });
+  s.missions = [];
+  s.present = s.crew.map((m) => m.name);
+  s.player.hp = p.maxHp;
+  return { state: s, summary: `[TWO-YEAR TRAINING — resolved by the game] My crew split up and trained apart for two years, then regrouped as promised. I reached level ${p.level}; crew power: ${grew.join(", ") || "no crew"}. Two years have passed in the world: the GM should update what changed and how people react to how strong we've become. Narrate the reunion (day_advance 0).` };
 }
 
 // ── Crew growth: crewmates have their own power, Haki and style, and the captain can train them. ──
@@ -1732,4 +1848,15 @@ export function leaveSide(state, deserted) {
     ? `[ALLEGIANCE — resolved by the game] I desert the ${name} and betray my former comrades. I'm no longer one of them${next === "own" ? "; I lead my own crew now" : ""}. Narrate it and how they react; don't change my allegiance again.`
     : `[ALLEGIANCE — resolved by the game] I've been expelled from the ${name}; I'm no longer one of them${next === "own" ? " and lead my own crew now" : ""}. Narrate where that leaves me; don't change my allegiance again.`;
   return { state: s, summary };
+}
+
+// Coup de Burst: a ship with the upgrade blasts into the sky and escapes a fight at sea.
+export const canCoupDeBurst = (s) => !!s.pendingCombat?.atSea && s.ship.upgrades.includes("coupdeburst") && s.player.berries >= 500000;
+export function coupDeBurst(state) {
+  if (!canCoupDeBurst(state)) throw new Error("You can't burst away from this.");
+  const s = structuredClone(state);
+  const foe = s.pendingCombat.name;
+  delete s.pendingCombat;
+  s.player.berries -= 500000;
+  return { state: s, summary: `[COUP DE BURST — resolved by the game] ${foe} closed in, so I fired the Coup de Burst: the ship blasted into the sky and landed far away, leaving them behind. Narrate the escape briefly.` };
 }

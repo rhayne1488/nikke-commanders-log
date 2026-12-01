@@ -61,10 +61,10 @@ export function enemyProfile(state, name) {
 }
 
 const INTENT_TEXT = {
-  attack: () => "⚔ Getting ready to attack",
-  charge: (sig) => `⚡ Gathering power for ${sig}…`,
-  unleash: (sig) => `💥 About to unleash ${sig}! Defend to brace for it.`,
-  guard: () => "🛡 On guard — your hits will do half damage",
+  attack: () => "Getting ready to attack",
+  charge: (sig) => `Gathering power for ${sig}…`,
+  unleash: (sig) => `About to unleash ${sig}! Defend to brace for it.`,
+  guard: () => "On guard — your hits will do half damage",
 };
 export const intentText = (c) => INTENT_TEXT[c.intent]?.(c.signature) || "";
 
@@ -75,9 +75,19 @@ function nextIntent(c, rng) {
   return r < 0.6 ? "attack" : r < 0.8 && c.intent !== "unleash" ? "charge" : "guard";
 }
 
+// A side's strength: its best fighter plus a little for each other one, less the weaker they are.
+// Two 50s ≈ 58 (not 100 — that's Imu's league); a 90 with three 30s stays ≈ 90.
+export function groupPower(powers) {
+  const ps = powers.map(Number).filter((p) => p > 0).sort((a, b) => b - a);
+  if (!ps.length) return 0;
+  return clamp(Math.round(ps[0] + ps.slice(1).reduce((t, p) => t + 8 * (p / ps[0]) ** 3, 0)), 1, 100);
+}
+// A crewmate's odds in a one-on-one duel you send them to: even at equal power, ±4% per point.
+export const duelChance = (mine, theirs) => clamp(Math.round(50 + (mine - theirs) * 4), 3, 97);
+
 // Starts a fight. The chosen battle preparation is rolled first: d20 + stat modifier + half level
 // against 10 + foe power / 8. It helps on success and hurts on failure; the foe's power never changes.
-export function startCombat(state, { name, power }, tacticId = "headon", rng = Math.random) {
+export function startCombat(state, { name, power, others = [], duels = {} }, tacticId = "headon", rng = Math.random) {
   const s = structuredClone(state);
   const pw = clamp(Math.round(Number(power) || 20), 1, 100);
   const pl = s.player;
@@ -85,28 +95,47 @@ export function startCombat(state, { name, power }, tacticId = "headon", rng = M
   const profile = enemyProfile(s, name);
   const c = { opponent: name, oppPower: pw, startPower: pPow, oppHp: oppMaxHp(pw), oppMaxHp: oppMaxHp(pw), round: 1, foresight: 0, used: {}, oppHit: 0, oppHitRounds: 0, ally: null,
     signature: profile.signature, logia: profile.logia, intent: "attack",
-    log: [`⚔ ${name} (power ${pw}) squares off against you!`, ...(profile.logia && pl.haki.armament < 1 ? [`⚠ ${name} has a Logia body — your attacks will pass right through without Armament Haki.`] : [])], over: null };
-  // Your two strongest crewmates fight alongside you.
-  const crewFighters = s.crew.filter((m) => !isAway(s, m.name)).map((m) => ({ name: m.name, power: m.power ?? findCharacter(m.name, s.era)?.power ?? 20, haki: m.haki || {}, style: m.style || "", gearDmg: gearBonus(m, s.hone).dmg }))
+    log: [`${name} (power ${pw}) squares off against you!`, ...(profile.logia && pl.haki.armament < 1 ? [`${name} has a Logia body — your attacks will pass right through without Armament Haki.`] : [])], over: null };
+  // Several foes: crewmates you sent duel theirs first (dice on the power gap); everyone else waits
+  // their turn in your fight and gets hits in meanwhile.
+  const dueling = new Set();
+  c.duels = []; c.queue = []; c.downed = [];
+  for (const o of others) {
+    const op = { name: o.name, power: clamp(Math.round(Number(o.power) || 20), 1, 100) };
+    if (!op.name || op.name === name) continue;
+    const m = s.crew.find((x) => x.name === duels[op.name] && !isAway(s, x.name) && !dueling.has(x.name));
+    if (!m) { c.queue.push(op); continue; }
+    dueling.add(m.name);
+    const chance = duelChance((m.power ?? 20) + Math.round(gearBonus(m, s.hone).dmg * 20), op.power);
+    const won = rng() * 100 < chance;
+    c.duels.push({ crew: m.name, foe: op.name, power: op.power, chance, won });
+    m.morale = clamp(m.morale + (won ? 5 : -10), 0, 100);
+    c.log.push(won ? `${m.name} takes on ${op.name} (${chance}% odds) — and wins!` : `${m.name} takes on ${op.name} (${chance}% odds) — and is beaten! ${op.name} joins the fight against you.`);
+    if (!won) c.queue.push(op);
+  }
+  if (c.queue.length) c.log.push(`Also against you: ${c.queue.map((q) => `${q.name} (${q.power})`).join(", ")}. They'll get hits in while they wait their turn.`);
+  // Your two strongest crewmates (not off dueling) fight alongside you.
+  const crewFighters = s.crew.filter((m) => !isAway(s, m.name) && !dueling.has(m.name)).map((m) => ({ name: m.name, power: m.power ?? findCharacter(m.name, s.era)?.power ?? 20, haki: m.haki || {}, style: m.style || "", gearDmg: gearBonus(m, s.hone).dmg }))
     .sort((a, b) => b.power - a.power).slice(0, 2);
   // Allies standing in the scene fight beside you too.
-  const allyFighters = s.allies.filter((n) => s.present.includes(n) && n !== name && !s.crew.some((m) => m.name === n))
+  const allyFighters = s.allies.filter((n) => s.present.includes(n) && n !== name && !others.some((o) => o.name === n) && !s.crew.some((m) => m.name === n))
     .map((n) => { const a = findCharacter(n, s.era); return { name: n, power: a?.power ?? 30, haki: { armament: (a?.power ?? 0) >= 60 ? 3 : 0 }, style: "", ally: true }; }).slice(0, 1);
   // A fleet unit on escort duty sends its fighters too.
   const escort = (s.fleet || []).filter((u) => u.order === "escort").sort((a, b) => b.power - a.power)[0];
   const escortFighters = escort ? [{ name: `${escort.name} (${escort.leader})`, power: escort.power, haki: {}, style: "" }] : [];
   c.squad = [...crewFighters, ...allyFighters, ...escortFighters].map((m) => ({ ...m, hp: 30 + m.power, maxHp: 30 + m.power }));
   // Arc villains get back up: 2 phases, 3 for the truly strong.
-  if (s.arc && name === s.arc.villain) { c.phase = 1; c.phases = pw >= 60 ? 3 : 2; c.log.push(`📜 This is the arc's climax — ${name} won't go down easily.`); }
+  if (s.arc && name === s.arc.villain) { c.phase = 1; c.phases = pw >= 60 ? 3 : 2; c.log.push(`This is the arc's climax — ${name} won't go down easily.`); }
   const t = TACTICS.find((x) => x.id === tacticId && (!x.needsCrew || s.crew.length)) || TACTICS[0];
   if (t.stat) {
     const roll = d20(rng) + statMod(pl.stats[t.stat]) + Math.floor(pl.level / 2);
     const dc = 10 + Math.floor(pw / 8);
     const ok = roll >= dc;
-    const head = `🎲 ${t.label}: ${roll} vs ${dc} — ${ok ? "success!" : "failed."}`;
-    const ally = [...s.crew].sort((a, b) => (findCharacter(b.name, s.era)?.power || 20) - (findCharacter(a.name, s.era)?.power || 20))[0];
-    if (t.id === "flank" && ok) { c.ally = { name: ally.name, power: findCharacter(ally.name, s.era)?.power || 20, rounds: 3 }; c.log.push(`${head} ${ally.name} circles around to their flank.`); }
-    if (t.id === "flank" && !ok) { ally.morale = clamp(ally.morale - 10, 0, 100); c.log.push(`${head} ${ally.name} is spotted and knocked aside.`); }
+    const head = `${t.label}: ${roll} vs ${dc} — ${ok ? "success!" : "failed."}`;
+    const ally = s.crew.filter((m) => !isAway(s, m.name) && !dueling.has(m.name)).sort((a, b) => (findCharacter(b.name, s.era)?.power || 20) - (findCharacter(a.name, s.era)?.power || 20))[0];
+    if (t.id === "flank" && !ally) c.log.push(`${head} Nobody's free to flank them.`);
+    else if (t.id === "flank" && ok) { c.ally = { name: ally.name, power: findCharacter(ally.name, s.era)?.power || 20, rounds: 3 }; c.log.push(`${head} ${ally.name} circles around to their flank.`); }
+    if (t.id === "flank" && ally && !ok) { ally.morale = clamp(ally.morale - 10, 0, 100); c.log.push(`${head} ${ally.name} is spotted and knocked aside.`); }
     if (t.id === "ambush" && ok) { const d = Math.round(baseDamage(pPow) * 1.5); c.oppHp -= d; c.log.push(`${head} You strike from hiding for ${d}!`); }
     if (t.id === "ambush" && !ok) { const d = Math.round(6 + pw / 4); pl.hp = Math.max(1, pl.hp - d); c.log.push(`${head} They saw you coming and hit you for ${d}.`); }
     if (t.id === "trap" && ok) { const d = Math.round(c.oppMaxHp * 0.2); c.oppHp -= d; c.log.push(`${head} The trap springs for ${d}!`); }
@@ -174,7 +203,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     const def = d20(rng) + c.oppPower / 5;
     const hakiHit = pl.haki.armament >= 1 || tech?.source === "haki" || moveId === "conqueror";
     if (roll === 1) {
-      log.push(`🎲 Fumble! ${move.label} goes wide.`);
+      log.push(`Fumble! ${move.label} goes wide.`);
     } else if (c.logia && !hakiHit) {
       log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
     } else if (crit || atk >= def) {
@@ -186,7 +215,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       if (c.intent === "guard") dmg /= 2;
       dmg = Math.round(dmg);
       c.oppHp = Math.max(0, c.oppHp - dmg);
-      log.push(`${crit ? "🎲 CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!${shock ? ` ⚡ Electro crackles through it (+${shock}).` : ""}${will ? " 🔥 Your will refuses to break." : ""}`);
+      log.push(`${crit ? "CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!${shock ? ` Electro crackles through it (+${shock}).` : ""}${will ? " Your will refuses to break." : ""}`);
     } else {
       log.push(`${move.label} misses — ${c.opponent} is too quick.`);
     }
@@ -217,9 +246,22 @@ export function combatRound(state, moveId, rng = Math.random) {
     c.phase += 1;
     c.oppHp = Math.round(c.oppMaxHp * 0.5);
     c.enraged = (c.enraged || 0) + 1;
-    log.push(`🔥 ${c.opponent} rises again — Phase ${c.phase}! They're angrier and stronger.`);
+    log.push(`${c.opponent} rises again — Phase ${c.phase}! They're angrier and stronger.`);
   }
 
+  if (!c.over && c.oppHp <= 0 && !c.trial) {
+    log.push(`${c.opponent} goes down!`);
+    rewardWin(s, c, pPow, log);
+    c.downed = [...(c.downed || []), { name: c.opponent, power: c.oppPower }];
+    const next = c.queue?.shift();
+    if (next) {
+      // The next foe steps up; your HP carries over.
+      const prof = enemyProfile(s, next.name);
+      Object.assign(c, { opponent: next.name, oppPower: next.power, oppHp: oppMaxHp(next.power), oppMaxHp: oppMaxHp(next.power), signature: prof.signature, logia: prof.logia, intent: "attack", enraged: 0, phase: undefined, phases: undefined });
+      if (s.arc && next.name === s.arc.villain) { c.phase = 1; c.phases = next.power >= 60 ? 3 : 2; }
+      log.push(`${next.name} steps up next!${prof.logia && pl.haki.armament < 1 ? " (A Logia — you'll need Armament Haki.)" : ""}`);
+    } else c.over = "won";
+  }
   if (!c.over && c.oppHp <= 0) {
     c.over = "won";
     log.push(`${c.opponent} goes down!`);
@@ -228,25 +270,9 @@ export function combatRound(state, moveId, rng = Math.random) {
       s.training[c.trial] = 0;
       s.hakiTrial = null;
       c.fate = { choice: "trial", status: "passed", chance: 100 };
-      log.push(`✨ Trial passed! Your ${c.trial} Haki reaches level ${pl.haki[c.trial]}.`);
+      log.push(`Trial passed! Your ${c.trial} Haki reaches level ${pl.haki[c.trial]}.`);
     }
-    // Beating someone weaker teaches little; beating someone stronger teaches a lot.
-    if (!c.trial) {
-      const award = awardVictory(s, c.opponent, c.oppPower, c.startPower ?? pPow);
-      c.award = award;
-      if (award.bounty > 0) log.push(`💰 Your bounty rises by ฿${award.bounty.toLocaleString()} (now ฿${pl.bounty.toLocaleString()}).`);
-      if (award.merit) log.push(`🎖 +${award.merit} merit.`);
-      c.seats = claimSeats(s, c.opponent);
-      for (const seat of c.seats) log.push(`👑 You take ${c.opponent}'s place: ${{ emperor: "Emperor of the Sea", admiral: "Admiral", fleetAdmiral: "Fleet Admiral" }[seat]}!`);
-    }
-    const gap = c.oppPower - (c.startPower ?? pPow);
-    // Strong foes teach a lot: XP scales with their power, and every awakened Haki sharpens.
-    c.xp = c.trial ? 20 : clamp(Math.round(c.oppPower * 2 + gap * 8), 5, 600);
-    if (!c.trial && gap >= -10) {
-      const hx = clamp(15 + gap * 2, 5, 40);
-      for (const k of HAKI_KEYS) addHakiXp(s, k, hx);
-      log.push(`🌀 The fight sharpens your Haki (+${hx} training).`);
-    }
+    c.xp = 20;
     const levels = gainXp(s, c.xp);
     log.push(`+${c.xp} XP${levels ? ` — LEVEL UP! You are now level ${pl.level}.` : ""}`);
   }
@@ -292,9 +318,19 @@ export function combatRound(state, moveId, rng = Math.random) {
       dmg = Math.round(dmg);
       pl.hp = Math.max(0, pl.hp - dmg);
       if (race.flames && !burning && !c.flamesOut) { c.flamesOut = true; log.push("Your back-flames gutter out — you're no longer shielded by them."); }
-      log.push(`${roll === 20 ? "🎲 CRITICAL! " : ""}${heavy ? `${c.opponent} unleashes ${c.signature}` : `${c.opponent} hits you`} for ${dmg}${guard && heavy ? " (you braced for it)" : ""}!`);
+      log.push(`${roll === 20 ? "CRITICAL! " : ""}${heavy ? `${c.opponent} unleashes ${c.signature}` : `${c.opponent} hits you`} for ${dmg}${guard && heavy ? " (you braced for it)" : ""}!`);
     } else {
       log.push(heavy ? `${c.signature} misses you by a hair!` : dodge || obs ? `You see it coming and slip past ${c.opponent}'s attack.` : `You dodge ${c.opponent}'s attack.`);
+    }
+    // Foes waiting their turn get hits in too (half strength: they're circling, not all-in).
+    for (const q of c.queue || []) {
+      if (pl.hp <= 0) break;
+      if (obs >= 1 && q.power <= pPow - 10) continue;
+      if (d20(rng) + q.power / 5 >= d20(rng) + pPow / 5 + obs + (guard ? 3 : 0)) {
+        const d = Math.round(enemyBase(q.power) * diff.enemyDmg * gapScale(q.power - pPow) * ENEMY_DMG * 0.5);
+        pl.hp = Math.max(0, pl.hp - d);
+        log.push(`${q.name} gets a hit in for ${d}!`);
+      }
     }
     c.intent = nextIntent(c, rng);
     if (c.foresight > 0) c.foresight -= 1;
@@ -325,11 +361,11 @@ export const FATES = [
   { id: "kill", label: "Finish them", status: "dead", desc: "Permanent; a Dead or Alive bounty still pays. Their crew and the world will react." },
 ];
 
-export function fateChance(state, fateId) {
+export function fateChance(state, fateId, power = state.combat.oppPower) {
   const c = state.combat;
   if (fateId === "spare") return 100;
-  const gap = Math.max(0, c.oppPower - (c.startPower ?? powerOf(state.player)));
-  const legend = Math.max(0, c.oppPower - 60);
+  const gap = Math.max(0, power - (c.startPower ?? powerOf(state.player)));
+  const legend = Math.max(0, power - 60);
   const help = fateId === "capture" ? (state.crew.length ? 10 : 0) + (gearBonus(state.player).cuffs ? 15 : 0) : 0;
   return clamp(Math.round((fateId === "capture" ? 75 : 85) - gap * 2 - legend * 1.5 + help + difficultyOf(state).odds), 5, 95);
 }
@@ -340,32 +376,40 @@ export function decideFate(state, fateId, rng = Math.random) {
   const c = s.combat;
   const fate = FATES.find((f) => f.id === fateId);
   if (!c || c.over !== "won" || c.fate || !fate) return state;
-  const chance = fateChance(state, fateId);
+  // Everyone beaten in this fight (by you or your duelling crewmates) shares the chosen fate, each rolled.
+  const beaten = [...(c.downed?.length ? c.downed : [{ name: c.opponent, power: c.oppPower }]), ...(c.duels || []).filter((d) => d.won).map((d) => ({ name: d.foe, power: d.power }))];
+  c.fateAll = [];
+  for (const b of beaten) settleFate(s, c, fate, b, fateChance(state, fateId, b.power), rng);
+  c.fate = c.fateAll.find((f) => f.name === c.opponent) || c.fateAll[0];
+  return s;
+}
+function settleFate(s, c, fate, { name, power }, chance, rng) {
   const ok = rng() * 100 < chance;
   const status = ok ? fate.status : "escaped";
-  const name = c.opponent;
   const canon = findCharacter(name, s.era);
-  c.fate = { choice: fateId, status, chance };
+  const fateId = fate.id;
+  const rec = { name, choice: fateId, status, chance };
+  c.fateAll.push(rec);
   c.log.push({ "knocked out": `${name} lies unconscious.`, captured: `${name} is bound and captured!`, dead: `${name} will never get up again.`, escaped: `${name} breaks free and escapes, swearing revenge!` }[status]);
-  s.fates[name] = { status, day: s.day, by: fateId, location: s.location, power: c.oppPower };
+  s.fates[name] = { status, day: s.day, by: fateId, location: s.location, power };
   const deed = (text, kind, notoriety) => s.deeds.push({ day: s.day, text, kind, targets: [name], notoriety, location: s.location });
   // Posters say "Dead or Alive": capturing or killing pays the bounty, if you can claim it at a Marine
   // base (Government side, or not wanted yourself — like Zoro the bounty hunter).
   const collect = () => {
     if (!canon?.bounty || !(isWorldGov(s) || s.player.bounty === 0)) return;
-    s.player.berries += canon.bounty; c.fate.reward = canon.bounty; c.log.push(`You collect the ฿${canon.bounty.toLocaleString()} bounty.`);
+    s.player.berries += canon.bounty; rec.reward = canon.bounty; c.log.push(`You collect the ฿${canon.bounty.toLocaleString()} bounty.`);
   };
   // Spoils: a famous fighter beaten for good drops their signature weapon (once).
   const loot = LOOT[canon?.name];
   if (loot && status !== "escaped" && !(s.looted || []).includes(loot.id)) {
     s.looted = [...(s.looted || []), loot.id];
     s.player.items.push(loot.name);
-    c.fate.loot = loot.name;
-    c.log.push(`🎁 You take ${name}'s ${loot.name}! (In your Inventory: equip it or give it to a crewmate.)`);
+    rec.loot = loot.name;
+    c.log.push(`You take ${name}'s ${loot.name}! (In your Inventory: equip it or give it to a crewmate.)`);
   }
   if (status === "dead") {
     s.whereabouts[name] = "deceased";
-    deed(`Killed ${name}`, "defeated", c.oppPower >= 70 ? 3 : canon ? 2 : 1);
+    deed(`Killed ${name}`, "defeated", power >= 70 ? 3 : canon ? 2 : 1);
     if (canon && FACTIONS[canon.faction]) s.factions[canon.faction] = clamp((s.factions[canon.faction] || 0) - 40, -100, 100);
     collect();
   } else if (status === "captured") {
@@ -376,7 +420,29 @@ export function decideFate(state, fateId, rng = Math.random) {
   } else if (status === "escaped") {
     s.relations[name] = { ...(s.relations[name] || { attitude: 0, note: "", bond: "" }), attitude: clamp((s.relations[name]?.attitude || 0) - 20, -100, 100), note: "Escaped after you beat them — wants revenge" };
   }
-  return s;
+}
+
+// Rewards for one beaten foe: bounty or merit, seats, XP, Haki practice. Adds up over a group fight.
+function rewardWin(s, c, pPow, log) {
+  const pl = s.player;
+  const award = awardVictory(s, c.opponent, c.oppPower, c.startPower ?? pPow);
+  c.award = { bounty: (c.award?.bounty || 0) + (award.bounty || 0), merit: (c.award?.merit || 0) + (award.merit || 0) };
+  if (award.bounty > 0) log.push(`Your bounty rises by ฿${award.bounty.toLocaleString()} (now ฿${pl.bounty.toLocaleString()}).`);
+  if (award.merit) log.push(`+${award.merit} merit.`);
+  const seats = claimSeats(s, c.opponent);
+  c.seats = [...(c.seats || []), ...seats];
+  for (const seat of seats) log.push(`You take ${c.opponent}'s place: ${{ emperor: "Emperor of the Sea", admiral: "Admiral", fleetAdmiral: "Fleet Admiral" }[seat]}!`);
+  // Beating someone weaker teaches little; beating someone stronger teaches a lot.
+  const gap = c.oppPower - (c.startPower ?? pPow);
+  const xp = clamp(Math.round(c.oppPower * 2 + gap * 8), 5, 600);
+  c.xp = (c.xp || 0) + xp;
+  if (gap >= -10) {
+    const hx = clamp(15 + gap * 2, 5, 40);
+    for (const k of HAKI_KEYS) addHakiXp(s, k, hx);
+    log.push(`The fight sharpens your Haki (+${hx} training).`);
+  }
+  const levels = gainXp(s, xp);
+  log.push(`+${xp} XP${levels ? ` — LEVEL UP! You are now level ${pl.level}.` : ""}`);
 }
 
 // Text handed to the Game Master after the fight so it narrates consequences.
@@ -386,7 +452,7 @@ export function combatSummary(state) {
   const outcome = c.died ? `I was KILLED by ${c.opponent} — narrate my death and set game_over true`
     : { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
   const used = Object.keys(c.used || {});
-  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.award?.bounty ? ` The game already raised my bounty by ${c.award.bounty.toLocaleString()} for this win — don't add more for it.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""}${c.fate?.loot ? ` I took their ${c.fate.loot} as a spoil of war — they no longer have it.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
+  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.award?.bounty ? ` The game already raised my bounty by ${c.award.bounty.toLocaleString()} for this win — don't add more for it.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""}${c.fate?.loot ? ` I took their ${c.fate.loot} as a spoil of war — they no longer have it.` : ""} ${c.downed?.length > 1 ? ` In all I beat ${c.downed.map((d) => d.name).join(", ")} one after another.` : ""}${c.queue?.length ? ` Still standing on their side: ${c.queue.map((q) => q.name).join(", ")}.` : ""}${c.duels?.length ? ` My crewmates fought their own duels: ${c.duels.map((d) => `${d.crew} ${d.won ? "beat" : "lost to"} ${d.foe}`).join("; ")}.` : ""}${c.fateAll?.length > 1 ? ` Fates: ${c.fateAll.map((f) => `${f.name} ${f.status}`).join(", ")}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
 }
 
 // ── Haki trials: a fight against someone stronger; winning raises the Haki level. ──
@@ -401,7 +467,7 @@ export function startTrial(state) {
   const s = startCombat(state, { name: TRIALS[k], power: powerOf(state.player) + 8 }, "headon");
   s.combat.trial = k;
   s.combat.squad = []; // you face a trial alone
-  s.combat.log.push(`🧘 Pass this trial to reach ${k} Haki level ${state.player.haki[k] + 1}. Losing sends you back to training.`);
+  s.combat.log.push(`Pass this trial to reach ${k} Haki level ${state.player.haki[k] + 1}. Losing sends you back to training.`);
   return s;
 }
 

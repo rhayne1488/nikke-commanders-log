@@ -157,7 +157,7 @@ Valid bonds: ${BONDS.join(", ")} | Crew roles: ${CREW_ROLES.join(", ")} | Road P
 
 RULES:
 1. Canon characters must act exactly like themselves (personality, speech quirks, laughs, loyalties, goals). Use their real names, factions and abilities. Any named One Piece character not in the lists may also appear if it fits canon.
-2. Respect the power scale. A gap of 15+ means the weaker side almost always loses badly; Emperors, Admirals and their top officers crush rookies. Never hand out easy wins. When a real fight breaks out, DON'T resolve it in prose: set "combat_start" with the opponent's name and power (the game rolls dice). Brawls with nameless mooks can be narrated directly.
+2. Respect the power scale. A gap of 15+ means the weaker side almost always loses badly; Emperors, Admirals and their top officers crush rookies. Never hand out easy wins. When a real fight breaks out, DON'T resolve it in prose: set "combat_start" with the opponent's name and power (the game rolls dice). Several named fighters on one side go in "others" with their OWN power each — never add powers together (two power-50 fighters are not a power-100 one). Brawls with nameless mooks can be narrated directly.
 3. Recruiting is decided by the GAME'S DICE (a "[RECRUIT …]" message tells you the result) — never overrule it. Belonging to a crew is not an automatic no: people do leave their crew for a captain they trust and love, at a real cost. If the player recruits through the story instead of the button, use crew_join only when it is clearly earned.
 4. Joining others: the player may ask to join an existing crew or organization (any faction, incl. the Marines, Cipher Pol, World Government or Revolutionary Army). The leader decides in character, often after a test or trial. On acceptance use allegiance_change {faction, rank, captain}. Leaving abruptly or switching sides against former comrades is betrayal: set "betrayal": true. Whenever the player leaves, deserts, is expelled, discharged or cut off from their side, you MUST set allegiance_change that same turn, with faction "independent" (or "own" if they lead their own crew) — narration alone doesn't change it. Members receive orders and missions from superiors and earn rank through merit.
 5. Quests: characters with problems or goals may ask the player for help. A request must fit the giver's personality and canon goals (Zoro: find a legendary sword or sake; Nami: treasure or maps; Robin: Poneglyph clues; Smoker: hunt a pirate; Big Mom: sweets or a wedding). Use quests_new / quests_update ("completed" or "failed") — the game rewards trust on completion.
@@ -198,7 +198,7 @@ Reply with ONLY one valid JSON object (every key in double quotes), no other tex
   "poneglyphs_obtained": ["road poneglyph id"],
   "character_moves": [{ "name": "canon name", "location": "location id | unknown | deceased" }],
   "character_deaths": ["name"], "rival_seen": false,
-  "combat_start": { "name": "opponent", "power": 0 },
+  "combat_start": { "name": "main opponent", "power": 0, "others": [{ "name": "another fighter on their side", "power": 0 }] },
   "ancient_weapon_progress": [{ "id": "pluton | poseidon | uranus", "status": "rumored | located | claimed" }],
   "control_changes": [{ "location": "location id", "faction": "faction id | own | none" }], "warlord_revoked": false,
   "technique_learned": { "name": "string", "desc": "string" },

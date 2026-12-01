@@ -6,7 +6,7 @@ import {
   AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
-import { combatSummary, startCombat, startTrial } from "./combat.js";
+import { combatSummary, duelChance, groupPower, startCombat, startTrial } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { DrawnPortrait, PickedPhoto, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
@@ -20,7 +20,7 @@ import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downl
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -457,6 +457,35 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
   );
 }
 
+// Who else is in the fight: add anyone in the scene to their side, and send a crewmate to duel any of
+// them (rolled on the power gap before your fight; whoever your crewmate loses to joins your fight).
+function FightLineup({ state, prep, setPrep }) {
+  const candidates = state.present.filter((n) => n !== prep.name && !state.crew.some((m) => m.name === n) && !state.allies.includes(n) && state.fates[n]?.status !== "dead")
+    .map((n) => ({ name: n, power: findCharacter(n, state.era)?.power ?? 20 }));
+  const pool = [...prep.others, ...candidates.filter((c) => !prep.others.some((o) => o.name === c.name))];
+  const crew = state.crew.filter((m) => !isAway(state, m.name));
+  if (!pool.length) return null;
+  const inFight = (n) => prep.others.some((o) => o.name === n);
+  const toggle = (o) => setPrep({ ...prep, others: inFight(o.name) ? prep.others.filter((x) => x.name !== o.name) : [...prep.others, o] });
+  const assign = (foe, crewName) => setPrep({ ...prep, duels: { ...Object.fromEntries(Object.entries(prep.duels).filter(([f, m]) => f !== foe && m !== crewName)), ...(crewName ? { [foe]: crewName } : {}) } });
+  return (
+    <fieldset className="op-lineup">
+      <legend>Others on their side</legend>
+      {pool.map((o) => (
+        <div key={o.name} className="op-lineup-row">
+          <label className="op-check"><input type="checkbox" checked={inFight(o.name)} onChange={() => toggle(o)} /> {o.name} <small className="op-muted op-num">({o.power})</small></label>
+          {inFight(o.name) && crew.length > 0 && (
+            <select aria-label={`Who takes on ${o.name}`} value={prep.duels[o.name] || ""} onChange={(e) => assign(o.name, e.target.value)}>
+              <option value="">You fight them too</option>
+              {crew.map((m) => <option key={m.name} value={m.name}>{m.name} duels them ({duelChance(m.power ?? 20, o.power)}%)</option>)}
+            </select>
+          )}
+        </div>
+      ))}
+    </fieldset>
+  );
+}
+
 function CharacterCard({ c, state, act, busy, onFight }) {
   const loc = whereOf(state, c);
   const here = loc === state.location || state.present.includes(c.name);
@@ -476,6 +505,12 @@ function CharacterCard({ c, state, act, busy, onFight }) {
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
       {state.allies.includes(c.name) && <p className="op-muted"><Sym name="anchor" /> Ally</p>}
       {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{fate.status === "dead" && <Sym name="roger" /> }{fate.status === "captured" && <Sym name="chain" /> }{{ "knocked out": "You knocked them out", captured: "Captured by you", dead: "Killed by you", escaped: "Escaped from you — wants revenge", arrested: "Arrested by the Marines after you beat them", recovered: "Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
+      {here && CAPTAINS[c.name] && !isCrew && state.crew.length > 0 && !state.fates[c.name] && (
+        <button disabled={busy} title="Three games; each winner takes one of the loser's crew" onClick={() => {
+          if (!window.confirm(`Challenge the ${CAPTAINS[c.name][0]} to a Davy Back Fight? You could lose crewmates (bonded ones are safe).`)) return;
+          try { const r = davyBackFight(state, c.name); act(r.summary, r.state); } catch (e) { window.alert(e.message); }
+        }}>Davy Back Fight</button>
+      )}
       {canIntimidate(state, c.name) && (
         <button disabled={busy} title="Their captain lost to you — make the crew sail under your flag" onClick={() =>
           act(`[FLEET — resolved by the game] With ${c.name} beaten, I stand before the ${CAPTAINS[c.name][0]} and make them swear to sail under my flag. They are now a unit of my fleet. Narrate the scene.`, intimidateCrew(state, c.name))
@@ -629,15 +664,46 @@ function People({ state, act, busy }) {
   );
 }
 
+// Wanted posters: yours, your crew's, and every famous foe you've beaten (stamped with their fate).
+function PosterWall({ state }) {
+  const p = state.player;
+  const stamp = { dead: "DECEASED", captured: "CAPTURED", "knocked out": "DEFEATED", escaped: "AT LARGE" };
+  const posters = [
+    ...(p.bounty > 0 ? [{ name: p.name, bounty: p.bounty, sprite: true }] : []),
+    ...state.crew.filter((m) => m.bounty > 0).map((m) => ({ name: m.name, bounty: m.bounty })),
+    ...Object.entries(state.fates).map(([n, f]) => ({ name: n, bounty: findCharacter(n, state.era)?.bounty || 0, stamp: stamp[f.status] })).filter((x) => x.bounty > 0),
+  ];
+  if (!posters.length) return <p className="op-muted">No posters yet. Get a bounty, or beat someone who has one.</p>;
+  return (
+    <div className="op-poster-wall">
+      {posters.map((w) => (
+        <figure key={w.name} className="op-wanted">
+          <figcaption className="op-wanted-head">WANTED</figcaption>
+          <div className="op-wanted-photo">{w.sprite ? <PixelSprite person={p} name={p.name} /> : <WikiPhoto name={w.name} alt={w.name} className="op-thumb" fallback={<PixelSprite name={w.name} />} />}</div>
+          <small>DEAD OR ALIVE</small>
+          <b>{w.name}</b>
+          <span className="op-num">฿{w.bounty.toLocaleString()}</span>
+          {w.stamp && <span className={`op-stamp${w.stamp === "DECEASED" ? " op-stamp-dead" : ""}`}>{w.stamp}</span>}
+        </figure>
+      ))}
+    </div>
+  );
+}
+
 function News({ state }) {
   const fame = fameOf(state);
   return (
     <>
       <div className="op-card"><b>Fame: {fame.label}</b> <span className="op-muted op-num">({fame.score})</span><p>{fame.desc}</p></div>
-      <h3>World Economy News</h3>
-      {state.news.length ? [...state.news].reverse().map((n, i) => (
-        <div key={i} className="op-card op-paper"><small>Day {n.day}</small><p>{n.text}</p></div>
-      )) : <p className="op-muted">No headlines yet. The News Coo will find you.</p>}
+      <article className="op-frontpage">
+        <header><span>WORLD ECONOMY NEWS PAPER</span><small className="op-num">Day {state.day} · delivered by News Coo</small></header>
+        {state.news.length ? <>
+          <h3 className="op-headline">{state.news.at(-1).text}</h3>
+          <div className="op-columns">{[...state.news].reverse().slice(1).map((n, i) => (
+            <p key={i}><small className="op-num">Day {n.day}</small> {n.text}</p>
+          ))}</div>
+        </> : <p className="op-muted">No headlines yet. The News Coo will find you.</p>}
+      </article>
       <h3>Your Deeds</h3>
       {state.deeds.length ? (
         <ul className="op-journal">{[...state.deeds].reverse().map((d, i) => (
@@ -686,7 +752,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   useEffect(() => { logEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [state.log.length, busy]);
 
   const [prep, setPrep] = useState(null);
-  const fight = (c) => setPrep({ name: c.name, power: c.power });
+  const fight = (c) => setPrep({ name: c.name, power: c.power, others: c.others || [], duels: {} });
   const beginFight = (tacticId) => {
     setState(startCombat({ ...state, pendingCombat: undefined }, prep, tacticId));
     setPrep(null);
@@ -841,7 +907,10 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
                                 {state.crew.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
                               </select>
                             )}
-                            {!d && !fruit && <button className="op-mini" disabled={off} onClick={() => act(`I use my ${i}.`)}>Use in Story</button>}
+                            {mapIsland(i) && (LOCATIONS[state.location]?.name === mapIsland(i)
+                              ? <button className="op-mini" disabled={off} onClick={() => { const r = digTreasure(state, i); act(r.summary, r.state); }}>Dig at the X</button>
+                              : <small className="op-muted">X marks a spot on {mapIsland(i)}</small>)}
+                            {!d && !fruit && !mapIsland(i) && <button className="op-mini" disabled={off} onClick={() => act(`I use my ${i}.`)}>Use in Story</button>}
                             {fruit && (
                               <button className="op-mini" disabled={busy} onClick={() => {
                                 const warning = !p.fruit ? ""
@@ -907,9 +976,10 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         )}
         {state.pendingCombat && !state.combat && (
           <div className="op-card op-alert" role="alert">
-            <b><Sym name="swords" /> {state.pendingCombat.name} attacks!</b> <span className="op-muted op-num">power {state.pendingCombat.power} vs your {powerOf(p)}</span>
-            <div className="op-row">
+            <b><Sym name="swords" /> {state.pendingCombat.name}{state.pendingCombat.others?.length ? ` and ${state.pendingCombat.others.length} more` : ""} attack{state.pendingCombat.others?.length ? "" : "s"}!</b> <span className="op-muted op-num">power {state.pendingCombat.others?.length ? groupPower([state.pendingCombat.power, ...state.pendingCombat.others.map((o) => o.power)]) : state.pendingCombat.power} vs your {powerOf(p)}</span>
+            <div className="op-row op-wrap">
               <button className="op-primary" onClick={() => fight(state.pendingCombat)}>Fight</button>
+              {canCoupDeBurst(state) && <button disabled={busy} title="฿500,000 of cola" onClick={() => { const r = coupDeBurst(state); act(r.summary, r.state); }}>Coup de Burst</button>}
               <button disabled={busy} onClick={() => act(`I try to avoid fighting ${state.pendingCombat.name} — talking my way out or running.`, { ...state, pendingCombat: undefined })}>Avoid It</button>
             </div>
           </div>
@@ -946,6 +1016,9 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           <>
             <div className="op-row-between"><h3>In the Scene</h3>
               {new Set([...state.present, ...state.crew.map((m) => m.name)]).size >= 2 && <button className="op-mini" disabled={busy} onClick={() => setChatOpen(true)}><Sym name="snail" /> Private chat</button>}
+              {arenaOpen(state) && <button className="op-mini" disabled={busy || arenaWait(state) > 0 || !!state.combat} title="Three rounds, ฿1,000,000 entry" onClick={() => {
+                try { const r = enterArena(state); act(r.summary, r.state); } catch (e) { window.alert(e.message); }
+              }}>{arenaWait(state) ? `Next tournament in ${arenaWait(state)}d` : state.location === "dressrosa" ? "Enter the Corrida Colosseum" : "Enter the Festival Tournament"}</button>}
             </div>
             {present.length ? present.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />) : <p className="op-muted">Nobody notable.</p>}
             <h3>Known to Be on This Island</h3>
@@ -962,11 +1035,12 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         {tab === "quests" && <Quests state={state} setState={setState} act={act} busy={busy} />}
         {tab === "crew" && <><CrewShip state={state} setState={setState} act={act} busy={busy} /><People state={state} act={act} busy={busy} /></>}
         {tab === "world" && (
-          <div className="op-tabs op-subtabs" role="tablist">{[["news", "News"], ["journal", "Journal"], ["codex", "Codex"]].map(([t, label]) => (
+          <div className="op-tabs op-subtabs" role="tablist">{[["news", "News"], ["posters", "Wanted"], ["journal", "Journal"], ["codex", "Codex"]].map(([t, label]) => (
             <button key={t} role="tab" aria-selected={worldTab === t} className={worldTab === t ? "op-active" : ""} onClick={() => setWorldTab(t)}>{label}</button>
           ))}</div>
         )}
         {tab === "world" && worldTab === "news" && <News state={state} />}
+        {tab === "world" && worldTab === "posters" && <PosterWall state={state} />}
         {tab === "world" && worldTab === "codex" && <Codex state={state} act={act} busy={busy} onFight={fight} />}
         {tab === "world" && worldTab === "journal" && (
           <>
@@ -1025,7 +1099,8 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-prep-title" onKeyDown={(e) => e.key === "Escape" && setPrep(null)}>
           <div className="op-modal-body op-prep">
             <h2 id="op-prep-title">Prepare to fight {prep.name}</h2>
-            <p className="op-muted op-num">Their power {prep.power} · yours {powerOf(p)}. Pick a plan — the dice decide if it works.</p>
+            <p className="op-muted op-num">{prep.others.length ? `Their side ${groupPower([prep.power, ...prep.others.filter((o) => !prep.duels[o.name]).map((o) => o.power)])} (${prep.power} + ${prep.others.length} more)` : `Their power ${prep.power}`} · yours {powerOf(p)}. Pick a plan — the dice decide if it works.</p>
+            <FightLineup state={state} prep={prep} setPrep={setPrep} />
             {TACTICS.map((t) => {
               const off = t.needsCrew && !state.crew.length;
               return (

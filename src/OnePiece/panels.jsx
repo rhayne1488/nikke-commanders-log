@@ -5,7 +5,7 @@ import { sideChat } from "./engine.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, twoYearTraining, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -70,11 +70,13 @@ export function Combat({ state, setState, onFinish, busy }) {
         <Bar label="You" value={p.hp} max={p.maxHp} />
         <Bar label={c.phases ? `${c.opponent} · phase ${c.phase}/${c.phases}` : c.opponent} value={c.oppHp} max={c.oppMaxHp} color="#ef476f" />
         {(c.squad || []).map((m) => <Bar key={m.name} label={m.name} value={m.hp} max={m.maxHp} color={m.hp ? "#2a9d8f" : "#555"} />)}
+        {c.queue?.length > 0 && <p className="op-muted op-num"><small>Waiting their turn (and getting hits in): {c.queue.map((q) => `${q.name} (${q.power})`).join(", ")}</small></p>}
+        {c.downed?.length > 0 && <p className="op-muted"><small>Beaten: {c.downed.map((d) => d.name).join(", ")}{c.duels?.some((d) => d.won) ? ` · by your crew: ${c.duels.filter((d) => d.won).map((d) => d.foe).join(", ")}` : ""}</small></p>}
         {!c.over && <p className={`op-intent op-intent-${c.intent}`} role="status"><b>{c.opponent}:</b> {intentText(c)}</p>}
         <ol className="op-combat-log" aria-live="polite">{c.log.slice(-5).map((l, i) => <li key={i}>{l}</li>)}</ol>
         {c.over === "won" && !c.fate ? (
           <div className="op-fates">
-            <p><b>{c.opponent} is down.</b> What now?</p>
+            <p><b>{(c.downed?.length || 0) + (c.duels?.filter((d) => d.won).length || 0) > 1 ? "They're all down." : `${c.opponent} is down.`}</b> What now?{(c.downed?.length || 0) + (c.duels?.filter((d) => d.won).length || 0) > 1 ? " (Rolled for each of them; odds shown for the last one.)" : ""}</p>
             {FATES.map((f) => (
               <button key={f.id} className={`op-tactic${f.id === "kill" ? " op-danger" : ""}`} onClick={() => {
                 if (f.id === "kill" && !window.confirm(`Kill ${c.opponent}? This is permanent.`)) return;
@@ -282,6 +284,16 @@ export function CrewShip({ state, setState, act, busy }) {
       )}
 
       <h3>Crew ({state.crew.length})</h3>
+      {state.crew.length > 0 && !state.timeskipDone && (
+        <details className="op-card">
+          <summary><b>Two Years of Training</b> <small className="op-muted">· once per game</small></summary>
+          <p className="op-muted"><small>Like after Sabaody: the crew splits up to train apart and regroups in two years. You gain four levels and Haki; every crewmate gains power, Haki and loyalty. Two years pass in the world.</small></p>
+          <button className="op-primary" disabled={busy || !!state.combat} onClick={() => {
+            if (!window.confirm("Split up for two years of training? 730 days will pass.")) return;
+            const r = twoYearTraining(state); act(r.summary, r.state);
+          }}>Split Up and Train</button>
+        </details>
+      )}
       {state.crew.length > 0 && <TrainEveryone state={state} act={act} busy={busy} />}
       {state.crew.length > 0 && <Missions state={state} act={act} busy={busy} />}
       {state.crew.length > 1 && <p className="op-muted"><small>Tap a crewmate to open their card.</small></p>}

@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
-import { applyResult, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
+import { applyResult, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -339,7 +339,7 @@ export function applyVoyage(state, from, rng = Math.random) {
     // Storm: a navigation check. A navigator in the crew and a Log Pose help.
     const dc = b.sea === "newworld" ? 16 : wild ? 14 : 11;
     const roll = d20(rng) + Math.floor((s.player.stats.intellect - 10) / 2)
-      + (s.crew.some((m) => m.role === "Navigator") ? 5 : 0) + (s.ship.upgrades.some((u) => u === "logpose" || u === "eternal") ? 2 : 0);
+      + (s.crew.some((m) => m.role === "Navigator") ? 5 : 0) + (s.ship.upgrades.some((u) => u === "logpose" || u === "eternal") ? 2 : 0) + (s.player.items.includes("Eternal Pose") ? 5 : 0);
     if (roll >= dc) note(`a violent storm hit, but you read the sky and steered through (${roll} vs ${dc}).`);
     else {
       const dmg = 10 + Math.floor(rng() * 20);
@@ -350,21 +350,23 @@ export function applyVoyage(state, from, rng = Math.random) {
     s.player.voiceKnown = true;
     note("a Sea King rose beside the ship — and you HEARD it speak. It looked at you, and sank away. (You hear the Voice of All Things.)");
   } else if (r < 0.55 && wild) {
-    s.pendingCombat = { name: "Sea King", power: clamp(Math.max(30, seaFoes(state.location)[0]) + Math.floor(rng() * 30), 1, 100) };
+    s.pendingCombat = { atSea: true, name: "Sea King", power: clamp(Math.max(30, seaFoes(state.location)[0]) + Math.floor(rng() * 30), 1, 100) };
     note("a Sea King rises from the deep and lunges at the ship!");
   } else if (r < 0.75) {
     const [lo, hi] = seaFoes(state.location); // the sea decides, not you: the New World doesn't go easy on rookies
-    s.pendingCombat = { name: "Rival pirate captain", power: lo + Math.floor(rng() * (hi - lo + 1)) };
+    s.pendingCombat = { atSea: true, name: "Rival pirate captain", power: lo + Math.floor(rng() * (hi - lo + 1)) };
     note("a pirate ship raises its flag and closes in to board you!");
   } else if (r < 0.85 && s.player.bounty > 0 && !isWorldGov(s) && !wgTruce(s)) {
-    s.pendingCombat = { name: "Marine Captain", power: clamp(seaFoes(state.location)[1] - 5 + Math.floor(rng() * 11), 5, 100) };
+    s.pendingCombat = { atSea: true, name: "Marine Captain", power: clamp(seaFoes(state.location)[1] - 5 + Math.floor(rng() * 11), 5, 100) };
     note("a Marine warship recognizes your flag and opens fire!");
   } else if (r < 0.95) {
     note("you pulled a half-drowned castaway out of the water. They're grateful — and have a story to tell.");
   } else {
     const found = 200000 + Math.floor(rng() * 1800000);
     s.player.berries += found;
-    note(`you fished a sealed chest out of the waves — ฿${found.toLocaleString()} inside!`);
+    const map = rng() < 0.4 ? newMap(s, rng) : "";
+    if (map) s.player.items.push(map);
+    note(`you fished a sealed chest out of the waves — ฿${found.toLocaleString()} inside${map ? `, and a ${map}` : ""}!`);
   }
   return s;
 }

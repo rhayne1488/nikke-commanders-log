@@ -1776,3 +1776,70 @@ test("backgrounds give a real head start (Celestial runaway, Ohara survivor, Kuj
   assert.equal(mk("Bounty Hunter").player.bounty, 0, "plain backgrounds unchanged");
   assert.equal(migrate(JSON.parse(JSON.stringify(ohara))).player.poneglyphReader, true, "survives a save/load");
 });
+
+test("group fights: group power isn't a sum, foes queue up, crew duels, everyone beaten gets a fate", async () => {
+  const { startCombat, combatRound, decideFate, groupPower, duelChance } = await import("./combat.js");
+  assert.equal(groupPower([50, 50]), 58, "two 50s are not a 100");
+  assert.equal(groupPower([90, 30, 30, 30]), 91, "a strong captain with weak mooks stays about the same");
+  assert.equal(duelChance(50, 50), 50);
+  let s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }));
+  s.location = "water7";
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Nami" }] }, "a");
+  s.player = { ...s.player, hp: 9999, maxHp: 9999 };
+  // Nami duels one (rng 0 → she wins); the other joins your fight after the captain.
+  let t = startCombat(s, { name: "Captain", power: 20, others: [{ name: "Mook A", power: 10 }, { name: "Mook B", power: 10 }], duels: { "Mook A": "Nami" } }, "headon", () => 0);
+  assert.deepEqual(t.combat.duels.map((d) => [d.crew, d.foe, d.won]), [["Nami", "Mook A", true]]);
+  assert.deepEqual(t.combat.queue.map((q) => q.name), ["Mook B"]);
+  assert.ok(!t.combat.squad.some((m) => m.name === "Nami"), "a duelling crewmate isn't in your squad");
+  t = combatRound({ ...t, combat: { ...t.combat, oppHp: 1 } }, "strike", () => 0.99);
+  assert.equal(t.combat.opponent, "Mook B", "next foe steps up");
+  assert.equal(t.combat.over, null);
+  t = combatRound({ ...t, combat: { ...t.combat, oppHp: 1 } }, "strike", () => 0.99);
+  assert.equal(t.combat.over, "won");
+  const f = decideFate(t, "spare", () => 0);
+  assert.deepEqual(f.combat.fateAll.map((x) => x.name).sort(), ["Captain", "Mook A", "Mook B"]);
+  // The AI can start a group fight without summing powers.
+  const p = applyResult(s, { narration: "x", combat_start: { name: "Eustass Kid", power: 999, others: [{ name: "Killer", power: 999 }] } }, "a").pendingCombat;
+  assert.ok(p.power < 100 && p.others[0].name === "Killer" && p.others[0].power < 100, "canon powers, kept separate");
+});
+
+test("treasure maps, Coup de Burst, Davy Back Fight, the Colosseum and two years of training", async () => {
+  const { digTreasure, mapIsland, newMap, buyItem, coupDeBurst, davyBackFight, enterArena, twoYearTraining } = await import("./state.js");
+  let s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }));
+  s.location = "water7"; s.player.berries = 1e8;
+  // Maps: bought or found, they point at a real island; dig there.
+  const bought = buyItem(s, "map");
+  const map = bought.player.items.find(mapIsland);
+  assert.ok(map, "a bought map names its island");
+  assert.throws(() => digTreasure(bought, map), /Sail there first/);
+  const there = { ...bought, location: Object.keys(LOCATIONS).find((id) => LOCATIONS[id].name === mapIsland(map)) };
+  const dug = digTreasure(there, map, () => 0.5);
+  assert.ok(dug.state.player.berries > there.player.berries && !dug.state.player.items.includes(map));
+  assert.match(applyResult(s, { narration: "x", items_gained: ["Treasure Map"] }, "a").player.items.at(-1), /^Treasure Map: /);
+  assert.match(newMap(s, () => 0), /^Treasure Map: /);
+  // Coup de Burst escapes a fight at sea.
+  const sea = { ...s, ship: { ...s.ship, upgrades: ["coupdeburst"] }, pendingCombat: { atSea: true, name: "Sea King", power: 60 } };
+  const burst = coupDeBurst(sea).state;
+  assert.equal(burst.pendingCombat, undefined);
+  assert.throws(() => coupDeBurst({ ...sea, pendingCombat: { name: "Lucci", power: 75 } }), /can't burst/);
+  // Davy Back Fight: winning all three games brings three of their crew over.
+  let d = applyResult({ ...s, present: ["Eustass Kid"] }, { narration: "x", crew_join: [{ name: "Usopp" }] }, "a");
+  d.present = ["Eustass Kid"];
+  const alt = (a, b) => { let i = 0; return () => (i++ % 2 ? b : a); }; // my roll, then theirs
+  const dbf = davyBackFight(d, "Eustass Kid", alt(0.99, 0));
+  assert.equal(dbf.lines.filter((l) => /won/.test(l)).length, 3);
+  assert.ok(dbf.state.crew.length > d.crew.length);
+  const lost = davyBackFight(d, "Eustass Kid", alt(0, 0.99));
+  assert.ok(!lost.state.crew.some((m) => m.name === "Usopp"), "lose and they take a crewmate");
+  // Colosseum at Dressrosa: win all three rounds, take the Devil Fruit.
+  const arena = enterArena({ ...s, location: "dressrosa", player: { ...s.player, level: 20 } }, () => 0);
+  assert.equal(arena.won, 3);
+  assert.ok(arena.state.player.items.some((i) => i.startsWith("Devil Fruit: ")));
+  assert.throws(() => enterArena(arena.state), /next tournament/i);
+  // Two years of training: once, big growth.
+  const ts = twoYearTraining(d).state;
+  assert.equal(ts.day, d.day + 730);
+  assert.equal(ts.player.level, d.player.level + 4);
+  assert.ok(ts.crew[0].power > d.crew[0].power);
+  assert.throws(() => twoYearTraining(ts), /already/);
+});
