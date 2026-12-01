@@ -145,7 +145,10 @@ function LookPicker({ person, onChange }) {
   );
   return (
     <div className="op-look">
-      <PixelSprite person={person} label={`${person.name || "Your character"}'s sprite`} className="op-look-preview" />
+      <div className="op-look-preview">
+        <DrawnPortrait person={person} name={person.name || "Your character"} className="op-look-portrait" />
+        <PixelSprite person={person} label={`${person.name || "Your character"}'s sprite`} className="op-look-sprite" />
+      </div>
       <div className="op-look-controls">
         <div className="op-row op-wrap">{choose("hair", "Hair")}{choose("hat", "Hat")}{choose("coat", "Coat")}</div>
         <Swatches label="Hair color" options={LOOK.hairColor} value={look.hairColor} onPick={set("hairColor")} />
@@ -385,6 +388,7 @@ function StoryScene({ text, state, setState }) {
           : hasPortrait(face)
           ? <DrawnPortrait key={face} name={face} mood={moodOf(beats[i])} className="op-vn-face" />
           : <WikiPhoto key={face} name={face} alt={face} className="op-vn-face op-vn-photo" fallback={<PixelSprite name={face} className="op-vn-face op-vn-face-sprite" />} />)}
+        {!face && youActive && <DrawnPortrait person={state.player} name={state.player.name} mood={moodOf(beats[i])} className="op-vn-face" />}
         <div><ReactMarkdown components={MD}>{beats[i]}</ReactMarkdown></div>
       </div>
       <div className="op-row op-vn-ctrl">
@@ -827,7 +831,7 @@ function PosterWall({ state }) {
       {posters.map((w) => (
         <figure key={w.name} className="op-wanted">
           <figcaption className="op-wanted-head">WANTED</figcaption>
-          <div className="op-wanted-photo">{w.sprite ? <PixelSprite person={p} name={p.name} /> : <WikiPhoto name={w.name} alt={w.name} className="op-thumb" fallback={<PixelSprite name={w.name} />} />}</div>
+          <div className="op-wanted-photo">{w.sprite ? <DrawnPortrait person={p} name={p.name} className="op-wanted-me" /> : <WikiPhoto name={w.name} alt={w.name} className="op-thumb" fallback={<PixelSprite name={w.name} />} />}</div>
           <small>DEAD OR ALIVE</small>
           <b>{w.name}</b>
           <span className="op-num">฿{w.bounty.toLocaleString()}</span>

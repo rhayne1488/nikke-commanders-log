@@ -2,7 +2,7 @@
 // They read the same recipe as the chibi sprite (hair, colors, hat, extras), drawn bigger with real
 // eyes, brows, mouth and collar. Back hair is drawn before the face, front hair and hats after; then
 // silhouette shading and an automatic outline. No images are stored or copied.
-import { RECIPES } from "./sprites.js";
+import { RECIPES, playerRecipe } from "./sprites.js";
 
 export const PORTRAIT_W = 40;
 export const PORTRAIT_H = 44;
@@ -311,7 +311,7 @@ const LOWER = new Set(["beard", "mustache", "goatee", "stitch", "tattoo", "freck
 export function drawPortrait(r, name = "", mood = "neutral") {
   const g = blank();
   const skin = r.skin || SKIN;
-  const fem = WOMEN.has(name) || Boolean(r.blush || r.skirt);
+  const fem = WOMEN.has(name) || Boolean(r.blush || r.skirt || r.fem);
   const quirk = GRIN.has(name) ? "grin" : SMUG.has(name) ? "smug" : STERN.has(name) ? "stern" : "";
   const [style, c, c2] = r.hair || ["short", K];
   const extras = (r.extras || []).map((e) => [].concat(e));
@@ -331,6 +331,12 @@ export function drawPortrait(r, name = "", mood = "neutral") {
 
 const cache = new Map();
 export const hasPortrait = (name) => Boolean(RECIPES[name]);
+// Your own portrait, drawn from your look choices (hair, colors, hat, coat) like the main cast's.
+export function playerPortrait(person, mood = "neutral") {
+  const key = `player:${person.name}|${person.gender}|${person.appearance}|${person.race}|${person.style}|${JSON.stringify(person.look || {})}|${mood}`;
+  if (!cache.has(key)) cache.set(key, drawPortrait({ ...playerRecipe(person), fem: person.gender === "Female" }, "", MOODS.includes(mood) ? mood : "neutral"));
+  return cache.get(key);
+}
 export function portraitOf(name, mood = "neutral") {
   if (!RECIPES[name]) return null;
   const key = `${name}|${mood}`;

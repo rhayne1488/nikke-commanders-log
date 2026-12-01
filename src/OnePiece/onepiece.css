@@ -318,7 +318,10 @@
 
 /* Sprite look picker (character creation, Bounty & Profile) */
 .op-look { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
-.op-look-preview { width: 110px; flex-shrink: 0; background: linear-gradient(#8fd3fe, #ffe6b3 70%, #c99a5b 70%); border: 2px solid #000; border-radius: 8px; padding: 6px; }
+/* Look picker: your pixel portrait big, with the full-body sprite (bottoms, skirt) beside it */
+.op-look-preview { display: flex; align-items: flex-end; gap: 6px; flex-shrink: 0; background: linear-gradient(#8fd3fe, #ffe6b3 70%, #c99a5b 70%); border: 2px solid #000; border-radius: 8px; padding: 6px; }
+.op-look-portrait { width: 150px; padding: 0; border: 0; background: none; }
+.op-look-sprite { width: 48px; }
 .op-look-controls { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
 .op-swatches { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .op-swatch-label { width: 100%; font-size: .85rem; }

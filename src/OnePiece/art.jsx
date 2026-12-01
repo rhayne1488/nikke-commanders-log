@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
 import { useWikiFile, useWikiImage } from "./wikiImages.js";
 import { SPRITE_H, SPRITE_W, spriteOf, spritePaths } from "./sprites.js";
-import { PORTRAIT_H, PORTRAIT_W, portraitOf } from "./portraits.js";
+import { PORTRAIT_H, PORTRAIT_W, playerPortrait, portraitOf } from "./portraits.js";
 
 const BIOME = {
   dawn: "village", shimotsuki: "village", orange: "village", syrup: "village", cocoyasi: "village", ilusia: "town",
@@ -113,10 +113,11 @@ export function PortraitArt({ c }) {
   );
 }
 
-// A drawn pixel-art portrait (portraits.js) for characters with a sprite recipe; tap to see it big.
-export function DrawnPortrait({ name, mood = "neutral", className = "" }) {
+// A drawn pixel-art portrait (portraits.js) for characters with a sprite recipe, or for the player
+// (`person`, from their look choices); tap to see it big.
+export function DrawnPortrait({ name, person, mood = "neutral", className = "" }) {
   const [open, setOpen] = useState(false);
-  const grid = portraitOf(name, mood);
+  const grid = person ? playerPortrait(person, mood) : portraitOf(name, mood);
   if (!grid) return null;
   const art = (cls) => (
     <svg className={cls} viewBox={`0 0 ${PORTRAIT_W} ${PORTRAIT_H}`} shapeRendering="crispEdges" role="img" aria-label={`${name}, pixel portrait`}>
