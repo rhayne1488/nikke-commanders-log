@@ -5,7 +5,7 @@ import { sideChat } from "./engine.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, twoYearTraining, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, twoYearTraining, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -257,6 +257,19 @@ export function CrewShip({ state, setState, act, busy }) {
           {!isWorldGov(state) && a.faction !== "own" && <button disabled={busy} onClick={() => act("I head to the nearest Marine base and ask to enlist.")}>Enlist in the Marines</button>}
         </div>
       </div>
+
+      {takeOverable(state).length > 0 && (
+        <div className="op-card">
+          <b>Spoils of Victory</b>
+          <p className="op-muted"><small>Bosses you've beaten — even ones who are dead or captured — leave their people for you to claim.</small></p>
+          {takeOverable(state).map((n) => (
+            <div key={n} className="op-row-between op-wrap">
+              <span>{n} <small className="op-muted">({state.fates[n].status})</small></span>
+              <button className="op-mini" disabled={busy || !!state.combat} onClick={() => act(takeOverSummary(n), intimidateCrew(state, n))}>{takeOverLabel(n)}</button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {state.fleet?.length > 0 && (
         <>

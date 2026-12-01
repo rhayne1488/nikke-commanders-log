@@ -1898,3 +1898,12 @@ test("organizations: beat Crocodile, take over Baroque Works with underworld ord
   // An old save with Baroque Works as a plain fleet unit becomes an organization.
   assert.ok(migrate({ ...s, fleet: [{ id: "x", name: "Baroque Works", from: "Crocodile", leader: "Crocodile", size: 200, power: 25, order: "standby" }] }).fleet[0].org);
 });
+
+test("a killed boss's organization can still be claimed (Spoils of Victory)", async () => {
+  const { takeOverable, intimidateCrew } = await import("./state.js");
+  const s = { ...migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" })), fates: { Crocodile: { status: "dead", day: 1 }, "Rob Lucci": { status: "dead", day: 1 } }, present: [] };
+  assert.deepEqual(takeOverable(s), ["Crocodile"], "dead and out of the scene, but claimable; Lucci's Cipher Pol never is");
+  const t = intimidateCrew(s, "Crocodile");
+  assert.ok(t.fleet[0].org);
+  assert.deepEqual(takeOverable(t), [], "claimed once");
+});

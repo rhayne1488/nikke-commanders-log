@@ -1658,6 +1658,12 @@ const BEATEN = new Set(["knocked out", "captured", "dead"]);
 export const canIntimidate = (s, name) => !!(CAPTAINS[name] || ORGS[name]) && BEATEN.has(s.fates?.[name]?.status) && !isWorldGov(s)
   && !WG_SIDE.has(findCharacter(name, s.era)?.faction)
   && !s.fleet.some((u) => u.from === name) && !s.crew.some((m) => m.name === name);
+// Everyone beaten whose crew or organization you can take — dead bosses included (they're gone from scenes).
+export const takeOverable = (s) => Object.keys(s.fates || {}).filter((n) => canIntimidate(s, n));
+export const takeOverLabel = (name) => (ORGS[name] ? `Take Over the ${ORGS[name][0]}` : `Bring the ${CAPTAINS[name][0]} into Your Fleet`);
+export const takeOverSummary = (name) => (ORGS[name]
+  ? `[ORGANIZATION — resolved by the game] With ${name} beaten, I take over the ${ORGS[name][0]} (${ORGS[name][3]}). Its people now answer to me — not as crewmates, but as my organization in the underworld. Narrate how they take the news.`
+  : `[FLEET — resolved by the game] With ${name} beaten, I stand before the ${CAPTAINS[name][0]} and make them swear to sail under my flag. They are now a unit of my fleet. Narrate the scene.`);
 export function intimidateCrew(state, name) {
   const s = structuredClone(state);
   if (!canIntimidate(s, name)) return s;
