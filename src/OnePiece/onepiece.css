@@ -421,3 +421,5 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 .op-wanted .op-num { font-weight: bold; }
 .op-stamp { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg); border: 3px solid #1d3557; color: #1d3557; padding: 0.1rem 0.4rem; font-weight: bold; letter-spacing: 0.1em; background: rgb(233 216 166 / 0.6); }
 .op-stamp-dead { border-color: #9d0208; color: #9d0208; }
+.op-input-btns { display: flex; flex-direction: column; gap: 0.3rem; }
+.op-root .op-input-btns .op-mini { margin-left: 0; }

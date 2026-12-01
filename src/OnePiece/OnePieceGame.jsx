@@ -742,13 +742,31 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   const loc = LOCATIONS[state.location];
   const fame = fameOf(state);
 
+  // Undo: the world as it stood when each of the last 10 turns began. Undoing restores it exactly —
+  // the turn's action and narration, and anything bought, equipped or changed since the turn before.
+  const turnStart = useRef(state);
+  const [undoStack, setUndoStack] = useState([]);
+  const undo = () => {
+    const prev = undoStack.at(-1);
+    if (!prev || busy) return;
+    if (!window.confirm("Undo your last turn? Its story, and everything that changed since the turn before, will be gone.")) return;
+    const lastAction = [...state.log].reverse().find((l) => l.role === "player")?.text || "";
+    setUndoStack((u) => u.slice(0, -1));
+    turnStart.current = prev;
+    setState(prev);
+    if (!lastAction.startsWith("[")) setInput(lastAction); // your own words come back to edit; game-made turns don't
+  };
   const act = async (text, base = state) => {
     if (busy || base.gameOver) return;
     // Actions that need detail (e.g. "Give an order: ") go into the box instead of being sent.
     if (text.endsWith(": ")) { setInput(text); inputRef.current?.focus(); return; }
     setBusy(true); setError("");
     try {
-      setState(await runTurn(base, text));
+      const before = turnStart.current;
+      const next = await runTurn(base, text);
+      setUndoStack((u) => [...u, before].slice(-10));
+      turnStart.current = next;
+      setState(next);
       setInput("");
     } catch (e) {
       setError(e?.message || String(e));
@@ -1027,7 +1045,10 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           <textarea ref={inputRef} name="op-action" autoComplete="off" aria-label="Your action" value={input} onChange={(e) => setInput(e.target.value)}
             placeholder="What do you do? Type, or pick suggestions to combine them — then press Enter or Act…"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (input.trim()) act(input.trim()); } }} />
-          <button className="op-primary" disabled={busy || !input.trim()}>{busy ? "Writing…" : "Act"}</button>
+          <span className="op-input-btns">
+            <button className="op-primary" disabled={busy || !input.trim()}>{busy ? "Writing…" : "Act"}</button>
+            <button type="button" className="op-mini" disabled={busy || !undoStack.length || !!state.combat} title="Go back to before your last turn" onClick={undo}>Undo{undoStack.length > 1 ? ` (${undoStack.length})` : ""}</button>
+          </span>
         </form>
       </main>
 
