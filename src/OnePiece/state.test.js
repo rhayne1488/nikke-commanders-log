@@ -1917,3 +1917,25 @@ test("battle plan: a boss's crew on the island lines up with them; elsewhere, th
   assert.deepEqual(crewOf({ ...s, location: "dawn" }, "Crocodile"), [], "nobody with him away from Alabasta");
   assert.ok(crewOf({ ...s, location: "wholecake" }, "Charlotte Linlin").some((c) => c.name === "Charlotte Katakuri"));
 });
+
+test("a captured arc villain can't be fought again, and winning the climax moves the arc to its resolution", async () => {
+  const { startCombat, combatRound } = await import("./combat.js");
+  const { rollEvents } = await import("./events.js");
+  let s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", era: "romance" }));
+  s.location = "alabasta";
+  s.arc = { title: "Sand Kingdom", villain: "Crocodile", villainPower: 78, hook: "", location: "alabasta", stage: 2, day: 1 };
+  s.player = { ...s.player, hp: 9999, maxHp: 9999, haki: { armament: 1, observation: 0, conqueror: 0 } }; // he's a Logia
+  // Winning the climax fight: the arc moves to Resolution, and the climax hint stops.
+  let t = startCombat(s, { name: "Crocodile", power: 78 });
+  t = combatRound({ ...t, combat: { ...t.combat, oppHp: 1, phase: 3, phases: 3 } }, "strike", () => 0.99);
+  assert.equal(t.combat.over, "won");
+  assert.equal(t.arc.stage, 3);
+  assert.ok(!rollEvents({ ...t, combat: null }, () => 0.99).hints.some((h) => /ARC CLIMAX/.test(h)));
+  // No second climax: a rematch has no extra phases.
+  assert.equal(startCombat({ ...t, combat: null }, { name: "Crocodile", power: 78 }).combat.phases, undefined);
+  // Captured: the GM can't start a fight with him.
+  const caught = { ...t, combat: null, fates: { Crocodile: { status: "captured", day: 1 } }, whereabouts: { Crocodile: "captured" } };
+  assert.equal(applyResult(caught, { narration: "x", combat_start: { name: "Crocodile", power: 78 } }, "a").pendingCombat, undefined);
+  // An old save stuck at the climax with the villain already beaten moves on when it loads.
+  assert.equal(migrate({ ...s, fates: { Crocodile: { status: "captured", day: 2 } } }).arc.stage, 3);
+});

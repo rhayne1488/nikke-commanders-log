@@ -125,7 +125,7 @@ export function startCombat(state, { name, power, others = [], duels = {} }, tac
   const escortFighters = escort ? [{ name: `${escort.name} (${escort.leader})`, power: escort.power, haki: {}, style: "" }] : [];
   c.squad = [...crewFighters, ...allyFighters, ...escortFighters].map((m) => ({ ...m, hp: 30 + m.power, maxHp: 30 + m.power }));
   // Arc villains get back up: 2 phases, 3 for the truly strong.
-  if (s.arc && name === s.arc.villain) { c.phase = 1; c.phases = pw >= 60 ? 3 : 2; c.log.push(`This is the arc's climax — ${name} won't go down easily.`); }
+  if (s.arc && name === s.arc.villain && !s.arc.beaten) { c.phase = 1; c.phases = pw >= 60 ? 3 : 2; c.log.push(`This is the arc's climax — ${name} won't go down easily.`); }
   const t = TACTICS.find((x) => x.id === tacticId && (!x.needsCrew || s.crew.length)) || TACTICS[0];
   if (t.stat) {
     const roll = d20(rng) + statMod(pl.stats[t.stat]) + Math.floor(pl.level / 2);
@@ -258,7 +258,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       // The next foe steps up; your HP carries over.
       const prof = enemyProfile(s, next.name);
       Object.assign(c, { opponent: next.name, oppPower: next.power, oppHp: oppMaxHp(next.power), oppMaxHp: oppMaxHp(next.power), signature: prof.signature, logia: prof.logia, intent: "attack", enraged: 0, phase: undefined, phases: undefined });
-      if (s.arc && next.name === s.arc.villain) { c.phase = 1; c.phases = next.power >= 60 ? 3 : 2; }
+      if (s.arc && next.name === s.arc.villain && !s.arc.beaten) { c.phase = 1; c.phases = next.power >= 60 ? 3 : 2; }
       log.push(`${next.name} steps up next!${prof.logia && pl.haki.armament < 1 ? " (A Logia — you'll need Armament Haki.)" : ""}`);
     } else c.over = "won";
   }
@@ -425,6 +425,10 @@ function settleFate(s, c, fate, { name, power }, chance, rng) {
 // Rewards for one beaten foe: bounty or merit, seats, XP, Haki practice. Adds up over a group fight.
 function rewardWin(s, c, pPow, log) {
   const pl = s.player;
+  if (s.arc && c.opponent === s.arc.villain && !s.arc.beaten) {
+    Object.assign(s.arc, { stage: 3, beaten: true });
+    log.push(`The climax is won — the "${s.arc.title}" arc moves to its resolution.`);
+  }
   const award = awardVictory(s, c.opponent, c.oppPower, c.startPower ?? pPow);
   c.award = { bounty: (c.award?.bounty || 0) + (award.bounty || 0), merit: (c.award?.merit || 0) + (award.merit || 0) };
   if (award.bounty > 0) log.push(`Your bounty rises by ฿${award.bounty.toLocaleString()} (now ฿${pl.bounty.toLocaleString()}).`);

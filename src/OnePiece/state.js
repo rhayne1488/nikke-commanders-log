@@ -330,7 +330,9 @@ export function migrate(raw) {
   s.lastWorldTick = num(s.lastWorldTick) || num(s.day) || 1;
   s.combat = s.combat && !s.combat.over ? s.combat : null;
   // A fight queued against someone already dead (an old bug) is called off.
-  if (s.pendingCombat && (s.fates?.[s.pendingCombat.name]?.status === "dead" || s.whereabouts?.[s.pendingCombat.name] === "deceased")) delete s.pendingCombat;
+  if (s.pendingCombat && (["dead", "captured"].includes(s.fates?.[s.pendingCombat.name]?.status) || ["deceased", "captured"].includes(s.whereabouts?.[s.pendingCombat.name]))) delete s.pendingCombat;
+  // An arc whose villain already lost moves on to its resolution (older saves got stuck at the climax).
+  if (s.arc && s.arc.stage === 2 && ["dead", "captured", "knocked out", "escaped"].includes(s.fates?.[s.arc.villain]?.status) && s.fates[s.arc.villain].day >= s.arc.day) Object.assign(s.arc, { stage: 3, beaten: true });
   // Story arcs, fruit hunt, big events (see events.js).
   s.arc = s.arc && typeof s.arc.title === "string" ? s.arc : null;
   s.bigEvent = s.bigEvent && typeof s.bigEvent.title === "string" ? s.bigEvent : null;
@@ -685,12 +687,13 @@ export function applyResult(state, result, actionText) {
   s.gameOver = s.gameOver || result.game_over === true;
   if (s.pendingDeath) { s.gameOver = true; delete s.pendingDeath; }
   const cs = result.combat_start;
-  // The dead never fight again, whoever the GM names: a dead main foe hands the lead to a living one.
-  const dead = (n) => s.fates[n]?.status === "dead" || s.whereabouts[n] === "deceased";
+  // The dead and the captured never fight again, whoever the GM names: a main foe who's out hands the
+  // lead to one who isn't.
+  const dead = (n) => ["dead", "captured"].includes(s.fates[n]?.status) || ["deceased", "captured"].includes(s.whereabouts[n]);
   const fighters = cs && !s.gameOver ? [cs, ...(Array.isArray(cs.others) ? cs.others : [])]
     .map((o) => ({ name: canonName(str(o?.name, 60), s.era), raw: o?.power })).filter((o) => o.name) : [];
   const living = fighters.filter((o, i) => !dead(o.name) && fighters.findIndex((x) => x.name === o.name) === i);
-  for (const o of fighters) if (dead(o.name)) notes.push(`_${o.name} is dead — they won't be fighting anyone again._`);
+  for (const o of fighters) if (dead(o.name)) notes.push(`_${o.name} is ${s.fates[o.name]?.status === "captured" || s.whereabouts[o.name] === "captured" ? "your captive" : "dead"} — they won't be fighting you._`);
   if (living.length) {
     // Famous names fight at their real power; anyone made up is at least as strong as this sea's foes.
     const powerFor = (n, raw) => findCharacter(n, s.era)?.power ?? clamp(Math.max(Math.round(num(raw) || 20), seaFoes(s.location)[0]), 1, 100);

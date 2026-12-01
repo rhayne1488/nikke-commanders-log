@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
-import { applyResult, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
+import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -171,7 +171,7 @@ export function rollEvents(state, rng = Math.random) {
   // Island arc: every island gets one; the climax is the villain fight.
   if (!s.arc && !s.arcs.some((a) => a.location === s.location)) {
     hints.push("ISLAND ARC: this island has no story arc yet. When it fits, start one with arc_start: a local conflict with a villain (canon or original) that fits the island and era.");
-  } else if (s.arc?.stage === 2) {
+  } else if (s.arc?.stage === 2 && !s.arc.beaten) {
     hints.push(`ARC CLIMAX: ${s.arc.villain} confronts the player now. Start the fight with combat_start {name: "${s.arc.villain}", power: ${s.arc.villainPower}}.`);
   }
 
@@ -238,7 +238,7 @@ export function applyEventResult(state, result) {
   const start = result?.arc_start;
   if (start && !s.arc && str(start.title, 80) && !s.arcs.some((a) => a.location === s.location)) {
     s.arc = {
-      title: str(start.title, 80), villain: str(start.villain, 60) || "Unknown villain",
+      title: str(start.title, 80), villain: canonName(str(start.villain, 60), s.era) || "Unknown villain",
       villainPower: clamp(Math.round(num(start.villain_power) || 30), 1, 100),
       hook: str(start.hook, 240), location: s.location, stage: 0, day: s.day,
     };
