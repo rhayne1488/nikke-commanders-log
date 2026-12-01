@@ -3,13 +3,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import {
-  AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, ORGS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
+  AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, ORGS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS, WG_SIDE,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, duelChance, groupPower, startCombat, startTrial } from "./combat.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
-import { DrawnPortrait, PickedPhoto, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
+import { DrawnPortrait, JollyRoger, PickedPhoto, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
 import { MOODS, hasPortrait } from "./portraits.js";
 import { Sym } from "./symbols.jsx";
 import { MOOD_IMAGES } from "./data/moodImages.js";
@@ -424,10 +424,15 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
   }, [state]);
   return (
     <svg className="op-chart" viewBox="0 0 1000 600" role="group" aria-label="World sea chart">
-      <rect width="1000" height="600" fill="#0d3b66" />
-      <rect y="232" width="1000" height="38" fill="#0a2f52" /><rect y="330" width="1000" height="38" fill="#0a2f52" />
-      <rect y="270" width="1000" height="60" fill="#1d5f8f" />
-      <rect x="490" width="20" height="600" fill="#8c2f39" /><rect x="0" width="12" height="600" fill="#8c2f39" /><rect x="988" width="12" height="600" fill="#8c2f39" />
+      <rect width="1000" height="600" fill="#1f6f8b" />
+      <rect y="232" width="1000" height="38" fill="#185a72" /><rect y="330" width="1000" height="38" fill="#185a72" />
+      <rect y="270" width="1000" height="60" fill="#3c8fb0" />
+      <rect x="490" width="20" height="600" fill="#9a4a2a" /><rect x="0" width="12" height="600" fill="#9a4a2a" /><rect x="988" width="12" height="600" fill="#9a4a2a" />
+      <g transform="translate(940 540)" opacity="0.7" aria-hidden="true" pointerEvents="none">
+        <circle r="34" fill="none" stroke="#f4ead2" strokeWidth="2" />
+        <path d="M0 -30 L7 0 L0 30 L-7 0 Z" fill="#f4ead2" /><path d="M-30 0 L0 -7 L30 0 L0 7 Z" fill="#c9a24a" />
+        <text y="-38" className="op-chart-label" style={{ fontSize: 14 }}>N</text>
+      </g>
       {[["NORTH BLUE", 240, 30], ["EAST BLUE", 760, 30], ["WEST BLUE", 240, 590], ["SOUTH BLUE", 760, 590], ["PARADISE ◀", 250, 345], ["◀ NEW WORLD", 770, 345], ["CALM BELT", 90, 226]].map(([t, x, y]) => (
         <text key={t} x={x} y={y} className="op-chart-label" aria-hidden="true">{t}</text>
       ))}
@@ -514,8 +519,11 @@ function CharacterCard({ c, state, act, busy, onFight }) {
         <div className="op-row-between"><b>{c.name}</b><span className="op-muted op-num">power {c.power}</span></div>
       </div>
       <div className="op-muted">{c.epithet && `“${c.epithet}” · `}{isCrew ? `Your crew · ${state.crew.find((m) => m.name === c.name).role} (formerly ${FACTIONS[c.faction]?.name})` : FACTIONS[c.faction]?.name} · {loc === "deceased" ? "deceased" : loc === "captured" ? "captured" : LOCATIONS[loc]?.name || "whereabouts unknown"}{c.bounty ? ` · ${berries(c.bounty)}` : ""}</div>
-      <p>{c.personality}</p>
-      {c.abilities && <p className="op-muted"><Sym name="swords" /> {c.abilities}</p>}
+      <details className="op-about">
+        <summary>About {c.name.split(" ")[0]}</summary>
+        <p>{c.personality}</p>
+        {c.abilities && <p className="op-muted"><Sym name="swords" /> {c.abilities}</p>}
+      </details>
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
       {state.allies.includes(c.name) && <p className="op-muted"><Sym name="anchor" /> Ally</p>}
       {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{fate.status === "dead" && <Sym name="roger" /> }{fate.status === "captured" && <Sym name="chain" /> }{{ "knocked out": "You knocked them out", captured: "Captured by you", dead: "Killed by you", dying: "Mortally wounded — dying", escaped: "Escaped from you — wants revenge", arrested: "Arrested by the Marines after you beat them", recovered: "Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
@@ -566,6 +574,8 @@ function Codex({ state, act, busy, onFight }) {
   const [gender, setGender] = useState("");
   const [status, setStatus] = useState("");
   const [sort, setSort] = useState("name");
+  const [shown, setShown] = useState(24);
+  const [openC, setOpenC] = useState("");
   const statusOf = (c) => { const w = whereOf(state, c); return w === "deceased" || w === "captured" ? w : LOCATIONS[w] ? "alive" : "unknown"; };
   const list = rosterFor(state.era).filter((c) => (!faction || c.faction === faction)
     && (!gender || c.gender === gender)
@@ -597,22 +607,78 @@ function Codex({ state, act, busy, onFight }) {
               <option value="name">Sort: Name</option><option value="power">Sort: Strongest</option><option value="bounty">Sort: Highest bounty</option>
             </select>
           </div>
-          <p className="op-muted">{list.length} characters</p>
-          {list.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={onFight} />)}
+          <p className="op-muted">{list.length} characters · tap a name to open their file</p>
+          <div className="op-poster-wall op-poster-grid">
+            {list.slice(0, shown).map((c) => {
+              const st = statusOf(c);
+              return (
+                <figure key={c.name} className="op-wanted">
+                  <figcaption className="op-wanted-head">{WG_SIDE.has(c.faction) ? "NAVY FILE" : "WANTED"}</figcaption>
+                  <div className="op-wanted-photo"><WikiPhoto name={c.name} alt={c.name} className="op-thumb" fallback={<PortraitArt c={c} />} /></div>
+                  <small>{WG_SIDE.has(c.faction) ? FACTIONS[c.faction]?.name : "DEAD OR ALIVE"}</small>
+                  <button className="op-wanted-open" onClick={() => setOpenC(c.name)}>
+                    <b>{c.name}</b>
+                    <span className="op-num">{c.bounty ? berries(c.bounty) : `Power ${c.power}`}</span>
+                  </button>
+                  {(st === "deceased" || st === "captured") && <span className={`op-stamp${st === "deceased" ? " op-stamp-dead" : ""}`}>{st.toUpperCase()}</span>}
+                </figure>
+              );
+            })}
+          </div>
+          {shown < list.length && <button className="op-more" onClick={() => setShown(shown + 24)}>Show More Posters ({list.length - shown} left)</button>}
+          {openC && (() => {
+            const c = findCharacter(openC, state.era);
+            const close = () => setOpenC("");
+            return c && (
+              <div className="op-modal" role="dialog" aria-modal="true" aria-label={c.name} onClick={close} onKeyDown={(e) => e.key === "Escape" && close()}>
+                <div className="op-modal-body" onClick={(e) => e.stopPropagation()}>
+                  <div className="op-row-between"><b>Wanted File</b><button autoFocus onClick={close}>Close</button></div>
+                  <CharacterCard c={c} state={state} busy={busy} act={(...a) => { close(); act(...a); }} onFight={(x) => { close(); onFight(x); }} />
+                </div>
+              </div>
+            );
+          })()}
         </>
       )}
-      {tab === "factions" && Object.entries(FACTIONS).map(([id, f]) => (
-        <div key={id} className="op-card"><b>{f.name}</b> <span className="op-muted">· {f.type}</span><p>{f.desc}</p>
-          {state.factions[id] ? <p className="op-muted">Your standing: {state.factions[id]}</p> : null}
-          <p className="op-muted">{rosterFor(state.era).filter((c) => c.faction === id).map((c) => c.name).join(", ")}</p></div>
-      ))}
+      {tab === "factions" && (
+        <div className="op-flags">
+          {Object.entries(FACTIONS).map(([id, f]) => (
+            <details key={id} className="op-flag-card">
+              <summary>
+                {WG_SIDE.has(id) ? <span className="op-flag-gov" aria-hidden="true"><Sym name="gull" /></span> : <JollyRoger name={f.name} size={72} />}
+                <b>{f.name}</b>
+                <small className="op-muted">{f.type}</small>
+                {state.factions[id] ? <small className={state.factions[id] > 0 ? "op-good" : "op-bad"}>Standing {state.factions[id] > 0 ? "+" : ""}{state.factions[id]}</small> : null}
+              </summary>
+              <p>{f.desc}</p>
+              <p className="op-muted"><small>{rosterFor(state.era).filter((c) => c.faction === id).map((c) => c.name).join(", ") || "No known members."}</small></p>
+            </details>
+          ))}
+        </div>
+      )}
       {tab === "fruits" && <FruitCodex player={state.player} />}
-      {tab === "locations" && Object.values(LOCATIONS).map((l) => (
-        <div key={l.id} className="op-card"><b>{l.name}</b> <span className="op-muted">· {SEAS[l.sea].name}</span><p>{l.desc}</p></div>
-      ))}
-      {tab === "history" && HISTORY.map(([when, what], i) => (
-        <div key={i} className="op-card"><b>{when}</b><p>{what}</p></div>
-      ))}
+      {tab === "locations" && Object.entries(SEAS).map(([sid, sea]) => {
+        const isles = Object.values(LOCATIONS).filter((l) => l.sea === sid);
+        if (!isles.length) return null;
+        return (
+          <details key={sid} className={`op-sea op-sea-${sid}`} open={sid === LOCATIONS[state.location]?.sea}>
+            <summary><b>{sea.name}</b> <small className="op-num">{isles.filter((l) => state.visited.includes(l.id)).length} / {isles.length} visited</small></summary>
+            <div className="op-isles">
+              {isles.map((l) => (
+                <div key={l.id} className={`op-isle${state.visited.includes(l.id) ? " op-visited" : ""}${l.id === state.location ? " op-here" : ""}`}>
+                  <b>{l.id === state.location && <Sym name="logpose" />} {l.name}</b>
+                  <small>{l.desc}</small>
+                </div>
+              ))}
+            </div>
+          </details>
+        );
+      })}
+      {tab === "history" && (
+        <ol className="op-timeline">
+          {HISTORY.map(([when, what], i) => <li key={i}><b>{when}</b><p>{what}</p></li>)}
+        </ol>
+      )}
     </div>
   );
 }
@@ -635,7 +701,7 @@ function FruitCodex({ player: p }) {
   return (
     <div className="op-book">
       <div className="op-book-head">
-        <b><Sym name="fruit" /> Devil Fruit Codex</b>
+        <b className="op-book-title"><Sym name="fruit" /> Devil Fruit Encyclopedia</b>
         <span className="op-muted op-num">{got} / {pages.length} collected</span>
         <label className="op-muted"><input type="checkbox" checked={only} onChange={(e) => { setOnly(e.target.checked); setAt(0); }} /> Collected only</label>
       </div>
@@ -644,22 +710,29 @@ function FruitCodex({ player: p }) {
           onKeyDown={(e) => { if (e.key === "ArrowRight") turn(i + 1); if (e.key === "ArrowLeft") turn(i - 1); }}
           onTouchStart={(e) => { swipe.current = e.touches[0].clientX; }}
           onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - (swipe.current ?? e.changedTouches[0].clientX); if (Math.abs(dx) > 50) turn(dx < 0 ? i + 1 : i - 1); swipe.current = null; }}>
-          <article key={f.id} className={`op-book-page ${dir > 0 ? "op-turn-next" : "op-turn-prev"}`} aria-live="polite">
-            <div className="op-book-pic">
-              <WikiPhoto name={f.name} alt={f.name} className="op-book-img" fallback={<Sym name="fruit" />} />
+          <article key={f.id} className="op-book-spread" aria-live="polite">
+            <div className={`op-book-left ${dir > 0 ? "op-fade-in" : "op-turn-prev"}`}>
+              <div className="op-book-pic">
+                <WikiPhoto name={f.name} alt={f.name} className="op-book-img" fallback={<Sym name="fruit" />} />
+              </div>
+              <h3>{f.name}</h3>
+              {f.type && <p className="op-book-type">{f.type}</p>}
+              <p className="op-book-folio op-num">{i * 2 + 1}</p>
             </div>
-            <h3>{f.name}</h3>
-            {f.type && <p className="op-muted">{f.type}</p>}
-            <p>{f.power}</p>
-            {f.owner && <p className="op-muted">Known user: {f.owner}</p>}
-            <p className={`op-book-stamp ${hasFruit(p, f.id) ? "op-got" : ""}`}>{eaten ? "Collected — you ate it" : hasFruit(p, f.id) ? "Collected — in your items" : "Not collected"}</p>
-            <p className="op-book-folio op-num op-muted">Page {i + 1} of {list.length}</p>
+            <div className={`op-book-right ${dir > 0 ? "op-turn-next" : "op-fade-in"}`}>
+              <p className="op-book-label">Power</p>
+              <p>{f.power}</p>
+              {f.owner && <><p className="op-book-label">Known user</p><p>{f.owner}</p></>}
+              <p className={`op-book-stamp ${hasFruit(p, f.id) ? "op-got" : ""}`}>{eaten ? "Eaten" : hasFruit(p, f.id) ? "Collected" : "Not collected"}</p>
+              <p className="op-book-folio op-num">{i * 2 + 2}</p>
+            </div>
           </article>
         </div>
       )}
       {f && (
         <div className="op-book-nav">
           <button disabled={i === 0} onClick={() => turn(i - 1)} aria-label="Previous page">‹ Prev</button>
+          <span className="op-num op-muted op-book-count">{i + 1} / {list.length}</span>
           <select aria-label="Go to page" value={i} onChange={(e) => turn(Number(e.target.value))}>
             {list.map((x, n) => <option key={x.id} value={n}>{hasFruit(p, x.id) ? "✓ " : ""}{x.name}</option>)}
           </select>
@@ -856,13 +929,14 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   });
   const sel = LOCATIONS[selectedLoc];
   const selCard = sel && (
-    <div className="op-card">
+    <div className="op-card op-isle-card">
       <WikiPhoto name={sel.name.split(" (")[0]} alt={sel.name} className="op-scene op-photo" fallback={<SceneArt loc={sel.id} />} />
       <b>{sel.name}</b> <span className="op-muted">· {SEAS[sel.sea].name}</span>
       <p>{sel.desc}</p>
       <p className="op-muted"><small>Ruled by {controlOf(state, sel.id) === null ? "nobody" : controlOf(state, sel.id) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, sel.id)]?.name}</small></p>
       <p className="op-muted">{rosterFor(state.era).filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
-      {sel.id !== state.location && <button disabled={busy} onClick={() => { setChartBig(false); act(`I set sail for ${sel.name}.`); }}><Sym name="wheel" /> Sail Here</button>}
+      {sel.id !== state.location ? <button className="op-primary op-sail" disabled={busy} onClick={() => { setChartBig(false); act(`I set sail for ${sel.name}.`); }}><Sym name="wheel" /> Set Sail for {sel.name.split(" (")[0]}</button>
+        : <p className="op-good"><Sym name="logpose" /> You are here.</p>}
     </div>
   );
 
@@ -1114,6 +1188,10 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         ))}</div>
         {tab === "here" && (
           <>
+            <div className="op-isle-hero">
+              <WikiPhoto name={loc?.name.split(" (")[0]} alt={loc?.name} className="op-scene op-photo" fallback={<SceneArt loc={state.location} />} />
+              <div className="op-isle-hero-name"><b>{loc?.name}</b><small>{SEAS[loc?.sea]?.name} · Day {state.day}</small></div>
+            </div>
             <div className="op-row-between"><h3>In the Scene</h3>
               {new Set([...state.present, ...state.crew.map((m) => m.name)]).size >= 2 && <button className="op-mini" disabled={busy} onClick={() => setChatOpen(true)}><Sym name="snail" /> Private chat</button>}
               {arenaOpen(state) && <button className="op-mini" disabled={busy || arenaWait(state) > 0 || !!state.combat} title="Three rounds, ฿1,000,000 entry" onClick={() => {
@@ -1121,19 +1199,24 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
               }}>{arenaWait(state) ? `Next tournament in ${arenaWait(state)}d` : state.location === "dressrosa" ? "Enter the Corrida Colosseum" : "Enter the Festival Tournament"}</button>}
             </div>
             {present.length ? present.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />) : <p className="op-muted">Nobody notable.</p>}
-            <h3>Known to Be on This Island</h3>
-            {nearby.length ? nearby.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />) : <p className="op-muted">No famous names here — but anything can happen.</p>}
+            {nearby.length ? (
+              <details className="op-nearby">
+                <summary><h3>Elsewhere on This Island ({nearby.length})</h3></summary>
+                {nearby.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />)}
+              </details>
+            ) : <p className="op-muted">No other famous names here — but anything can happen.</p>}
           </>
         )}
         {tab === "chart" && (
           <>
+            <p className="op-muted op-chart-tip"><small>Tap an island to read about it and set sail. <Sym name="logpose" /> gold = you, red = selected.</small></p>
             <SeaChart state={state} selected={selectedLoc} onSelect={setSelectedLoc} />
             <button className="op-enlarge" onClick={() => setChartBig(true)}><span aria-hidden="true">⛶ </span>Enlarge Chart</button>
             {selCard}
           </>
         )}
         {tab === "quests" && <Quests state={state} setState={setState} act={act} busy={busy} />}
-        {tab === "crew" && <><CrewShip state={state} setState={setState} act={act} busy={busy} /><People state={state} act={act} busy={busy} /></>}
+        {tab === "crew" && <CrewShip state={state} setState={setState} act={act} busy={busy} people={<People state={state} act={act} busy={busy} />} />}
         {tab === "world" && (
           <div className="op-tabs op-subtabs" role="tablist">{[["news", "News"], ["posters", "Wanted"], ["journal", "Journal"], ["codex", "Codex"]].map(([t, label]) => (
             <button key={t} role="tab" aria-selected={worldTab === t} className={worldTab === t ? "op-active" : ""} onClick={() => setWorldTab(t)}>{label}</button>
@@ -1263,15 +1346,37 @@ export default function OnePieceGame() {
     <div className="op-root">
       {screen === "menu" && (
         <div className="op-screen op-title">
+          <div className="op-hero" aria-hidden="true">
+            <div className="op-hero-sun" />
+            <svg className="op-hero-ship" viewBox="0 0 160 130">
+              <path d="M80 8 V92" stroke="#3d2412" strokeWidth="4" />
+              <path d="M80 12 L112 18 L80 26 Z" fill="#111" />
+              <circle cx="92" cy="18" r="3.2" fill="#f5f5f5" /><path d="M87 22 L97 14 M87 14 L97 22" stroke="#f5f5f5" strokeWidth="1.6" />
+              <path d="M44 30 Q80 22 116 30 Q120 52 116 70 Q80 62 44 70 Q40 50 44 30 Z" fill="#f4ead2" stroke="#b9a37a" strokeWidth="2" />
+              <circle cx="80" cy="49" r="9" fill="#111" /><circle cx="76.5" cy="47.5" r="2" fill="#f4ead2" /><circle cx="83.5" cy="47.5" r="2" fill="#f4ead2" />
+              <path d="M66 58 L94 40 M66 40 L94 58" stroke="#111" strokeWidth="3" />
+              <path d="M12 88 H148 L132 116 H30 Z" fill="#7a4a24" stroke="#3d2412" strokeWidth="3" />
+              <path d="M18 96 H142" stroke="#3d2412" strokeWidth="2" />
+              {[46, 64, 82, 100, 118].map((x) => <circle key={x} cx={x} cy="105" r="3" fill="#2b1a0e" />)}
+            </svg>
+            <div className="op-hero-sea" />
+          </div>
           <h1>ONE PIECE<small>Grand Line Saga</small></h1>
-          <p className="op-muted">An AI-narrated open-world adventure. Meet, fight and recruit the characters of the Grand Line.</p>
-          <div className="op-col">
-            {activeSlot && <button className="op-primary" onClick={() => open(activeSlot.id)}>Continue — {activeSlot.name}</button>}
-            <button onClick={() => setScreen("create")}>New Adventure</button>
-            <button onClick={() => setScreen("load")}>Load Game</button>
-            <button onClick={() => fileRef.current?.click()}>Import Save File</button>
+          <p className="op-tagline">Set sail, find your crew and chase the One Piece — an AI-narrated adventure across the Grand Line.</p>
+          {activeSlot && (
+            <button className="op-continue" onClick={() => open(activeSlot.id)}>
+              <span className="op-continue-head">WANTED</span>
+              <b>{activeSlot.name}</b>
+              <span className="op-num">{activeSlot.bounty ? berries(activeSlot.bounty) : "No bounty yet"}</span>
+              <small>Continue · Day {activeSlot.day}{LOCATIONS[activeSlot.location] ? ` · ${LOCATIONS[activeSlot.location].name}` : ""}</small>
+            </button>
+          )}
+          <div className="op-col op-planks">
+            <button onClick={() => setScreen("create")}><Sym name="roger" /> New Adventure</button>
+            <button onClick={() => setScreen("load")}><Sym name="scroll" /> Load Game</button>
+            <button onClick={() => fileRef.current?.click()}><Sym name="anchor" /> Import Save File</button>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-hidden="true" onChange={onImport} />
-            <button onClick={() => setShowSettings(true)}>AI Settings</button>
+            <button onClick={() => setShowSettings(true)}><Sym name="snail" /> AI Settings</button>
           </div>
           <p className="op-muted" aria-live="polite">{menuMsg}</p>
           <p className="op-muted op-small">Non-commercial fan project. ONE PIECE © Eiichiro Oda / Shueisha / Toei Animation.</p>

@@ -150,8 +150,16 @@ export function Combat({ state, setState, onFinish, busy }) {
 
 export function Quests({ state, setState, act, busy }) {
   const groups = ["active", "completed", "failed"].map((st) => [st, state.quests.filter((q) => q.status === st)]);
+  const [sec, setSec] = useState("requests");
+  const found = ROAD_PONEGLYPHS.filter((r) => state.poneglyphs[r.id]).length;
   return (
     <>
+      <div className="op-tabs op-subtabs" role="tablist">
+        {[["requests", `Requests (${groups[0][1].length})`], ["laughtale", `Laugh Tale ${found}/${ROAD_PONEGLYPHS.length}`], ["rumors", `Rumors (${state.fruitRumors.length})`]].map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={sec === id} className={sec === id ? "op-active" : ""} onClick={() => setSec(id)}>{label}</button>
+        ))}
+      </div>
+      {sec === "rumors" && <>
       <h3>Devil Fruit Rumors</h3>
       {state.fruitRumors.length ? state.fruitRumors.map((r) => (
         <div key={r.fruit} className="op-card">
@@ -160,14 +168,19 @@ export function Quests({ state, setState, act, busy }) {
           <button disabled={busy} onClick={() => act(`I go after the rumored ${r.fruit} at ${LOCATIONS[r.location]?.name}${r.seeker ? `, before ${r.seeker} gets it` : ""}.`)}>Hunt It</button>
         </div>
       )) : <p className="op-muted">No rumors yet. Rumors spread as weeks pass — keep an ear out.</p>}
-      <h3>Main Quest: The Road to Laugh Tale</h3>
-      <ul className="op-checklist">
+      </>}
+      {sec === "laughtale" && <>
+      <h3>The Road to Laugh Tale</h3>
+      <div className="op-stones">
         {ROAD_PONEGLYPHS.map((r) => (
-          <li key={r.id} className={state.poneglyphs[r.id] ? "op-good" : ""}>
-            {state.poneglyphs[r.id] ? "✓" : state.poneglyphRubbings?.[r.id] ? <Sym name="scroll" title="Rubbing" /> : "○"} <b>{r.name}</b>{state.poneglyphRubbings?.[r.id] && <small className="op-muted"> (rubbing — needs a reader)</small>} — {r.loc ? LOCATIONS[r.loc].name : "?"}<br /><small className="op-muted">{r.note}</small>
-          </li>
+          <div key={r.id} className={`op-stone${state.poneglyphs[r.id] ? " op-stone-got" : state.poneglyphRubbings?.[r.id] ? " op-stone-rub" : ""}`}>
+            <span className="op-stone-mark" aria-hidden="true">{state.poneglyphs[r.id] ? "✓" : state.poneglyphRubbings?.[r.id] ? "≋" : "?"}</span>
+            <b>{r.name}</b>
+            <small>{r.loc ? LOCATIONS[r.loc].name : "Location unknown"}{state.poneglyphRubbings?.[r.id] ? " · rubbing, needs a reader" : state.poneglyphs[r.id] ? " · read" : ""}</small>
+            <small className="op-stone-note">{r.note}</small>
+          </div>
         ))}
-      </ul>
+      </div>
       {!hasPoneglyphReader(state) && <p className="op-muted"><small>Nobody aboard can read Poneglyphs. Find someone who can — Nico Robin, a Kozuki — or someone who hears the Voice of All Things.</small></p>}
       <h3>Ancient Weapons</h3>
       <ul className="op-checklist">
@@ -177,12 +190,13 @@ export function Quests({ state, setState, act, busy }) {
           </li>
         ))}
       </ul>
-      {groups.map(([st, list]) => (
-        <div key={st}>
-          <h3>{st === "active" ? "Requests in Progress" : st === "completed" ? "Completed" : "Failed"} ({list.length})</h3>
+      </>}
+      {sec === "requests" && groups.map(([st, list]) => (
+        <details key={st} className="op-quest-group" open={st === "active"}>
+          <summary><h3>{st === "active" ? "Requests in Progress" : st === "completed" ? "Completed" : "Failed"} ({list.length})</h3></summary>
           {list.length === 0 && st === "active" && <p className="op-muted">Ask characters if they need help (“Ask for a request” in their More… menu).</p>}
           {list.map((q) => (
-            <div key={q.title} className="op-card">
+            <div key={q.title} className={`op-card op-note${st !== "active" ? ` op-note-${st}` : ""}`}>
               <div className="op-card-head">
                 <Face name={q.giver} era={state.era} />
                 <div className="op-row-between"><b>{q.title}</b><span className="op-muted">Day {q.day}</span></div>
@@ -203,7 +217,7 @@ export function Quests({ state, setState, act, busy }) {
               )}
             </div>
           ))}
-        </div>
+        </details>
       ))}
     </>
   );
@@ -222,7 +236,8 @@ const CREW_ACTIONS = [
   ["Throw a Party", (n) => `I throw a party for the crew in ${n}'s honor.`],
 ];
 
-export function CrewShip({ state, setState, act, busy }) {
+export function CrewShip({ state, setState, act, busy, people }) {
+  const [sec, setSec] = useState("crew");
   const [msg, setMsg] = useState("");
   const [qty, setQty] = useState({}); // market: how many of each to buy
   const a = state.allegiance;
@@ -230,8 +245,13 @@ export function CrewShip({ state, setState, act, busy }) {
   const tryBuy = (fn) => { try { setState(fn(state)); setMsg(""); } catch (e) { setMsg(e.message); } };
   const ladder = RANKS[a.faction] || (FACTIONS[a.faction] ? RANKS.pirate : null);
 
+  const SECS = [["crew", `Crew (${state.crew.length})`], ...(state.fleet?.length ? [["fleet", `Fleet (${state.fleet.length})`]] : []), ["ship", "Ship"], ["market", "Market"], ["standing", "Standing"]];
   return (
     <>
+      <div className="op-tabs op-subtabs" role="tablist">
+        {SECS.map(([id, label]) => <button key={id} role="tab" aria-selected={sec === id} className={sec === id ? "op-active" : ""} onClick={() => setSec(id)}>{label}</button>)}
+      </div>
+      {sec === "standing" && <>
       <h3>Allegiance</h3>
       <div className="op-card">
         <b>{a.faction === "own" ? `Captain of ${state.crewName || "your own crew"}` : a.faction === "independent" ? "No flag" : FACTIONS[a.faction]?.name}</b>
@@ -279,8 +299,10 @@ export function CrewShip({ state, setState, act, busy }) {
           {!isWorldGov(state) && a.faction !== "own" && <button disabled={busy} onClick={() => act("I head to the nearest Marine base and ask to enlist.")}>Enlist in the Marines</button>}
         </div>
       </div>
+      {people}
+      </>}
 
-      {revivable(state).length > 0 && (
+      {sec === "crew" && revivable(state).length > 0 && (
         <div className="op-card">
           <b>Bring Back the Dead</b>
           <p className="op-muted"><small>No true resurrection exists — only these. Bodies keep for 30 days; nobody comes back twice.</small></p>
@@ -299,7 +321,7 @@ export function CrewShip({ state, setState, act, busy }) {
           ))}
         </div>
       )}
-      {takeOverable(state).length > 0 && (
+      {sec === "crew" && takeOverable(state).length > 0 && (
         <div className="op-card">
           <b>Spoils of Victory</b>
           <p className="op-muted"><small>Bosses you've beaten — even ones who are dead or captured — leave their people for you to claim.</small></p>
@@ -312,12 +334,12 @@ export function CrewShip({ state, setState, act, busy }) {
         </div>
       )}
 
-      {state.fleet?.length > 0 && (
+      {sec === "fleet" && state.fleet?.length > 0 && (
         <>
-          <h3>Fleet ({state.fleet.length})</h3>
+          <p className="op-muted"><small>Tap a unit to change its leader or orders.</small></p>
           {state.fleet.map((u) => (
-            <div key={u.id} className="op-card">
-              <div className="op-row-between"><b><Sym name={u.org ? "roger" : "anchor"} /> {u.name}</b>{u.org && <small className="op-have">organization</small>}<span className="op-muted op-num">{u.size} members · power {u.power}</span></div>
+            <details key={u.id} className="op-card op-unit">
+              <summary className="op-row-between"><b><Sym name={u.org ? "roger" : "anchor"} /> {u.name}</b><span className="op-muted op-num"><small>{u.size} · power {u.power} · {FLEET_ORDERS.find((o) => o.id === u.order)?.label}</small></span></summary>
               <div className="op-row op-wrap">
                 <label className="op-muted"><small>Leader </small>
                   <select value={u.leader} onChange={(e) => setState(setFleetUnit(state, u.id, { leader: e.target.value }))}>
@@ -332,13 +354,16 @@ export function CrewShip({ state, setState, act, busy }) {
                 <button className="op-mini op-danger" onClick={() => window.confirm(`Disband the ${u.name}? Its members will scatter.`) && setState(dissolveUnit(state, u.id))}>Dissolve</button>
               </div>
               <p className="op-muted"><small>{FLEET_ORDERS.find((o) => o.id === u.order)?.desc}</small></p>
-            </div>
+            </details>
           ))}
         </>
       )}
 
-      <h3>Crew ({state.crew.length})</h3>
-      {state.crew.length > 0 && !state.timeskipDone && (
+      {sec === "crew" && <>
+      {state.crew.length > 0 && (
+      <details className="op-card op-orders">
+        <summary><b><Sym name="wheel" /> Crew Orders</b> <small className="op-muted">· train together, send on missions</small></summary>
+      {!state.timeskipDone && (
         <details className="op-card">
           <summary><b>Two Years of Training</b> <small className="op-muted">· once per game</small></summary>
           <p className="op-muted"><small>Like after Sabaody: the crew splits up to train apart and regroups in two years. You gain four levels and Haki; every crewmate gains power, Haki and loyalty. Two years pass in the world.</small></p>
@@ -348,9 +373,12 @@ export function CrewShip({ state, setState, act, busy }) {
           }}>Split Up and Train</button>
         </details>
       )}
-      {state.crew.length > 0 && <TrainEveryone state={state} act={act} busy={busy} />}
-      {state.crew.length > 0 && <Missions state={state} act={act} busy={busy} />}
+      <TrainEveryone state={state} act={act} busy={busy} />
+      <Missions state={state} act={act} busy={busy} />
+      </details>
+      )}
       {state.crew.length > 1 && <p className="op-muted"><small>Tap a crewmate to open their card.</small></p>}
+      <div className="op-roster">
       {state.crew.length ? state.crew.map((m) => (
         <details key={m.name} className="op-card op-crew">
           <summary className="op-card-head">
@@ -400,7 +428,10 @@ export function CrewShip({ state, setState, act, busy }) {
           </div>
         </details>
       )) : <p className="op-muted">Sailing solo. Recruit someone from the Here tab.</p>}
+      </div>
+      </>}
 
+      {sec === "ship" && <>
       <h3>Ship</h3>
       <div className="op-card">
         <b>{state.ship.name || "Unnamed"}</b> <span className="op-muted">· {ship?.name}</span>
@@ -427,6 +458,9 @@ export function CrewShip({ state, setState, act, busy }) {
         ))}
       </div>
 
+      </>}
+
+      {sec === "market" && <>
       <h3>Market</h3>
       <div className="op-card">
         {canShop(state) ? [["Supplies", SHOP.filter((x) => !x.slot)], ["Gear", SHOP.filter((x) => x.slot)]].map(([title, list]) => (
@@ -467,6 +501,7 @@ export function CrewShip({ state, setState, act, busy }) {
         )) : <p className="op-muted">No market here — nobody runs this place.</p>}
         <p className="op-error" aria-live="polite">{msg}</p>
       </div>
+      </>}
     </>
   );
 }

@@ -4,8 +4,8 @@
   "description": "AI-narrated One Piece open-world RPG (non-commercial fan project).",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#07192e",
-  "theme_color": "#07192e",
+  "background_color": "#1a0f08",
+  "theme_color": "#1a0f08",
   "icons": [
     { "src": "op-icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "op-icon-512.png", "sizes": "512x512", "type": "image/png" }
