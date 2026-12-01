@@ -441,7 +441,7 @@ test("island-bound big events end when the player leaves; world events don't", a
 });
 
 test("growth per turn is capped: +2 stats, Haki only via training, one level-up", () => {
-  const s = newGame(randomCharacter());
+  const s = newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", fruit: "" });
   const before = powerOf(s.player);
   const greedy = applyResult(s, { narration: "x",
     stat_changes: { strength: 1, speed: 1, durability: 1, intellect: 1, charisma: 1 },
