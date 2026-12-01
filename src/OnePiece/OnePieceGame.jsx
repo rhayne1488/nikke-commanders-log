@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import {
-  AFFILIATIONS, CANON_FRUITS, CAPTAINS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
+  AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, startCombat, startTrial } from "./combat.js";
@@ -11,6 +11,7 @@ import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { DrawnPortrait, PickedPhoto, PixelSprite, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
 import { MOODS, hasPortrait } from "./portraits.js";
+import { Sym } from "./symbols.jsx";
 import { MOOD_IMAGES } from "./data/moodImages.js";
 import { saveImage } from "./localImages.js";
 import { castIn, moodOf, splitBeats } from "./story.js";
@@ -187,7 +188,8 @@ function Creator({ onStart, onBack }) {
           setForm((f) => ({ ...f, origin, start: isles[Math.floor(Math.random() * isles.length)] }));
         }}>{ORIGINS.map((o) => <option key={o} value={o}>{o === "fishman" ? "Fish-Man Island" : SEAS[o].name}</option>)}</select></label>
         <label>Starting Island<select value={form.start} onChange={set("start")}>{islandsFor(form.origin).map((id) => <option key={id} value={id}>{LOCATIONS[id].name}</option>)}</select></label>
-        <label>Background<select value={form.affiliation} onChange={set("affiliation")}>{AFFILIATIONS.map((a) => <option key={a}>{a}</option>)}</select></label>
+        <label>Background<select value={form.affiliation} onChange={set("affiliation")}>{AFFILIATIONS.map((a) => <option key={a}>{a}</option>)}</select>
+          {BACKGROUNDS[form.affiliation] && <small className="op-muted">{BACKGROUNDS[form.affiliation].desc}{BACKGROUNDS[form.affiliation].loc ? ` You start at ${LOCATIONS[BACKGROUNDS[form.affiliation].loc].name}.` : ""}</small>}</label>
         <label>Fighting Style<select value={form.style} onChange={set("style")}>{STYLES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label className="op-wide">Dream<input name="op-dream" autoComplete="off" list="op-dreams" value={form.dream} onChange={set("dream")} /></label>
         <datalist id="op-dreams">{DREAMS.map((d) => <option key={d} value={d} />)}</datalist>
@@ -206,19 +208,19 @@ function Creator({ onStart, onBack }) {
         <label className="op-wide">Difficulty<select value={form.difficulty || "normal"} onChange={set("difficulty")}>{DIFFICULTIES.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</select>
           <small className="op-muted">{DIFFICULTIES.find((d) => d.id === (form.difficulty || "normal")).desc}</small></label>
       </div>
-      {canon && <p className="op-muted">🍇 {canon[1]} — {canon[3]}. In your story, {canon[2]} never ate it.</p>}
+      {canon && <p className="op-muted"><Sym name="fruit" /> {canon[1]} — {canon[3]}. In your story, {canon[2]} never ate it.</p>}
       {RACES.find((r) => r.id === form.race)?.note && <p className="op-muted">{RACES.find((r) => r.id === form.race).note}</p>}
       <h3>Your Sprite</h3>
       <LookPicker person={form} onChange={(look) => setForm((f) => ({ ...f, look }))} />
       <h3>Ability Scores</h3>
       <AbilityBlocks stats={stats} />
       <div className="op-row">
-        <button onClick={() => setForm((f) => ({ ...f, base: rollStats() }))}><span aria-hidden="true">🎲</span> Roll Stats (4d6)</button>
+        <button onClick={() => setForm((f) => ({ ...f, base: rollStats() }))}>Roll Stats (4d6)</button>
         {form.base && <button className="op-ghost" onClick={() => setForm((f) => ({ ...f, base: undefined }))}>Use Standard Scores</button>}
       </div>
       <div className="op-row">
         <button onClick={onBack}>Back</button>
-        <button onClick={() => setForm((f) => ({ ...randomCharacter(), difficulty: f.difficulty }))}><span aria-hidden="true">🎲</span> Randomize</button>
+        <button onClick={() => setForm((f) => ({ ...randomCharacter(), difficulty: f.difficulty }))}>Randomize</button>
         <button className="op-primary" onClick={() => onStart(newGame({ ...form, name: form.name || randomCharacter().name }))}>Set Sail!</button>
       </div>
     </div>
@@ -303,7 +305,7 @@ function PicturePicker({ name, state, setState, onClose }) {
     <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-pics-title" onClick={(e) => e.stopPropagation()}>
       <div className="op-modal-body op-pics">
         <div className="op-row-between"><h2 id="op-pics-title">Pictures: {name}</h2><button onClick={onClose}>Close</button></div>
-        <p className="op-muted"><small>Pick a picture for each mood: paste a copied picture or a link to one, or choose one from your device with 📁. The <a href={wiki} target="_blank" rel="noreferrer">One Piece Wiki gallery</a> is a good place to look. Pasted and uploaded pictures stay on this device. Moods without a picture use the portrait.</small></p>
+        <p className="op-muted"><small>Pick a picture for each mood: paste a copied picture or a link to one, or choose one from your device with Upload. The <a href={wiki} target="_blank" rel="noreferrer">One Piece Wiki gallery</a> is a good place to look. Pasted and uploaded pictures stay on this device. Moods without a picture use the portrait.</small></p>
         {error && <p className="op-error" role="alert">{error}</p>}
         {MOODS.map((mood) => {
           const mine = state.portraitPicks?.[name]?.[mood];
@@ -316,7 +318,7 @@ function PicturePicker({ name, state, setState, onClose }) {
                 <div className="op-row">
                   <input aria-label={`Picture or link for ${name} ${mood}`} name={`op-pic-${mood}`} autoComplete="off" value={drafts[mood] || ""} placeholder="Paste a picture or link" onPaste={onPaste(mood)} onChange={(e) => setDrafts((d) => ({ ...d, [mood]: e.target.value }))} />
                   <button className="op-mini" disabled={!drafts[mood]} onClick={() => save(mood, drafts[mood])}>Save</button>
-                  <label className="op-mini op-file" title="Choose a picture from this device">📁<input type="file" accept="image/*" aria-label={`Choose a picture for ${name} ${mood}`} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) keep(mood, f); }} /></label>
+                  <label className="op-mini op-file" title="Choose a picture from this device">Upload<input type="file" accept="image/*" aria-label={`Choose a picture for ${name} ${mood}`} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) keep(mood, f); }} /></label>
                   {mine && <button className="op-mini op-ghost" onClick={() => save(mood, "")}>Clear</button>}
                 </div>
               </div>
@@ -338,7 +340,7 @@ function StoryScene({ text, state, setState }) {
   if (all) return (
     <>
       <ReactMarkdown>{text}</ReactMarkdown>
-      <div className="op-row op-vn-ctrl"><button onClick={() => setAll(false)}>🎬 Scene View</button></div>
+      <div className="op-row op-vn-ctrl"><button onClick={() => setAll(false)}>Scene View</button></div>
     </>
   );
   // Up to two people on the right: those named in this beat, else whoever was last named before it.
@@ -364,7 +366,7 @@ function StoryScene({ text, state, setState }) {
       </div>
       {(face || right.length > 0) && (
         <div className="op-vn-namebar">
-          {face && <button className="op-mini op-ghost" onClick={() => setPicking(face)} aria-label={`Choose pictures for ${face}`}>🖼 Pictures</button>}
+          {face && <button className="op-mini op-ghost" onClick={() => setPicking(face)} aria-label={`Choose pictures for ${face}`}>Pictures</button>}
           <p className="op-vn-name">{face || right.join(" & ")}</p>
         </div>
       )}
@@ -470,14 +472,14 @@ function CharacterCard({ c, state, act, busy, onFight }) {
       </div>
       <div className="op-muted">{c.epithet && `“${c.epithet}” · `}{isCrew ? `Your crew · ${state.crew.find((m) => m.name === c.name).role} (formerly ${FACTIONS[c.faction]?.name})` : FACTIONS[c.faction]?.name} · {loc === "deceased" ? "deceased" : loc === "captured" ? "captured" : LOCATIONS[loc]?.name || "whereabouts unknown"}{c.bounty ? ` · ${berries(c.bounty)}` : ""}</div>
       <p>{c.personality}</p>
-      {c.abilities && <p className="op-muted"><span aria-hidden="true">⚔ </span>{c.abilities}</p>}
+      {c.abilities && <p className="op-muted"><Sym name="swords" /> {c.abilities}</p>}
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
-      {state.allies.includes(c.name) && <p className="op-muted">🤝 Ally</p>}
-      {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{{ "knocked out": "😵 You knocked them out", captured: "⛓ Captured by you", dead: "💀 Killed by you", escaped: "🏃 Escaped from you — wants revenge", arrested: "🚔 Arrested by the Marines after you beat them", recovered: "😠 Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
+      {state.allies.includes(c.name) && <p className="op-muted"><Sym name="anchor" /> Ally</p>}
+      {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{fate.status === "dead" && <Sym name="roger" /> }{fate.status === "captured" && <Sym name="chain" /> }{{ "knocked out": "You knocked them out", captured: "Captured by you", dead: "Killed by you", escaped: "Escaped from you — wants revenge", arrested: "Arrested by the Marines after you beat them", recovered: "Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
       {canIntimidate(state, c.name) && (
         <button disabled={busy} title="Their captain lost to you — make the crew sail under your flag" onClick={() =>
           act(`[FLEET — resolved by the game] With ${c.name} beaten, I stand before the ${CAPTAINS[c.name][0]} and make them swear to sail under my flag. They are now a unit of my fleet. Narrate the scene.`, intimidateCrew(state, c.name))
-        }>😠 Intimidate the {CAPTAINS[c.name][0]} into Your Fleet</button>
+        }>Intimidate the {CAPTAINS[c.name][0]} into Your Fleet</button>
       )}
       <div className="op-row op-wrap">
         {here ? (
@@ -584,7 +586,7 @@ function People({ state, act, busy }) {
       )) : <p className="op-muted">Nobody has an opinion of you yet.</p>}
       {state.player.items.includes("Den Den Mushi") && (
         <>
-          <h3>📞 Den Den Mushi</h3>
+          <h3><Sym name="snail" /> Den Den Mushi</h3>
           {contacts(state).length ? contacts(state).map((n) => (
             <div key={n} className="op-rel">
               <span>{n}</span>
@@ -713,7 +715,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
       <p>{sel.desc}</p>
       <p className="op-muted"><small>Ruled by {controlOf(state, sel.id) === null ? "nobody" : controlOf(state, sel.id) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, sel.id)]?.name}</small></p>
       <p className="op-muted">{rosterFor(state.era).filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
-      {sel.id !== state.location && <button disabled={busy} onClick={() => { setChartBig(false); act(`I set sail for ${sel.name}.`); }}><span aria-hidden="true">⛵ </span>Sail Here</button>}
+      {sel.id !== state.location && <button disabled={busy} onClick={() => { setChartBig(false); act(`I set sail for ${sel.name}.`); }}><Sym name="wheel" /> Sail Here</button>}
     </div>
   );
 
@@ -742,19 +744,19 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         </div>
         {state.hakiTrial && (
           <div className="op-levelup" role="status">
-            🧘 Your {state.hakiTrial} Haki is ready for its trial.
+            <Sym name="haki" /> Your {state.hakiTrial} Haki is ready for its trial.
             <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(startTrial(state))}>Take the Trial</button>
           </div>
         )}
         {p.statPoints > 0 && <p className="op-levelup" role="status">Level up! Pick a stat to raise ({p.statPoints} point{p.statPoints > 1 ? "s" : ""}).</p>}
         {(p.willOfD || p.voiceKnown) && (
-          <div className="op-titles">{p.willOfD && <span>Will of D.</span>}{p.voiceKnown && <span>👂 Voice of All Things</span>}</div>
+          <div className="op-titles">{p.willOfD && <span>Will of D.</span>}{p.voiceKnown && <span>Voice of All Things</span>}</div>
         )}
         {titlesOf(state).length > 0 && (
-          <div className="op-titles">{titlesOf(state).map((t) => <span key={t}>👑 {SEAT_TITLES[t]}</span>)}</div>
+          <div className="op-titles">{titlesOf(state).map((t) => <span key={t}><Sym name="crown" /> {SEAT_TITLES[t]}</span>)}</div>
         )}
         <div className="op-chips">
-          <span title="Combat power">⚔ <b className="op-num">{powerOf(p)}</b></span>
+          <span title="Combat power"><Sym name="swords" /> <b className="op-num">{powerOf(p)}</b></span>
           <span title="Fame">★ {fame.label}</span>
           <span title="Wallet" className="op-num">{berries(p.berries)}</span>
           <span title="Day" className="op-num">Day {state.day}</span>
@@ -780,7 +782,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             </ul>
           )}
           <details className="op-look-edit">
-            <summary>🎨 Change Your Sprite</summary>
+            <summary>Change Your Sprite</summary>
             <LookPicker person={p} onChange={(look) => setState({ ...state, player: { ...p, look } })} />
           </details>
           <dl>
@@ -793,11 +795,11 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         <details>
           <summary>Inventory ({p.items.length})</summary>
           <div className="op-slots">
-            {[["weapon", "Weapon", "🗡️"], ["dial", "Dial", "🐚"], ["cuffs", "Cuffs", "⛓️"]].map(([slot, label, icon]) => {
+            {[["weapon", "Weapon", "swords"], ["dial", "Dial", "shell"], ["cuffs", "Cuffs", "chain"]].map(([slot, label, icon]) => {
               const g = gearDef(p.gear?.[slot]);
               return (
                 <div key={slot} className={`op-slot${g ? "" : " op-slot-empty"}`} title={g?.desc || `No ${label.toLowerCase()} equipped`}>
-                  <span className="op-item-icon" aria-hidden="true">{g?.icon || icon}</span>
+                  <span className="op-item-icon"><Sym name={g?.icon || icon} /></span>
                   <span className="op-slot-text"><small className="op-muted">{label}{g && state.hone?.[g.id] ? ` · honed +${state.hone[g.id]}` : ""}</small><b>{g?.name || "—"}</b></span>
                   {g && slot === "weapon" && canShop(state) && (state.hone?.[g.id] || 0) < MAX_HONE && (
                     <button className="op-mini op-num" title="A smith hones it: +5% damage" disabled={busy || !!state.combat || p.berries < honeCost(state.hone?.[g.id] || 0)}
@@ -826,7 +828,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
                     const fruit = i.startsWith("Devil Fruit: ") ? i.slice("Devil Fruit: ".length) : "";
                     return (
                       <div key={i} className="op-item">
-                        <span className="op-item-icon" aria-hidden="true">{d?.icon || (fruit ? "🍎" : "📜")}</span>
+                        <span className="op-item-icon"><Sym name={d?.icon || (fruit ? "fruit" : "scroll")} /></span>
                         <div className="op-item-body">
                           <b>{fruit || i}{n > 1 && <span className="op-count op-num">×{n}</span>}</b>
                           {d?.desc && <small className="op-muted">{d.desc}</small>}
@@ -851,7 +853,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
                               }}>Eat</button>
                             )}
                             {sellPrice(i) > 0 && canShop(state) && <button className="op-mini op-num" disabled={off} onClick={() => setState(sellItem(state, i))}>Sell {berries(sellPrice(i))}</button>}
-                            <button className="op-mini op-drop" disabled={off} aria-label={`Throw away one ${fruit || i}`} title="Throw away one" onClick={() => window.confirm(`Throw away one ${fruit || i}?`) && setState(dropItem(state, i))}>🗑</button>
+                            <button className="op-mini op-drop" disabled={off} aria-label={`Throw away one ${fruit || i}`} title="Throw away one" onClick={() => window.confirm(`Throw away one ${fruit || i}?`) && setState(dropItem(state, i))}>✕</button>
                           </div>
                         </div>
                       </div>
@@ -866,16 +868,16 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
       </aside>
 
       <main className="op-panel op-story">
-        <div className="op-location"><span aria-hidden="true">📍 </span>{loc?.name} <span className="op-muted">· {SEAS[loc?.sea]?.name}{controlOf(state, state.location) && ` · ruled by ${controlOf(state, state.location) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, state.location)]?.name}`}</span></div>
+        <div className="op-location"><Sym name="logpose" /> {loc?.name} <span className="op-muted">· {SEAS[loc?.sea]?.name}{controlOf(state, state.location) && ` · ruled by ${controlOf(state, state.location) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, state.location)]?.name}`}</span></div>
         {marineHeat(state).level !== "none" && (
-          <p className={`op-heat op-heat-${marineHeat(state).level}`} role="status"><small>🚨 Marine attention here: {marineHeat(state).level} — big acts and long stays draw them in. Leave to shake them off.</small></p>
+          <p className={`op-heat op-heat-${marineHeat(state).level}`} role="status"><small><Sym name="gull" /> Marine attention here: {marineHeat(state).level} — big acts and long stays draw them in. Leave to shake them off.</small></p>
         )}
         {state.bigEvent && (state.bigEvent.phase === "brewing"
-          ? <div className="op-banner op-banner-brewing" role="status"><b>☁ Brewing: {state.bigEvent.title}</b> — {state.bigEvent.omen}</div>
-          : <div className="op-banner op-banner-event" role="status"><b>⚠ {state.bigEvent.title}</b> — {state.bigEvent.desc}</div>)}
+          ? <div className="op-banner op-banner-brewing" role="status"><b><Sym name="smoke" /> Brewing: {state.bigEvent.title}</b> — {state.bigEvent.omen}</div>
+          : <div className="op-banner op-banner-event" role="status"><b><Sym name="roger" /> {state.bigEvent.title}</b> — {state.bigEvent.desc}</div>)}
         {state.arc && (
           <div className="op-banner" role="status">
-            <b>📜 {state.arc.title}</b> <span className="op-muted">vs {state.arc.villain}</span>
+            <b><Sym name="scroll" /> {state.arc.title}</b> <span className="op-muted">vs {state.arc.villain}</span>
             <ol className="op-stages" aria-label="Arc progress">
               {ARC_STAGES.map((st, i) => <li key={st} className={i < state.arc.stage ? "op-done" : i === state.arc.stage ? "op-now" : ""}>{st}</li>)}
             </ol>
@@ -895,7 +897,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         </div>
         {state.warlordOffer && (
           <div className="op-card op-alert" role="alert">
-            <b>📜 The World Government offers you a seat among the Seven Warlords of the Sea.</b>
+            <b><Sym name="scroll" /> The World Government offers you a seat among the Seven Warlords of the Sea.</b>
             <p className="op-muted"><small>Accept: your bounty is frozen and the Marines leave you alone — but you serve the Government when called, and betraying it costs the title. Refuse: you stay free.</small></p>
             <div className="op-row">
               <button className="op-primary" disabled={busy} onClick={() => act("I accept the seat among the Seven Warlords.", answerWarlordOffer(state, true))}>Accept</button>
@@ -905,7 +907,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         )}
         {state.pendingCombat && !state.combat && (
           <div className="op-card op-alert" role="alert">
-            <b>⚔ {state.pendingCombat.name} attacks!</b> <span className="op-muted op-num">power {state.pendingCombat.power} vs your {powerOf(p)}</span>
+            <b><Sym name="swords" /> {state.pendingCombat.name} attacks!</b> <span className="op-muted op-num">power {state.pendingCombat.power} vs your {powerOf(p)}</span>
             <div className="op-row">
               <button className="op-primary" onClick={() => fight(state.pendingCombat)}>Fight</button>
               <button disabled={busy} onClick={() => act(`I try to avoid fighting ${state.pendingCombat.name} — talking my way out or running.`, { ...state, pendingCombat: undefined })}>Avoid It</button>
@@ -943,7 +945,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         {tab === "here" && (
           <>
             <div className="op-row-between"><h3>In the Scene</h3>
-              {new Set([...state.present, ...state.crew.map((m) => m.name)]).size >= 2 && <button className="op-mini" disabled={busy} onClick={() => setChatOpen(true)}>💬 Private chat</button>}
+              {new Set([...state.present, ...state.crew.map((m) => m.name)]).size >= 2 && <button className="op-mini" disabled={busy} onClick={() => setChatOpen(true)}><Sym name="snail" /> Private chat</button>}
             </div>
             {present.length ? present.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />) : <p className="op-muted">Nobody notable.</p>}
             <h3>Known to Be on This Island</h3>

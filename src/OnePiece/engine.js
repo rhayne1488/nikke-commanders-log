@@ -2,7 +2,7 @@
 import { callAI } from "../Game/AI/main.jsx";
 import { extractJsonPayload } from "../Game/AI/gameplay.js";
 import {
-  ANCIENT_WEAPONS, BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE,
+  ANCIENT_WEAPONS, BACKGROUNDS, BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE,
 } from "./data/world.js";
 import {
   DEED_KINDS, HAKI_KEYS, rivalEnd, gearDef, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
@@ -80,7 +80,7 @@ The character lists below are already adjusted to this era (who is alive, a chil
 
 THE PLAYER CHARACTER (the player controls ONLY this person):
 Name: ${p.name}${p.epithet ? ` "${p.epithet}"` : ""} | ${p.gender}, ${RACES.find((r) => r.id === p.race)?.name || p.race} from ${SEAS[p.origin]?.name || p.origin}${RACES.find((r) => r.id === p.race)?.trait ? ` (${RACES.find((r) => r.id === p.race).trait})` : ""}
-Look: ${p.appearance} | Background: ${p.affiliation} | Fighting style: ${STYLES.find((s) => s.id === p.style)?.name || p.style}
+Look: ${p.appearance} | Background: ${p.affiliation}${BACKGROUNDS[p.affiliation] ? ` — ${BACKGROUNDS[p.affiliation].note}` : ""}${p.poneglyphReader ? " (CAN READ PONEGLYPHS)" : ""} | Fighting style: ${STYLES.find((s) => s.id === p.style)?.name || p.style}
 Dream: ${p.dream} | Devil Fruit: ${p.fruit || "none (can swim)"}${p.extraFruits.length ? ` + ${p.extraFruits.join(" + ")} (a body that holds several fruits, like Blackbeard)` : ""}${p.bodyKnown && !p.extraFruits.length ? (p.multiFruit ? " | Doctors found the player's body could survive a second Devil Fruit." : " | Doctors confirmed a second Devil Fruit would kill the player.") : ""}${canonFruit ? ` — ${canonFruit[1]}: ${canonFruit[3]}. In this timeline the PLAYER has this fruit, so ${canonFruit[2]} never ate it and has a different (or no) power; keep their personality the same.` : ""}
 Level ${p.level}/20 (XP ${p.xp}/${xpToNext(p.level)}) — levels come only from real achievements, granted by the game.
 Ability scores (D&D style: 10 average, 18 exceptional, 20 peak): ${STAT_KEYS.map((k) => `${k} ${p.stats[k]} (${statMod(p.stats[k]) >= 0 ? "+" : ""}${statMod(p.stats[k])})`).join(", ")} | Haki levels (0-5; Armament 2+ coats all the player's attacks automatically; current cap ${hakiCap(p.level)} at this level): ${HAKI_KEYS.map((k) => `${k} ${p.haki[k]}`).join(", ")}

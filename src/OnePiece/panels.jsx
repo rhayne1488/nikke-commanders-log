@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { sideChat } from "./engine.js";
+import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
 import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
@@ -63,7 +64,7 @@ export function Combat({ state, setState, onFinish, busy }) {
   return (
     <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-fight-title">
       <div className="op-modal-body op-combat">
-        <h2 id="op-fight-title">⚔ {p.name} vs {c.opponent}</h2>
+        <h2 id="op-fight-title"><Sym name="swords" /> {p.name} vs {c.opponent}</h2>
         <FightStage state={state} />
         <div className="op-row-between op-muted op-num"><span>Your power {powerOf(p)}</span><span>Round {c.round}</span><span>Their power {c.oppPower}</span></div>
         <Bar label="You" value={p.hp} max={p.maxHp} />
@@ -110,7 +111,7 @@ export function Combat({ state, setState, onFinish, busy }) {
               <div className="op-moves">
                 {[...new Set(p.items)].filter((i) => itemDef(i)?.fight).map((i) => (
                   <button key={i} title={itemDef(i).desc} disabled={itemDef(i).heal && p.hp >= p.maxHp} onClick={() => setState(combatRound(state, `item:${i}`))}>
-                    🎒 {i}<small>×{p.items.filter((x) => x === i).length} · {itemDef(i).heal ? `+${itemDef(i).heal} HP` : "escape"}</small>
+                    <Sym name={itemDef(i).icon} /> {i}<small>×{p.items.filter((x) => x === i).length} · {itemDef(i).heal ? `+${itemDef(i).heal} HP` : "escape"}</small>
                   </button>
                 ))}
               </div>
@@ -130,7 +131,7 @@ export function Quests({ state, setState, act, busy }) {
       <h3>Devil Fruit Rumors</h3>
       {state.fruitRumors.length ? state.fruitRumors.map((r) => (
         <div key={r.fruit} className="op-card">
-          <b>🍇 {r.fruit}</b>
+          <b><Sym name="fruit" /> {r.fruit}</b>
           <p className="op-muted">Rumored at {LOCATIONS[r.location]?.name} · heard on day {r.day}{r.seeker && ` · ${r.seeker} is hunting it too`}</p>
           <button disabled={busy} onClick={() => act(`I go after the rumored ${r.fruit} at ${LOCATIONS[r.location]?.name}${r.seeker ? `, before ${r.seeker} gets it` : ""}.`)}>Hunt It</button>
         </div>
@@ -139,7 +140,7 @@ export function Quests({ state, setState, act, busy }) {
       <ul className="op-checklist">
         {ROAD_PONEGLYPHS.map((r) => (
           <li key={r.id} className={state.poneglyphs[r.id] ? "op-good" : ""}>
-            {state.poneglyphs[r.id] ? "✓" : state.poneglyphRubbings?.[r.id] ? "📜" : "○"} <b>{r.name}</b>{state.poneglyphRubbings?.[r.id] && <small className="op-muted"> (rubbing — needs a reader)</small>} — {r.loc ? LOCATIONS[r.loc].name : "?"}<br /><small className="op-muted">{r.note}</small>
+            {state.poneglyphs[r.id] ? "✓" : state.poneglyphRubbings?.[r.id] ? <Sym name="scroll" title="Rubbing" /> : "○"} <b>{r.name}</b>{state.poneglyphRubbings?.[r.id] && <small className="op-muted"> (rubbing — needs a reader)</small>} — {r.loc ? LOCATIONS[r.loc].name : "?"}<br /><small className="op-muted">{r.note}</small>
           </li>
         ))}
       </ul>
@@ -219,19 +220,19 @@ export function CrewShip({ state, setState, act, busy }) {
             <JollyRoger name={state.crewName || state.player.name} seed={state.flagSeed} />
             <figcaption className="op-row op-wrap">
               <small className="op-muted">Your Jolly Roger, drawn from {state.crewName ? "your crew's name" : "your name"}.</small>
-              <button className="op-mini" onClick={() => setState({ ...state, flagSeed: (state.flagSeed || 0) + 1 })}>🎲 New Design</button>
+              <button className="op-mini" onClick={() => setState({ ...state, flagSeed: (state.flagSeed || 0) + 1 })}>New Design</button>
               <button className="op-mini" onClick={(e) => downloadCrewSheet(state, e.currentTarget.closest("figure").querySelector("svg"))}>⬇ Crew Sheet</button>
             </figcaption>
           </figure>
         )}
         {isEmperor(state) && (atWarWithWG(state) ? (
           <div className="op-row op-wrap">
-            <span className="op-bad">⚔ At war with the World Government</span>
+            <span className="op-bad"><Sym name="swords" /> At war with the World Government</span>
             <button disabled={busy || peaceWait(state) > 0} title={peaceWait(state) ? "They won't talk while the wounds are fresh" : ""} onClick={() =>
               act("[TRUCE — resolved by the game] A World Government envoy and I agree to end hostilities. The Navy stands down; I remain an Emperor. Narrate the talks and the terms.", makePeace(state))
-            }>{peaceWait(state) ? `Truce talks in ${peaceWait(state)}d` : "🕊 Negotiate a Truce"}</button>
+            }>{peaceWait(state) ? `Truce talks in ${peaceWait(state)}d` : "Negotiate a Truce"}</button>
           </div>
-        ) : <p className="op-good"><small>🕊 As an Emperor you're a balancing power: the World Government leaves you alone unless you strike it.</small></p>)}
+        ) : <p className="op-good"><small>As an Emperor you're a balancing power: the World Government leaves you alone unless you strike it.</small></p>)}
         <div className="op-row op-wrap">
           {a.faction !== "own" && a.faction !== "independent" && (
             <>
@@ -260,7 +261,7 @@ export function CrewShip({ state, setState, act, busy }) {
           <h3>Fleet ({state.fleet.length})</h3>
           {state.fleet.map((u) => (
             <div key={u.id} className="op-card">
-              <div className="op-row-between"><b>⚓ {u.name}</b><span className="op-muted op-num">{u.size} members · power {u.power}</span></div>
+              <div className="op-row-between"><b><Sym name="anchor" /> {u.name}</b><span className="op-muted op-num">{u.size} members · power {u.power}</span></div>
               <div className="op-row op-wrap">
                 <label className="op-muted"><small>Leader </small>
                   <select value={u.leader} onChange={(e) => setState(setFleetUnit(state, u.id, { leader: e.target.value }))}>
@@ -290,7 +291,7 @@ export function CrewShip({ state, setState, act, busy }) {
             <Face name={m.name} era={state.era} />
             <span className="op-crew-sum"><b>{m.name}</b> <small className="op-muted">{m.role}</small><br />
               <small className="op-muted op-num">Power {m.power} · Morale {m.morale} · Loyalty {m.loyalty}</small>{!m.bonded && m.loyalty < 20 && <small className="op-error"> · may leave!</small>}
-              {isAway(state, m.name) && <><br /><small className="op-away">🧭 Away: {missionOf(state, m.name).goal} · back ~Day {missionOf(state, m.name).until}</small></>}</span>
+              {isAway(state, m.name) && <><br /><small className="op-away"><Sym name="logpose" /> Away: {missionOf(state, m.name).goal} · back ~Day {missionOf(state, m.name).until}</small></>}</span>
           </summary>
           <div className="op-row-between">
             <span className="op-muted">Role</span>
@@ -319,7 +320,7 @@ export function CrewShip({ state, setState, act, busy }) {
           <CrewGear state={state} setState={setState} m={m} />
           <Bar label="Morale" value={m.morale} max={100} color="#ffd166" />
           <Bar label="Loyalty" value={m.loyalty} max={100} color={m.loyalty < 20 ? "#ef476f" : "#2a9d8f"} />
-          <p className="op-muted"><small>{m.story === "told" ? "📖 Shared their past and dream" : m.morale >= 60 && m.loyalty >= 50 ? "Might open up soon…" : "Hasn't opened up yet — raise morale and loyalty"}</small></p>
+          <p className="op-muted"><small>{m.story === "told" ? "Shared their past and dream" : m.morale >= 60 && m.loyalty >= 50 ? "Might open up soon…" : "Hasn't opened up yet — raise morale and loyalty"}</small></p>
           {m.bonded ? <p className="op-good"><small>♾ Bonded for life — will never leave or betray you.</small></p>
             : loyaltyRule(m.name, state.era).cap < 100 && <p className="op-muted"><small>Loyalty can never pass {loyaltyRule(m.name, state.era).cap}. {loyaltyRule(m.name, state.era).note}</small></p>}
           {!m.bonded && m.loyalty < 20 && <p className="op-error">{m.name} is close to leaving — or worse.</p>}
@@ -369,7 +370,7 @@ export function CrewShip({ state, setState, act, busy }) {
               const setN = (v) => setQty({ ...qty, [x.id]: Math.max(1, Math.min(99, v)) });
               return (
                 <div key={x.id} className="op-item">
-                  <span className="op-item-icon" aria-hidden="true">{x.icon}</span>
+                  <span className="op-item-icon"><Sym name={x.icon} /></span>
                   <div className="op-item-body">
                     <b>{x.name}{have > 0 && <span className="op-have op-num">have {have}</span>}</b>
                     <small className="op-muted">{x.desc}</small>
@@ -407,7 +408,7 @@ export function Training({ state }) {
       {HAKI_KEYS.map((k) => (
         <Bar key={k} label={`${k[0].toUpperCase()}${k.slice(1)} Lv${p.haki[k]}${p.haki[k] < 5 && p.haki[k] >= hakiCap(p.level) && (k !== "conqueror" || p.haki[k] >= 1) ? ` · needs player level ${4 * p.haki[k]}` : ""}`} value={p.haki[k] >= 5 ? 100 : state.training[k]} max={100} color="#7b2cbf" />
       ))}
-      {(p.haki.armament >= 2 || p.haki.observation >= 4 || p.haki.conqueror >= 3) && <p className="op-muted"><small>{[p.haki.armament >= 2 && `🛡 Armament coats all attacks (+${Math.round((armamentCoat(p) - 1) * 100)}%)`, p.haki.observation >= 4 && "👁 Future Sight", p.haki.conqueror >= 3 && "👑 Overwhelming Conqueror's"].filter(Boolean).join(" · ")}</small></p>}
+      {(p.haki.armament >= 2 || p.haki.observation >= 4 || p.haki.conqueror >= 3) && <p className="op-muted"><small>{[p.haki.armament >= 2 && `Armament coats all attacks (+${Math.round((armamentCoat(p) - 1) * 100)}%)`, p.haki.observation >= 4 && "Future Sight", p.haki.conqueror >= 3 && "Overwhelming Conqueror's"].filter(Boolean).join(" · ")}</small></p>}
       {p.fruit && <Bar label={state.training.awakened ? "Fruit AWAKENED" : "Fruit mastery"} value={state.training.fruit} max={100} color="#f77f00" />}
     </>
   );
@@ -503,7 +504,7 @@ function TrainUntil({ state, act, busy, names, who }) {
   const plan = open ? trainUntil(state, names, focus, goal, master) : null;
   return (
     <details className="op-until" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>⏩ Train {who} until…</summary>
+      <summary>Train {who} until…</summary>
       {plan && <>
       <div className="op-row op-wrap">
         <select aria-label="What to train" value={focus} onChange={(e) => { setFocus(e.target.value); setTarget(""); }}>
@@ -534,7 +535,7 @@ function CrewGear({ state, setState, m }) {
         if (!g) return null;
         const lvl = state.hone?.[id] || 0;
         return (
-          <p key={slot} className="op-row op-wrap"><span>{g.icon} <b>{g.name}</b>{lvl > 0 && <span className="op-have op-num">+{lvl}</span>}</span>
+          <p key={slot} className="op-row op-wrap"><span><Sym name={g.icon} /> <b>{g.name}</b>{lvl > 0 && <span className="op-have op-num">+{lvl}</span>}</span>
             <button className="op-mini" onClick={() => setState(takeGear(state, m.name, slot))}>Take Back</button>
             {slot === "weapon" && lvl < MAX_HONE && canShop(state) && <button className="op-mini op-num" onClick={() => { try { setState(honeWeapon(state, id)); setMsg(""); } catch (e) { setMsg(e.message); } }}>Hone {berries(honeCost(lvl))}</button>}
           </p>
@@ -542,7 +543,7 @@ function CrewGear({ state, setState, m }) {
       })}
       {bag.length > 0 && (
         <select aria-label={`Give gear to ${m.name}`} value="" onChange={(e) => e.target.value && setState(giveGear(state, e.target.value, m.name))}>
-          <option value="">🎁 Give gear from your bag…</option>
+          <option value="">Give gear from your bag…</option>
           {bag.map((i) => <option key={i} value={i}>{itemDef(i).name}</option>)}
         </select>
       )}
@@ -603,7 +604,7 @@ function Missions({ state, act, busy }) {
   };
   return (
     <details className="op-card op-missions">
-      <summary><b>🧭 Missions</b>{state.missions.length > 0 && <small className="op-muted"> · {state.missions.length} under way</small>}</summary>
+      <summary><b><Sym name="logpose" /> Missions</b>{state.missions.length > 0 && <small className="op-muted"> · {state.missions.length} under way</small>}</summary>
       {state.missions.map((m) => (
         <p key={m.id} className="op-muted"><small><b>{m.crew.join(" & ")}</b>: {m.goal} — back ~Day {m.until}</small></p>
       ))}
@@ -655,7 +656,7 @@ export function SideChat({ state, onClose }) {
   return (
     <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-chat-title" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="op-modal-body op-sidechat">
-        <div className="op-row-between"><h2 id="op-chat-title">💬 Private Chat</h2>
+        <div className="op-row-between"><h2 id="op-chat-title"><Sym name="snail" /> Private Chat</h2>
           <div className="op-row">
             <button disabled={busy || !history.length} onClick={() => { setDirection(history.at(-2).parts[0].text); setHistory(history.slice(0, -2)); }}>↶ Undo</button>
             <button onClick={onClose}>Close</button>
@@ -670,7 +671,7 @@ export function SideChat({ state, onClose }) {
         </div>
         <p className="op-muted"><small>Just the two of them. You direct the scene; it doesn't change the main story.</small></p>
         <div className="op-chatlog" ref={logRef} tabIndex={0} aria-label="Chat so far" aria-live="polite">
-          {history.map((h, i) => <p key={i} className={h.role === "user" ? "op-muted" : ""}>{h.role === "user" ? `🎬 ${h.parts[0].text}` : h.parts[0].text}</p>)}
+          {history.map((h, i) => <p key={i} className={h.role === "user" ? "op-muted" : ""}>{h.role === "user" ? `▸ ${h.parts[0].text}` : h.parts[0].text}</p>)}
           {busy && <p className="op-muted">…</p>}
         </div>
         {error && <p className="op-error" role="alert">{error}</p>}

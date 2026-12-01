@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { STAT_KEYS, applyResult, migrate, newGame, powerOf, randomCharacter } from "./state.js";
+import { STAT_KEYS, applyResult, migrate, newGame, powerOf, randomCharacter as anyCharacter } from "./state.js";
+import { BACKGROUNDS } from "./data/world.js";
+// Backgrounds with a head start (Haki, a bounty, another island) would make random tests flaky:
+// keep the random character on a plain background unless a test picks one.
+const randomCharacter = () => { const c = anyCharacter(); return BACKGROUNDS[c.affiliation] ? { ...c, affiliation: "Bounty Hunter" } : c; };
 import { CHARACTERS } from "./data/characters.js";
 import { FACTIONS, LOCATIONS } from "./data/world.js";
 
@@ -1754,4 +1758,21 @@ test("Warlord offers need an open seat and typed answers count; Cipher Pol isn't
   const big = structuredClone({ ...hated, player: { ...hated.player, bounty: 2e9 } });
   assert.match(pursuitEvent(big, () => 0.01), /Cipher/);
   assert.ok(!/Cipher/.test(pursuitEvent(big, () => 0.01)), "cooldown after a visit");
+});
+
+test("backgrounds give a real head start (Celestial runaway, Ohara survivor, Kuja, shipwright, ronin)", async () => {
+  const { hasPoneglyphReader } = await import("./state.js");
+  const mk = (affiliation) => newGame({ ...randomCharacter(), race: "human", affiliation });
+  const tenryu = mk("Runaway Celestial Dragon");
+  assert.ok(tenryu.player.berries >= 20000000 && tenryu.factions.celestial === -60 && tenryu.player.items.includes("Jewels"));
+  const ohara = mk("Ohara Survivor");
+  assert.ok(hasPoneglyphReader(ohara) && ohara.player.bounty === 30000000);
+  const kuja = mk("Kuja Warrior");
+  assert.equal(kuja.location, "amazonlily");
+  assert.equal(kuja.player.haki.armament, 1);
+  assert.equal(kuja.allegiance.faction, "kuja");
+  assert.equal(mk("Galley-La Shipwright").ship.type, "sloop");
+  assert.equal(mk("Wano Ronin").player.gear.weapon, "cutlass");
+  assert.equal(mk("Bounty Hunter").player.bounty, 0, "plain backgrounds unchanged");
+  assert.equal(migrate(JSON.parse(JSON.stringify(ohara))).player.poneglyphReader, true, "survives a save/load");
 });

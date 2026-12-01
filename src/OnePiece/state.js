@@ -5,7 +5,7 @@ import { ERA_CHANGES } from "./data/eras.js";
 import { cleanLook } from "./sprites.js";
 import { castIn } from "./story.js";
 import {
-  AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
+  AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
   ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE, seaFoes, LOOT,
 } from "./data/world.js";
 
@@ -217,15 +217,16 @@ export function randomCharacter() {
 const EPITHETS = ["Iron Jaw", "the Blue Fang", "Thunder Fist", "the Laughing Blade", "Crimson Wake", "the Undertow"];
 
 export function newGame(form) {
-  const start = AFFILIATION_START[form.affiliation] || { faction: "independent", rank: "" };
-  return migrate({
+  const bg = BACKGROUNDS[form.affiliation] || {};
+  const start = bg.start || AFFILIATION_START[form.affiliation] || { faction: "independent", rank: "" };
+  const s = migrate({
     allegiance: { faction: start.faction, rank: start.rank, captain: "", merit: 0 },
     rival: { name: `${pick(FIRST)} ${pick(LAST)}`, epithet: pick(EPITHETS), attitude: "rival", seen: false },
     version: SAVE_VERSION,
     era: form.era || "present",
     difficulty: DIFFICULTIES.some((d) => d.id === form.difficulty) ? form.difficulty : "normal",
     day: 1,
-    location: islandsFor(form.origin).includes(form.start) ? form.start : ORIGIN_START[form.origin] || "dawn",
+    location: bg.loc || (islandsFor(form.origin).includes(form.start) ? form.start : ORIGIN_START[form.origin] || "dawn"),
     player: {
       name: form.name.trim() || "Nameless Rookie",
       gender: form.gender,
@@ -247,6 +248,17 @@ export function newGame(form) {
       multiFruit: rollMultiFruit(), bodyKnown: false, extraFruits: [],
     },
   });
+  // The background's head start.
+  const p = s.player;
+  p.berries += bg.berries || 0;
+  p.bounty = bg.bounty || 0;
+  p.items.push(...(bg.items || []));
+  Object.assign(p.haki, bg.haki || {});
+  Object.assign(p.gear, bg.gear || {});
+  p.poneglyphReader = !!bg.reader;
+  for (const [f, v] of Object.entries(bg.factions || {})) s.factions[f] = v;
+  if (bg.ship) Object.assign(s.ship, { type: bg.ship, hull: SHIPS.find((x) => x.id === bg.ship).hull, maxHull: SHIPS.find((x) => x.id === bg.ship).hull });
+  return s;
 }
 
 // Bring any older or hand-edited save up to the current shape. Throws if it isn't a save at all.
@@ -281,6 +293,7 @@ export function migrate(raw) {
   for (const k of ["epithet", "fruit", "appearance", "dream", "gender", "affiliation"]) p[k] = typeof p[k] === "string" ? p[k] : "";
   if (typeof p.multiFruit !== "boolean") p.multiFruit = rollMultiFruit();
   p.bodyKnown = p.bodyKnown === true;
+  p.poneglyphReader = p.poneglyphReader === true; // the Ohara Survivor background
   p.look = cleanLook(p.look);
   // Races became canon-distinct: move older characters onto the new bonuses and HP once.
   if (!s.raceV2) {
@@ -1401,7 +1414,7 @@ export function setCrewStyle(state, name, style) {
 
 // ── Poneglyphs, the Voice of All Things, Ancient Weapons ──
 export const ROAD_LOCS = new Set(ROAD_PONEGLYPHS.map((r) => r.loc).filter(Boolean).concat(["alabasta", "skypiea"]));
-export const hasPoneglyphReader = (s) => s.player.voice || s.crew.some((m) => PONEGLYPH_READERS.has(m.name))
+export const hasPoneglyphReader = (s) => s.player.voice || s.player.poneglyphReader || s.crew.some((m) => PONEGLYPH_READERS.has(m.name))
   || (s.player.style === "archaeologist" && s.player.stats.intellect >= 16);
 
 const WEAPON_STEPS = ["unknown", "rumored", "located", "claimed"];
