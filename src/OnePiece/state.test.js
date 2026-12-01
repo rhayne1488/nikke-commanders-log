@@ -2184,3 +2184,18 @@ test("portrait kit: each body only gets its own hairstyles, old looks map to the
   assert.equal(hairLevel(0x8c), 2); assert.equal(hairLevel(0x16), 0);
   assert.deepEqual(retint([100, 50, 25], [200, 100, 50], [100, 100, 100]), [50, 50, 50], "shading ratio kept");
 });
+
+test("portrait kit: outfits per body, every look hat has a portrait version, wrong picks fall back", async () => {
+  const { KIT_OUTFITS, KIT_HATS, HAT_COVERS, kitOutfitFor, hatId, hatOffset } = await import("./portraitKit.js");
+  const { LOOK, cleanLook } = await import("./sprites.js");
+  assert.equal(kitOutfitFor({ kitTop: "hoodie" }, "Male"), "hoodie");
+  assert.equal(kitOutfitFor({ kitTop: "hoodie" }, "Female"), "base", "a male outfit on a female body falls back to her base top");
+  assert.equal(kitOutfitFor(undefined, "Female"), "base");
+  for (const [, id] of LOOK.hat) if (id) assert.ok(KIT_HATS.includes(id), `hat ${id} has a portrait version`);
+  assert.equal(hatId(["bandana", "#c99a5b"]), "bandana"); assert.equal(hatId(""), null); assert.equal(hatId("nonsense"), null);
+  for (const h of HAT_COVERS) assert.ok(KIT_HATS.includes(h));
+  assert.equal(hatOffset("female"), -4); assert.equal(hatOffset("male"), 0);
+  assert.deepEqual(cleanLook({ kitTop: "kimono", hat: "straw" }), { kitTop: "kimono", hat: "straw" });
+  assert.equal(cleanLook({ kitTop: "<script>" }), undefined);
+  assert.equal(KIT_OUTFITS.male.length + KIT_OUTFITS.female.length, 8);
+});

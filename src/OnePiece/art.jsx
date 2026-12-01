@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
 import { useWikiFile, useWikiImage } from "./wikiImages.js";
 import { SPRITE_H, SPRITE_W, cleanLook, playerRecipe, spriteOf, spritePaths } from "./sprites.js";
-import { KIT_ACC, hairLevel, hairRamp, hexRgb, isSkin, kitBody, kitHairFor, retint, rgbHsl } from "./portraitKit.js";
+import { HAT_COVERS, KIT_ACC, hairLevel, hairRamp, hatId, hatOffset, hexRgb, isSkin, kitBody, kitHairFor, kitOutfitFor, retint, rgbHsl } from "./portraitKit.js";
 const KIT_W = 120, KIT_H = 132;
 import { PORTRAIT_H, PORTRAIT_W, playerPortrait, portraitOf } from "./portraits.js";
 
@@ -133,8 +133,13 @@ const kitDone = new Map(); // look key -> data URL
 async function composeKit(person) {
   const look = cleanLook(person.look) || {};
   const body = kitBody(person.gender), hair = kitHairFor(look, person.gender);
-  const hairHex = look.hairColor || playerRecipe(person).hair[1] || "#1a1a1a";
-  const [clothes, face, hairPx, acc] = await Promise.all([kitLayer(`clothes_${body}`), kitLayer(`face_${body}`), kitLayer(`hair_${hair}`), KIT_ACC.has(hair) ? kitLayer(`acc_${hair}`) : null]);
+  const recipe = playerRecipe(person);
+  const hairHex = look.hairColor || recipe.hair[1] || "#1a1a1a";
+  const outfit = kitOutfitFor(look, person.gender);
+  const hat = hatId(look.hat !== undefined ? look.hat : recipe.hat);
+  const coatHex = look.coat !== undefined ? look.coat : recipe.coat;
+  const [clothes, face, hairPx, acc, topPx, coatPx, hatPx] = await Promise.all([outfit === "base" ? kitLayer(`clothes_${body}`) : null, kitLayer(`face_${body}`), kitLayer(`hair_${hair}`),
+    KIT_ACC.has(hair) ? kitLayer(`acc_${hair}`) : null, outfit === "base" ? null : kitLayer(`top_${outfit}`), coatHex ? kitLayer(`coat_${body}`) : null, hat ? kitLayer(`hat_${hat}`) : null]);
   if (!face || !hairPx) return null;
   const out = new ImageData(KIT_W, KIT_H), o = out.data;
   const put = (i, [r, g, b]) => { o[i] = r; o[i + 1] = g; o[i + 2] = b; o[i + 3] = 255; };
@@ -143,9 +148,18 @@ async function composeKit(person) {
   if (clothes) { const base = mostCommon(clothes, (c) => rgbHsl(c)[2] > 0.3), top = look.top && hexRgb(look.top); for (let i = 0; i < o.length; i += 4) if (clothes[i + 3]) { const c = [clothes[i], clothes[i + 1], clothes[i + 2]]; put(i, top && rgbHsl(c)[2] > 0.25 ? retint(c, base, top) : c); } }
   const skinBase = mostCommon(face, isSkin), skin = look.skin && hexRgb(look.skin);
   for (let i = 0; i < o.length; i += 4) if (face[i + 3]) { const c = [face[i], face[i + 1], face[i + 2]]; put(i, skin && isSkin(c) ? retint(c, skinBase, skin) : c); }
+  // Outfit and coat are grey layers like the hair, tinted to the Top and Coat colours.
+  const greyLayer = (px, hex) => { const r = hairRamp(hex); for (let i = 0; i < o.length; i += 4) if (px[i + 3]) put(i, r[hairLevel(px[i])]); };
+  if (topPx) greyLayer(topPx, look.top || recipe.top || "#d62828");
+  if (coatPx) greyLayer(coatPx, coatHex);
+  // A real hat hides the hair above its brim, column by column (the hat layer is shifted up on female heads).
+  const dy = hatOffset(body), hatAt = (x, y) => { const yy = y - dy; return hatPx && yy >= 0 && yy < KIT_H && hatPx[(yy * KIT_W + x) * 4 + 3]; };
+  const brim = new Int16Array(KIT_W).fill(-1);
+  if (hatPx && HAT_COVERS.has(hat)) for (let x = 0; x < KIT_W; x++) for (let y = 0; y < KIT_H; y++) if (hatAt(x, y)) brim[x] = y;
   const ramp = hairRamp(hairHex);
-  for (let i = 0; i < o.length; i += 4) if (hairPx[i + 3]) put(i, ramp[hairLevel(hairPx[i])]);
+  for (let i = 0; i < o.length; i += 4) { const p = i / 4, x = p % KIT_W, y = (p / KIT_W) | 0; if (hairPx[i + 3] && !(brim[x] >= 0 && y < brim[x] - 2)) put(i, ramp[hairLevel(hairPx[i])]); }
   if (acc) for (let i = 0; i < o.length; i += 4) if (acc[i + 3]) put(i, [acc[i], acc[i + 1], acc[i + 2]]);
+  if (hatPx) for (let y = 0; y < KIT_H; y++) for (let x = 0; x < KIT_W; x++) if (hatAt(x, y)) { const j = ((y - dy) * KIT_W + x) * 4, i = (y * KIT_W + x) * 4; put(i, [hatPx[j], hatPx[j + 1], hatPx[j + 2]]); }
   const c = document.createElement("canvas"); c.width = KIT_W; c.height = KIT_H; c.getContext("2d").putImageData(out, 0, 0);
   return c.toDataURL();
 }

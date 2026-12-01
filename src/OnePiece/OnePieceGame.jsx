@@ -16,7 +16,7 @@ import { MOOD_IMAGES } from "./data/moodImages.js";
 import { saveImage } from "./localImages.js";
 import { castIn, moodOf, splitBeats } from "./story.js";
 import { LOOK, SPRITE_H, SPRITE_W, cleanLook, shipPaths } from "./sprites.js";
-import { KIT, KIT_TO_SPRITE, kitBody, kitHairFor } from "./portraitKit.js";
+import { KIT, KIT_OUTFITS, KIT_TO_SPRITE, kitBody, kitHairFor, kitOutfitFor } from "./portraitKit.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
@@ -153,6 +153,14 @@ function LookPicker({ person, onChange }) {
       </select>
     </label>
   );
+  // Outfit: the portrait tops drawn for this body, tinted by the Top colour.
+  const outfitPick = (
+    <label>Outfit
+      <select value={kitOutfitFor(look, person.gender)} onChange={(e) => onChange(cleanLook({ ...look, kitTop: e.target.value }))}>
+        {KIT_OUTFITS[body].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>
+  );
   return (
     <div className="op-look">
       <div className="op-look-preview">
@@ -160,7 +168,7 @@ function LookPicker({ person, onChange }) {
         <PixelSprite person={person} label={`${person.name || "Your character"}'s sprite`} className="op-look-sprite" />
       </div>
       <div className="op-look-controls">
-        <div className="op-row op-wrap">{hairPick}{choose("hat", "Hat")}{choose("coat", "Coat")}</div>
+        <div className="op-row op-wrap">{hairPick}{outfitPick}{choose("hat", "Hat")}{choose("coat", "Coat")}</div>
         <Swatches label="Hair color" options={LOOK.hairColor} value={look.hairColor} onPick={set("hairColor")} />
         <Swatches label="Skin" options={LOOK.skin} value={look.skin} onPick={set("skin")} />
         <Swatches label="Top" options={LOOK.top} value={look.top} onPick={set("top")} />

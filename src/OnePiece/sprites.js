@@ -1,4 +1,4 @@
-import { KIT } from "./portraitKit.js";
+import { KIT, KIT_OUTFITS } from "./portraitKit.js";
 // Original, code-drawn chibi pixel sprites (no copied art). Every sprite shares one 20×22 body;
 // a recipe only picks colors, hair, hat and a few extras. Outlines are added automatically around
 // whatever was drawn, so shapes are plain fills. Minor characters have no recipe (spriteFor → null).
@@ -406,6 +406,7 @@ export const LOOK = {
 LOOK.pants = LOOK.top;
 // The portrait kit's hairstyle (portraitKit.js); which ones a character can pick depends on their body.
 LOOK.kitHair = [...KIT.male, ...KIT.female].map(([id, label]) => [label, id]);
+LOOK.kitTop = [...KIT_OUTFITS.male, ...KIT_OUTFITS.female].map(([id, label]) => [label, id]);
 
 // Keeps only known choices (saves can be imported, so this is a trust boundary).
 export function cleanLook(look) {
