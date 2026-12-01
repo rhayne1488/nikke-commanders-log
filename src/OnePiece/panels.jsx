@@ -5,7 +5,7 @@ import { sideChat } from "./engine.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, beatenIn, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -245,12 +245,30 @@ export function CrewShip({ state, setState, act, busy, people }) {
   const tryBuy = (fn) => { try { setState(fn(state)); setMsg(""); } catch (e) { setMsg(e.message); } };
   const ladder = RANKS[a.faction] || (FACTIONS[a.faction] ? RANKS.pirate : null);
 
-  const SECS = [["crew", `Crew (${state.crew.length})`], ...(state.fleet?.length ? [["fleet", `Fleet (${state.fleet.length})`]] : []), ["ship", "Ship"], ["market", "Market"], ["standing", "Standing"]];
+  const SECS = [["crew", `Crew (${state.crew.length})`], ...(state.fleet?.length ? [["fleet", `Fleet (${state.fleet.length})`]] : []), ["ship", "Ship"], ["market", "Market"], ["standing", "Standing"], ...(captives(state).length ? [["captives", `Captives (${captives(state).length})`]] : [])];
   return (
     <>
       <div className="op-tabs op-subtabs" role="tablist">
         {SECS.map(([id, label]) => <button key={id} role="tab" aria-selected={sec === id} className={sec === id ? "op-active" : ""} onClick={() => setSec(id)}>{label}</button>)}
       </div>
+      {sec === "captives" && <>
+        <p className="op-muted"><small>Prisoners in your hold. They can't fight you or leave until the story frees them.</small></p>
+        {captives(state).map((n) => {
+          const c = findCharacter(n, state.era);
+          return (
+            <div key={n} className="op-card">
+              <b><Sym name="chain" /> {n}</b>{c?.bounty ? <span className="op-muted op-num"> · ฿{c.bounty.toLocaleString()}</span> : null}
+              {state.fates[n]?.day ? <small className="op-muted"> · held since Day {state.fates[n].day}</small> : null}
+              <div className="op-row op-wrap">
+                <button className="op-mini" disabled={busy} onClick={() => act(`I interrogate my captive ${n}.`)}>Interrogate</button>
+                <button className="op-mini" disabled={busy} onClick={() => act(`I ransom my captive ${n}.`)}>Ransom</button>
+                <button className="op-mini" disabled={busy} onClick={() => act(`I set my captive ${n} free.`)}>Set Free</button>
+                <button className="op-mini" disabled={busy} onClick={() => act(`I try to win my captive ${n} over to my side.`)}>Win Over</button>
+              </div>
+            </div>
+          );
+        })}
+      </>}
       {sec === "standing" && <>
       <h3>Allegiance</h3>
       <div className="op-card">

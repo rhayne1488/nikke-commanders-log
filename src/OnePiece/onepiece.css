@@ -635,3 +635,8 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 @media (prefers-reduced-motion: reduce) { .op-hero-ship, .op-hero-sea, .op-turn-next, .op-turn-prev, .op-fade-in { animation: none; } }
 .op-root .op-flag-img { width: 96px; height: 72px; padding: 0; border: 0; background: none; }
 .op-flag-img img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.5)); }
+
+/* A chosen button action waiting for Act, above the text box */
+.op-input { flex-wrap: wrap; }
+.op-staged { flex-basis: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 2px dashed #c9a14a; border-radius: 8px; background: rgba(201, 161, 74, .12); color: #fbf1dc; }
+.op-staged span { flex: 1; overflow-wrap: anywhere; }

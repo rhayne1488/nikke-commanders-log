@@ -526,7 +526,7 @@ function CharacterCard({ c, state, act, busy, onFight }) {
       </details>
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
       {state.allies.includes(c.name) && <p className="op-muted"><Sym name="anchor" /> Ally</p>}
-      {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{fate.status === "dead" && <Sym name="roger" /> }{fate.status === "captured" && <Sym name="chain" /> }{{ "knocked out": "You knocked them out", captured: "Captured by you", dead: "Killed by you", dying: "Mortally wounded — dying", escaped: "Escaped from you — wants revenge", arrested: "Arrested by the Marines after you beat them", recovered: "Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
+      {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{fate.status === "dead" && <Sym name="roger" /> }{fate.status === "captured" && <Sym name="chain" /> }{{ "knocked out": "You knocked them out", captured: "Captured by you", dead: "Killed by you", dying: "Mortally wounded — dying", escaped: "Escaped from you — wants revenge", released: "No longer your captive", arrested: "Arrested by the Marines after you beat them", recovered: "Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
       {here && CAPTAINS[c.name] && !isCrew && state.crew.length > 0 && !state.fates[c.name] && (
         <button disabled={busy} title="Three games; each winner takes one of the loser's crew" onClick={() => {
           if (!window.confirm(`Challenge the ${CAPTAINS[c.name][0]} to a Davy Back Fight? You could lose crewmates (bonded ones are safe).`)) return;
@@ -865,6 +865,7 @@ const QUICK_ACTIONS = ["Explore the area", "Train hard", "Rest and recover", "Lo
 
 function Play({ state, setState, onMenu, onSettings, saveError }) {
   const [input, setInput] = useState("");
+  const [staged, setStaged] = useState(null); // a chosen button action, waiting for Act so you can add to it
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("here");
@@ -906,9 +907,25 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
       turnStart.current = next;
       setState(next);
       setInput("");
+      setStaged(null);
     } catch (e) {
       setError(e?.message || String(e));
     } finally { setBusy(false); }
+  };
+
+  // Buttons stage their action instead of sending it: add your own words, then Act (or ✕ to cancel).
+  const stage = (text, base = state) => {
+    if (busy || base.gameOver) return;
+    if (text.endsWith(": ")) { act(text); return; }
+    setStaged({ text, base, from: state });
+    inputRef.current?.focus();
+  };
+  // Anything else that changes the game first (a purchase, a fight) makes the staged snapshot stale.
+  useEffect(() => { if (staged && staged.from !== state) setStaged(null); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const send = () => {
+    const extra = input.trim();
+    if (staged) act(extra ? `${staged.text}\n${extra}` : staged.text, staged.base);
+    else if (extra) act(extra);
   };
 
   // First scene is narrated automatically.
@@ -945,7 +962,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
       <p>{sel.desc}</p>
       <p className="op-muted"><small>Ruled by {controlOf(state, sel.id) === null ? "nobody" : controlOf(state, sel.id) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, sel.id)]?.name}</small></p>
       <p className="op-muted">{rosterFor(state.era).filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
-      {sel.id !== state.location ? <button className="op-primary op-sail" disabled={busy} onClick={() => { setChartBig(false); act(`I set sail for ${sel.name}.`); }}><Sym name="wheel" /> Set Sail for {sel.name.split(" (")[0]}</button>
+      {sel.id !== state.location ? <button className="op-primary op-sail" disabled={busy} onClick={() => { setChartBig(false); stage(`I set sail for ${sel.name}.`); }}><Sym name="wheel" /> Set Sail for {sel.name.split(" (")[0]}</button>
         : <p className="op-good"><Sym name="logpose" /> You are here.</p>}
     </div>
   );
@@ -996,7 +1013,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         <details>
           <summary>Haki &amp; Devil Fruit</summary>
           <Training state={state} />
-          <HakiDrill state={state} act={act} busy={busy} />
+          <HakiDrill state={state} act={stage} busy={busy} />
           <p><small>Fruit: {[p.fruit, ...p.extraFruits].filter(Boolean).join(" + ") || "none"}{p.bodyKnown && ` · ${p.multiFruit ? "body can hold many fruits" : "one fruit only"}`}</small></p>
         </details>
         <details>
@@ -1073,9 +1090,9 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
                               </select>
                             )}
                             {mapIsland(i) && (LOCATIONS[state.location]?.name === mapIsland(i)
-                              ? <button className="op-mini" disabled={off} onClick={() => { const r = digTreasure(state, i); act(r.summary, r.state); }}>Dig at the X</button>
+                              ? <button className="op-mini" disabled={off} onClick={() => { const r = digTreasure(state, i); stage(r.summary, r.state); }}>Dig at the X</button>
                               : <small className="op-muted">X marks a spot on {mapIsland(i)}</small>)}
-                            {!d && !fruit && !mapIsland(i) && <button className="op-mini" disabled={off} onClick={() => act(`I use my ${i}.`)}>Use in Story</button>}
+                            {!d && !fruit && !mapIsland(i) && <button className="op-mini" disabled={off} onClick={() => stage(`I use my ${i}.`)}>Use in Story</button>}
                             {fruit && (
                               <button className="op-mini" disabled={busy} onClick={() => {
                                 const warning = !p.fruit ? ""
@@ -1083,7 +1100,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
                                   : p.multiFruit ? "" : "Doctors confirmed your body can't hold a second Devil Fruit. Eating it will kill you. Eat it anyway?";
                                 if (warning && !window.confirm(warning)) return;
                                 const { state: eaten, outcome } = eatFruit(state, fruit);
-                                act(fruitSummary(outcome, fruit), eaten);
+                                stage(fruitSummary(outcome, fruit), eaten);
                               }}>Eat</button>
                             )}
                             {sellPrice(i) > 0 && canShop(state) && <button className="op-mini op-num" disabled={off} onClick={() => setState(sellItem(state, i))}>Sell {berries(sellPrice(i))}</button>}
@@ -1134,8 +1151,8 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             <b><Sym name="scroll" /> The World Government offers you a seat among the Seven Warlords of the Sea.</b>
             <p className="op-muted"><small>Accept: your bounty is frozen and the Marines leave you alone — but you serve the Government when called, and betraying it costs the title. Refuse: you stay free.</small></p>
             <div className="op-row">
-              <button className="op-primary" disabled={busy} onClick={() => act("I accept the seat among the Seven Warlords.", answerWarlordOffer(state, true))}>Accept</button>
-              <button disabled={busy} onClick={() => act("I refuse the World Government's offer to become a Warlord.", answerWarlordOffer(state, false))}>Refuse</button>
+              <button className="op-primary" disabled={busy} onClick={() => stage("I accept the seat among the Seven Warlords.", answerWarlordOffer(state, true))}>Accept</button>
+              <button disabled={busy} onClick={() => stage("I refuse the World Government's offer to become a Warlord.", answerWarlordOffer(state, false))}>Refuse</button>
             </div>
           </div>
         )}
@@ -1146,7 +1163,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
               <b><Sym name="cross" /> {d.name} is dying.</b> <span className="op-muted">{state.day < d.until ? "They'll last until the day ends." : "The day is ending — it's now or never."}</span>
               <div className="op-row op-wrap">
                 {docs.length ? docs.map((doc) => (
-                  <button key={doc} className="op-primary" disabled={busy || !!state.combat} onClick={() => { const r = saveDying(state, d.name, doc); act(r.summary, r.state); }}>
+                  <button key={doc} className="op-primary" disabled={busy || !!state.combat} onClick={() => { const r = saveDying(state, d.name, doc); stage(r.summary, r.state); }}>
                     {doc === "you" ? "Treat them yourself" : `Have ${doc} treat them`}
                   </button>
                 )) : <small className="op-muted">No doctor can reach them: give a crewmate the Doctor role (Crew tab), or let them go.</small>}
@@ -1159,8 +1176,8 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             <b><Sym name="swords" /> {state.pendingCombat.name}{state.pendingCombat.others?.length ? ` and ${state.pendingCombat.others.length} more` : ""} attack{state.pendingCombat.others?.length ? "" : "s"}!</b> <span className="op-muted op-num">power {state.pendingCombat.others?.length ? groupPower([state.pendingCombat.power, ...state.pendingCombat.others.map((o) => o.power)]) : state.pendingCombat.power} vs your {powerOf(p)}</span>
             <div className="op-row op-wrap">
               <button className="op-primary" onClick={() => fight(state.pendingCombat)}>Fight</button>
-              {canCoupDeBurst(state) && <button disabled={busy} title="฿500,000 of cola" onClick={() => { const r = coupDeBurst(state); act(r.summary, r.state); }}>Coup de Burst</button>}
-              <button disabled={busy} onClick={() => act(`I try to avoid fighting ${state.pendingCombat.name} — talking my way out or running.`, { ...state, pendingCombat: undefined })}>Avoid It</button>
+              {canCoupDeBurst(state) && <button disabled={busy} title="฿500,000 of cola" onClick={() => { const r = coupDeBurst(state); stage(r.summary, r.state); }}>Coup de Burst</button>}
+              <button disabled={busy} onClick={() => stage(`I try to avoid fighting ${state.pendingCombat.name} — talking my way out or running.`, { ...state, pendingCombat: undefined })}>Avoid It</button>
             </div>
           </div>
         )}
@@ -1181,12 +1198,18 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             {QUICK_ACTIONS.map((o) => <option key={o}>{o}</option>)}
           </select>
         </div>
-        <form className="op-input" onSubmit={(e) => { e.preventDefault(); if (input.trim()) act(input.trim()); }}>
+        <form className="op-input" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          {staged && (
+            <div className="op-staged">
+              <span><Sym name="scroll" /> {staged.text.replace(/^\[[^\]]*\]\s*/, "").split(" Narrate")[0]}</span>
+              <button type="button" className="op-mini" aria-label="Cancel this action" onClick={() => setStaged(null)}>✕</button>
+            </div>
+          )}
           <textarea ref={inputRef} name="op-action" autoComplete="off" aria-label="Your action" value={input} onChange={(e) => setInput(e.target.value)}
-            placeholder="What do you do? Type, or pick suggestions to combine them — then press Enter or Act…"
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (input.trim()) act(input.trim()); } }} />
+            placeholder={staged ? "Add anything else you say or do (optional), then press Enter or Act…" : "What do you do? Type, or pick suggestions to combine them — then press Enter or Act…"}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
           <span className="op-input-btns">
-            <button className="op-primary" disabled={busy || !input.trim()}>{busy ? "Writing…" : "Act"}</button>
+            <button className="op-primary" disabled={busy || (!input.trim() && !staged)}>{busy ? "Writing…" : "Act"}</button>
             <button type="button" className="op-mini" disabled={busy || !undoStack.length || !!state.combat} title="Go back to before your last turn" onClick={undo}>Undo{undoStack.length > 1 ? ` (${undoStack.length})` : ""}</button>
           </span>
         </form>
@@ -1205,14 +1228,14 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             <div className="op-row-between"><h3>In the Scene</h3>
               {new Set([...state.present, ...state.crew.map((m) => m.name)]).size >= 2 && <button className="op-mini" disabled={busy} onClick={() => setChatOpen(true)}><Sym name="snail" /> Private chat</button>}
               {arenaOpen(state) && <button className="op-mini" disabled={busy || arenaWait(state) > 0 || !!state.combat} title="Three rounds, ฿1,000,000 entry" onClick={() => {
-                try { const r = enterArena(state); act(r.summary, r.state); } catch (e) { window.alert(e.message); }
+                try { const r = enterArena(state); stage(r.summary, r.state); } catch (e) { window.alert(e.message); }
               }}>{arenaWait(state) ? `Next tournament in ${arenaWait(state)}d` : state.location === "dressrosa" ? "Enter the Corrida Colosseum" : "Enter the Festival Tournament"}</button>}
             </div>
-            {present.length ? present.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />) : <p className="op-muted">Nobody notable.</p>}
+            {present.length ? present.map((c) => <CharacterCard key={c.name} c={c} state={state} act={stage} busy={busy} onFight={fight} />) : <p className="op-muted">Nobody notable.</p>}
             {nearby.length ? (
               <details className="op-nearby">
                 <summary><h3>Elsewhere on This Island ({nearby.length})</h3></summary>
-                {nearby.map((c) => <CharacterCard key={c.name} c={c} state={state} act={act} busy={busy} onFight={fight} />)}
+                {nearby.map((c) => <CharacterCard key={c.name} c={c} state={state} act={stage} busy={busy} onFight={fight} />)}
               </details>
             ) : <p className="op-muted">No other famous names here — but anything can happen.</p>}
           </>
@@ -1225,8 +1248,8 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             {selCard}
           </>
         )}
-        {tab === "quests" && <Quests state={state} setState={setState} act={act} busy={busy} />}
-        {tab === "crew" && <CrewShip state={state} setState={setState} act={act} busy={busy} people={<People state={state} act={act} busy={busy} />} />}
+        {tab === "quests" && <Quests state={state} setState={setState} act={stage} busy={busy} />}
+        {tab === "crew" && <CrewShip state={state} setState={setState} act={stage} busy={busy} people={<People state={state} act={stage} busy={busy} />} />}
         {tab === "world" && (
           <div className="op-tabs op-subtabs" role="tablist">{[["news", "News"], ["posters", "Wanted"], ["journal", "Journal"], ["codex", "Codex"]].map(([t, label]) => (
             <button key={t} role="tab" aria-selected={worldTab === t} className={worldTab === t ? "op-active" : ""} onClick={() => setWorldTab(t)}>{label}</button>
@@ -1234,7 +1257,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         )}
         {tab === "world" && worldTab === "news" && <News state={state} />}
         {tab === "world" && worldTab === "posters" && <PosterWall state={state} />}
-        {tab === "world" && worldTab === "codex" && <Codex state={state} act={act} busy={busy} onFight={fight} />}
+        {tab === "world" && worldTab === "codex" && <Codex state={state} act={stage} busy={busy} onFight={fight} />}
         {tab === "world" && worldTab === "journal" && (
           <>
             {state.arcs.length > 0 && (

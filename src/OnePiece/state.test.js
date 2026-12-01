@@ -2091,3 +2091,14 @@ test("a GM reply cut off mid-JSON still yields its fields instead of raw text", 
   assert.equal(salvageCutJson('{ "narration": "ok", "location": ', parse).narration, "ok");
   assert.equal(salvageCutJson("just prose", parse), null);
 });
+
+test("a captive the story moves (ransomed, freed) is no longer held and can fight again", async () => {
+  const { captives } = await import("./state.js");
+  const s = { ...newGame(randomCharacter()), fates: { Borsalino: { status: "captured", day: 3 } }, whereabouts: { Borsalino: "captured" } };
+  assert.deepEqual(captives(s), ["Borsalino"]);
+  assert.equal(applyResult(s, { narration: "x", combat_start: { name: "Borsalino", power: 89 } }, "a").pendingCombat, undefined, "held: can't attack");
+  const r = applyResult(s, { narration: "x", character_moves: [{ name: "Borsalino", location: s.location }], combat_start: { name: "Borsalino", power: 89 } }, "a");
+  assert.deepEqual(captives(r), []);
+  assert.equal(r.fates.Borsalino.status, "released");
+  assert.equal(r.pendingCombat?.name, "Borsalino");
+});

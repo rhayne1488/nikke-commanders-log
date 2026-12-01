@@ -616,6 +616,8 @@ export function applyResult(state, result, actionText) {
     const c = findCharacter(name, s.era);
     const from = c ? whereOf(s, c) : null;
     if (!name || !(LOCATIONS[loc] || loc === "unknown" || loc === "deceased")) continue;
+    // A captive the story moves (ransomed, released, handed over, escaped) is out of your hands.
+    if (captives(s).includes(name)) s.fates[name] = { ...s.fates[name], status: "released", day: s.day };
     if (LOCATIONS[loc] && LOCATIONS[from] && from !== loc) sendOnTheWay(s, name, from, loc);
     else s.whereabouts[name] = loc;
   }
@@ -799,6 +801,12 @@ export const allPoneglyphs = (state) => Object.values(state.poneglyphs).every(Bo
 
 // Where a canon character is now: moves recorded during play override the roster.
 export const whereOf = (state, c) => (state.fates?.[c.name]?.status === "dead" ? "deceased" : state.crew?.some((m) => m.name === c.name) ? state.location : state.whereabouts[c.name] || c.loc);
+
+// Everyone you hold prisoner: captured in a fight, or saved by your doctor after you struck them down.
+export const captives = (state) => [...new Set([
+  ...Object.keys(state.fates || {}).filter((n) => state.fates[n]?.status === "captured"),
+  ...Object.keys(state.whereabouts || {}).filter((n) => state.whereabouts[n] === "captured" && state.fates?.[n]?.status !== "released"),
+])];
 
 export const isWorldGov = (state) => WG_SIDE.has(state.allegiance.faction);
 
