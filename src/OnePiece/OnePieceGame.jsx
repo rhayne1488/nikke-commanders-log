@@ -567,6 +567,14 @@ function CharacterCard({ c, state, act, busy, onFight }) {
   );
 }
 
+// Wiki pages whose main picture is each faction's Jolly Roger or emblem (when our name differs from the
+// page title). null = no official picture: draw a flag.
+const FACTION_WIKI = {
+  worstgen: "Worst Generation", cp: "Cipher Pol", vegapunk: "Vegapunk", celestial: "Celestial Dragons", fishman: "Ryugu Kingdom",
+  wano: "Kozuki Family", elbaf: "Giant Warrior Pirates", skypiea: "Skypiea", alabasta: "Arabasta Kingdom", drum: "Sakura Kingdom",
+  water7: "Franky Family", kamabakka: "Kamabakka Kingdom", dressrosa: "Straw Hat Grand Fleet", mink: "Mink Tribe", eastblue: "East Blue", independent: null,
+};
+
 function Codex({ state, act, busy, onFight }) {
   const [tab, setTab] = useState("characters");
   const [q, setQ] = useState("");
@@ -645,7 +653,9 @@ function Codex({ state, act, busy, onFight }) {
           {Object.entries(FACTIONS).map(([id, f]) => (
             <details key={id} className="op-flag-card">
               <summary>
-                {WG_SIDE.has(id) ? <span className="op-flag-gov" aria-hidden="true"><Sym name="gull" /></span> : <JollyRoger name={f.name} size={72} />}
+                {FACTION_WIKI[id] === null ? <JollyRoger name={f.name} size={72} />
+                  : <WikiPhoto name={FACTION_WIKI[id] || f.name} alt={f.name} className="op-flag-img"
+                    fallback={WG_SIDE.has(id) ? <span className="op-flag-gov" aria-hidden="true"><Sym name="gull" /></span> : <JollyRoger name={f.name} size={72} />} />}
                 <b>{f.name}</b>
                 <small className="op-muted">{f.type}</small>
                 {state.factions[id] ? <small className={state.factions[id] > 0 ? "op-good" : "op-bad"}>Standing {state.factions[id] > 0 ? "+" : ""}{state.factions[id]}</small> : null}

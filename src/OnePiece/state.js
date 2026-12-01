@@ -6,7 +6,7 @@ import { cleanLook } from "./sprites.js";
 import { castIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE, seaFoes, LOOT,
+  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE, seaFoes, LOOT,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -79,7 +79,7 @@ export const FRUIT_BOOK = [
   ...CANON_FRUITS.map(([name, type, owner, power]) => ({ id: name, name, type, owner, power })),
   ...RANDOM_FRUITS.filter((f) => !findCanonFruit(baseFruit(f))).map((f) => {
     const [, type = "", power = ""] = f.match(/\(([^:)]*)(?::\s*([^)]*))?\)$/) || [];
-    return { id: f, name: baseFruit(f), type, owner: "", power };
+    return { id: f, name: baseFruit(f), type, owner: "", power: RANDOM_FRUIT_DESC[baseFruit(f)] || power };
   }),
 ];
 // Any spelling of a fruit → the stored name: "Devil Fruit: Shio Shio no Mi" → "Shio Shio no Mi (Paramecia: …)".

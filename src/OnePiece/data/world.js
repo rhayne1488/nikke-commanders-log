@@ -292,6 +292,26 @@ export const RANDOM_FRUITS = [
   "Hari Hari no Mi (Paramecia: needles)",
   "Kani Kani no Mi (Zoan: giant crab)",
 ];
+// Codex descriptions for the game's own (non-canon) fruits above, in the style of the canon ones.
+export const RANDOM_FRUIT_DESC = {
+  "Kaze Kaze no Mi": "Become and control wind; slice with gales, ride updrafts and turn aside blows as a breeze",
+  "Hagane Hagane no Mi": "Turn any part of the body to hardened steel; blades break on it and fists hit like cannonballs",
+  "Kurai Kurai no Mi": "Absorb light into the body and release it as blinding flashes and searing beams; leaves the area in darkness",
+  "Neko Neko no Mi, Model: Snow Leopard": "Become a snow leopard or a hybrid; silent on ice and snow, with claws and speed made for the cold",
+  "Tori Tori no Mi, Model: Albatross": "Become an albatross or a hybrid; glide for days over open sea and strike with huge wings",
+  "Oto Oto no Mi": "Create and control sound waves; shatter stone with a shout, deafen crowds or hear a whisper across an island",
+  "Kusa Kusa no Mi": "Grow and control plants at will; vines bind foes, thorns guard allies and roots split the ground",
+  "Shio Shio no Mi": "Create and control salt; dry out anything it touches, build crystal walls and harden water into blades",
+  "Nami Nami no Mi": "Raise waves on land, rippling the ground like the sea; topple buildings and surf across solid earth",
+  "Hebi Hebi no Mi, Model: Basilisk": "Become a basilisk, a crowned serpent of legend; scales like armor and a stare that freezes prey in fear",
+  "Inu Inu no Mi, Model: Fenrir": "Become Fenrir, the giant wolf of legend; jaws that break chains and a howl that chills armies",
+  "Tetsu Tetsu no Mi": "Create and control iron chains from the body; bind, whip and drag anything within reach",
+  "Kagami Kagami no Mi": "Create mirrors that reflect attacks back and link to each other, letting the user step between them",
+  "Raku Raku no Mi": "Absorb fatigue from yourself and others by touch; never tire, and drain the strength from a foe",
+  "Kumo Kumo no Mi": "Become and control clouds; drift through attacks, ride the sky and smother enemies in fog",
+  "Hari Hari no Mi": "Grow needles from any part of the body; fire them like arrows or become a living pincushion",
+  "Kani Kani no Mi": "Become a giant crab or a hybrid; a crushing shell and pincers that can snap a ship's mast",
+};
 
 // Well-known canon fruits. If the player takes one, the canon owner has a different power in this timeline.
 // [name, type, canon owner, power]
