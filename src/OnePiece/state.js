@@ -1658,6 +1658,18 @@ const BEATEN = new Set(["knocked out", "captured", "dead"]);
 export const canIntimidate = (s, name) => !!(CAPTAINS[name] || ORGS[name]) && BEATEN.has(s.fates?.[name]?.status) && !isWorldGov(s)
   && !WG_SIDE.has(findCharacter(name, s.era)?.faction)
   && !s.fleet.some((u) => u.from === name) && !s.crew.some((m) => m.name === name);
+// A boss's people who'd stand with them here: same crew or organization, on this island, able to fight,
+// strongest first. Fighting a crew's leader brings them all into the battle plan.
+const LONERS = new Set(["independent", "civilian", ""]);
+export function crewOf(s, name) {
+  const boss = findCharacter(name, s.era);
+  if (!boss || LONERS.has(boss.faction)) return [];
+  return rosterFor(s.era).filter((c) => c.name !== name && c.faction === boss.faction && c.power >= 10
+    && whereOf(s, c) === s.location && !["dead", "captured"].includes(s.fates?.[c.name]?.status)
+    && !s.crew.some((m) => m.name === c.name) && !s.allies.includes(c.name))
+    .sort((a, b) => b.power - a.power).slice(0, 8).map((c) => ({ name: c.name, power: c.power }));
+}
+
 // Everyone beaten whose crew or organization you can take — dead bosses included (they're gone from scenes).
 export const takeOverable = (s) => Object.keys(s.fates || {}).filter((n) => canIntimidate(s, n));
 export const takeOverLabel = (name) => (ORGS[name] ? `Take Over the ${ORGS[name][0]}` : `Bring the ${CAPTAINS[name][0]} into Your Fleet`);

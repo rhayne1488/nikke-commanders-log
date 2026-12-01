@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import {
-  AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
+  AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, ORGS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
 import { combatSummary, duelChance, groupPower, startCombat, startTrial } from "./combat.js";
@@ -20,7 +20,7 @@ import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downl
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -460,17 +460,25 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
 // Who else is in the fight: add anyone in the scene to their side, and send a crewmate to duel any of
 // them (rolled on the power gap before your fight; whoever your crewmate loses to joins your fight).
 function FightLineup({ state, prep, setPrep }) {
-  const candidates = state.present.filter((n) => n !== prep.name && !state.crew.some((m) => m.name === n) && !state.allies.includes(n) && state.fates[n]?.status !== "dead")
-    .map((n) => ({ name: n, power: findCharacter(n, state.era)?.power ?? 20 }));
-  const pool = [...prep.others, ...candidates.filter((c) => !prep.others.some((o) => o.name === c.name))];
+  const candidates = [...state.present.filter((n) => n !== prep.name && !state.crew.some((m) => m.name === n) && !state.allies.includes(n) && state.fates[n]?.status !== "dead")
+    .map((n) => ({ name: n, power: findCharacter(n, state.era)?.power ?? 20 })), ...crewOf(state, prep.name)];
+  const pool = [...prep.others, ...candidates].filter((o, i, all) => all.findIndex((x) => x.name === o.name) === i);
   const crew = state.crew.filter((m) => !isAway(state, m.name));
   if (!pool.length) return null;
   const inFight = (n) => prep.others.some((o) => o.name === n);
   const toggle = (o) => setPrep({ ...prep, others: inFight(o.name) ? prep.others.filter((x) => x.name !== o.name) : [...prep.others, o] });
   const assign = (foe, crewName) => setPrep({ ...prep, duels: { ...Object.fromEntries(Object.entries(prep.duels).filter(([f, m]) => f !== foe && m !== crewName)), ...(crewName ? { [foe]: crewName } : {}) } });
+  // Strongest crewmate takes their strongest fighter, and so on down; you keep the leader and the rest.
+  const autoMatch = () => {
+    const foes = [...prep.others].sort((a, b) => b.power - a.power);
+    const mine = [...crew].sort((a, b) => (b.power ?? 0) - (a.power ?? 0));
+    setPrep({ ...prep, duels: Object.fromEntries(foes.slice(0, mine.length).map((f, i) => [f.name, mine[i].name])) });
+  };
+  const mine = prep.others.filter((o) => !prep.duels[o.name]);
   return (
     <fieldset className="op-lineup">
-      <legend>Others on their side</legend>
+      <legend>Their side</legend>
+      <p className="op-muted"><small>Tick who fights, then pick a crewmate to duel each one. Anyone without a duel is yours, after {prep.name}.</small></p>
       {pool.map((o) => (
         <div key={o.name} className="op-lineup-row">
           <label className="op-check"><input type="checkbox" checked={inFight(o.name)} onChange={() => toggle(o)} /> {o.name} <small className="op-muted op-num">({o.power})</small></label>
@@ -482,6 +490,8 @@ function FightLineup({ state, prep, setPrep }) {
           )}
         </div>
       ))}
+      {crew.length > 0 && prep.others.length > 0 && <button type="button" className="op-mini" onClick={autoMatch}>Match my crew to theirs</button>}
+      {prep.others.length > 0 && <p className="op-muted op-num"><small>You face: {[prep.name, ...mine.map((o) => o.name)].join(", ")}{Object.keys(prep.duels).length ? ` · Duels: ${Object.entries(prep.duels).map(([f, m]) => `${m} vs ${f}`).join(", ")}` : ""}</small></p>}
     </fieldset>
   );
 }
@@ -750,7 +760,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   useEffect(() => { logEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [state.log.length, busy]);
 
   const [prep, setPrep] = useState(null);
-  const fight = (c) => setPrep({ name: c.name, power: c.power, others: c.others || [], duels: {} });
+  const fight = (c) => setPrep({ name: c.name, power: c.power, others: c.others || (CAPTAINS[c.name] || ORGS[c.name] ? crewOf(state, c.name) : []), duels: {} });
   const beginFight = (tacticId) => {
     setState(startCombat({ ...state, pendingCombat: undefined }, prep, tacticId));
     setPrep(null);
@@ -1096,8 +1106,8 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
       {prep && !state.combat && (
         <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-prep-title" onKeyDown={(e) => e.key === "Escape" && setPrep(null)}>
           <div className="op-modal-body op-prep">
-            <h2 id="op-prep-title">Prepare to fight {prep.name}</h2>
-            <p className="op-muted op-num">{prep.others.length ? `Their side ${groupPower([prep.power, ...prep.others.filter((o) => !prep.duels[o.name]).map((o) => o.power)])} (${prep.power} + ${prep.others.length} more)` : `Their power ${prep.power}`} · yours {powerOf(p)}. Pick a plan — the dice decide if it works.</p>
+            <h2 id="op-prep-title">{prep.others.length ? `Battle plan: you vs ${prep.name}${CAPTAINS[prep.name] || ORGS[prep.name] ? `'s ${(ORGS[prep.name] || CAPTAINS[prep.name])[0]}` : " and company"}` : `Prepare to fight ${prep.name}`}</h2>
+            <p className="op-muted op-num">{prep.others.length ? (() => { const mine = prep.others.filter((o) => !prep.duels[o.name]); const duels = prep.others.length - mine.length; return `You face ${groupPower([prep.power, ...mine.map((o) => o.power)])}${mine.length ? ` (${prep.power} + ${mine.length} more)` : ""}${duels ? ` · ${duels} in crew duels` : ""}`; })() : `Their power ${prep.power}`} · yours {powerOf(p)}. Pick a plan — the dice decide if it works.</p>
             <FightLineup state={state} prep={prep} setPrep={setPrep} />
             {TACTICS.map((t) => {
               const off = t.needsCrew && !state.crew.length;

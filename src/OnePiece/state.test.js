@@ -1907,3 +1907,13 @@ test("a killed boss's organization can still be claimed (Spoils of Victory)", as
   assert.ok(t.fleet[0].org);
   assert.deepEqual(takeOverable(t), [], "claimed once");
 });
+
+test("battle plan: a boss's crew on the island lines up with them; elsewhere, the dead and your own crew don't", async () => {
+  const { crewOf } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", era: "romance" }));
+  s.location = "alabasta";
+  assert.deepEqual(crewOf(s, "Crocodile").map((c) => c.name), ["Daz Bonez", "Bentham", "Nico Robin"]);
+  assert.deepEqual(crewOf({ ...s, fates: { Bentham: { status: "dead", day: 1 } } }, "Crocodile").map((c) => c.name), ["Daz Bonez", "Nico Robin"]);
+  assert.deepEqual(crewOf({ ...s, location: "dawn" }, "Crocodile"), [], "nobody with him away from Alabasta");
+  assert.ok(crewOf({ ...s, location: "wholecake" }, "Charlotte Linlin").some((c) => c.name === "Charlotte Katakuri"));
+});
