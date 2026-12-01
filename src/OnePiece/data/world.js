@@ -521,3 +521,22 @@ export const SEA_FOES = {
   paradise: [15, 45], calmbelt: [30, 60], redline: [40, 70], newworld: [45, 80],
 };
 export const seaFoes = (loc) => SEA_FOES[LOCATIONS[loc]?.sea] || [10, 40];
+
+// Signature weapons you can take from famous fighters you defeat (knock out, capture or kill).
+// Not for sale; a market pays `value` for them. Holder -> weapon.
+export const LOOT = {
+  "Dracule Mihawk": { id: "yoru", icon: "🗡️", name: "Yoru", slot: "weapon", dmg: 0.45, hit: 2, value: 500000000, desc: "Supreme Grade black blade of the world's greatest swordsman: +45% damage, +2 to hit." },
+  "Roronoa Zoro": { id: "enma", icon: "🗡️", name: "Enma", slot: "weapon", dmg: 0.35, hit: 1, value: 200000000, desc: "Great Grade blade that drains Haki from its wielder: +35% damage, +1 to hit." },
+  "Shanks": { id: "gryphon", icon: "🗡️", name: "Gryphon", slot: "weapon", dmg: 0.4, hit: 2, value: 400000000, desc: "The Red-Haired Emperor's saber: +40% damage, +2 to hit." },
+  "Edward Newgate": { id: "murakumogiri", icon: "🔱", name: "Murakumogiri", slot: "weapon", dmg: 0.4, hit: 1, value: 400000000, desc: "Whitebeard's Supreme Grade bisento: +40% damage, +1 to hit." },
+  "Kaido": { id: "hassaikai", icon: "🏏", name: "Hassaikai", slot: "weapon", dmg: 0.4, hit: 0, value: 300000000, desc: "Kaido's spiked kanabo: +40% damage." },
+  "Yamato": { id: "takeuchi", icon: "🏏", name: "Takeuchi Kanabo", slot: "weapon", dmg: 0.3, hit: 1, value: 100000000, desc: "Yamato's kanabo: +30% damage, +1 to hit." },
+  "Charlotte Katakuri": { id: "mogura", icon: "🔱", name: "Mogura", slot: "weapon", dmg: 0.3, hit: 2, value: 120000000, desc: "Katakuri's trident: +30% damage, +2 to hit." },
+  "Smoker": { id: "jitte", icon: "🥢", name: "Seastone Jitte", slot: "weapon", dmg: 0.15, hit: 1, cuffs: true, value: 40000000, desc: "Smoker's seastone-tipped jitte: +15% damage, +1 to hit, helps capture." },
+  "Tashigi": { id: "shigure", icon: "🗡️", name: "Shigure", slot: "weapon", dmg: 0.2, hit: 1, value: 50000000, desc: "Tashigi's Wazamono-grade blade: +20% damage, +1 to hit." },
+  "Brook": { id: "soulsolid", icon: "🗡️", name: "Soul Solid", slot: "weapon", dmg: 0.25, hit: 1, value: 80000000, desc: "Brook's cane sword that chills to the soul: +25% damage, +1 to hit." },
+  "Arlong": { id: "kiribachi", icon: "🪚", name: "Kiribachi", slot: "weapon", dmg: 0.15, hit: 0, value: 20000000, desc: "Arlong's giant saw-blade sword: +15% damage." },
+  "Kuro": { id: "catclaws", icon: "🐾", name: "Cat Claws", slot: "weapon", dmg: 0.1, hit: 2, value: 10000000, desc: "Kuro's bladed gloves: +10% damage, +2 to hit." },
+  "Usopp": { id: "kabuto", icon: "🏹", name: "Kabuto", slot: "weapon", dmg: 0.1, hit: 3, value: 20000000, desc: "Usopp's giant slingshot: +10% damage, +3 to hit." },
+  "Issho": { id: "shikomizue", icon: "🦯", name: "Issho's Shikomizue", slot: "weapon", dmg: 0.35, hit: 2, value: 250000000, desc: "The blind Admiral's cane sword: +35% damage, +2 to hit." },
+};

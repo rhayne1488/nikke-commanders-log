@@ -6,7 +6,7 @@ import { cleanLook } from "./sprites.js";
 import { castIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE, seaFoes,
+  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE, seaFoes, LOOT,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -305,7 +305,7 @@ export function migrate(raw) {
   if (typeof s.ship.name !== "string") s.ship.name = "";
   const a = s.allegiance && typeof s.allegiance === "object" ? s.allegiance : AFFILIATION_START[p.affiliation] || {};
   s.allegiance = { faction: a.faction || "independent", rank: a.rank || "", captain: a.captain || "", merit: num(a.merit) };
-  s.crewName = typeof s.crewName === "string" ? s.crewName : "";
+  s.crewName = crewNameOk(s.crewName) ? s.crewName : ""; // older saves took the AI's "None" as a name
   s.rival = s.rival && typeof s.rival.name === "string" ? s.rival : null;
   const t = s.training || {};
   s.training = { armament: num(t.armament), observation: num(t.observation), conqueror: num(t.conqueror), fruit: clamp(num(t.fruit), 0, 100), awakened: t.awakened === true };
@@ -470,7 +470,7 @@ export function applyResult(state, result, actionText) {
   const newShip = SHIPS.find((x) => x.id === result.ship_type)
     || [...SHIPS].sort((a, b) => b.name.length - a.name.length).find((x) => x.id !== "rowboat" && new RegExp(`\\b${x.name}\\b`, "i").test(described));
   if (newShip && newShip.id !== s.ship.type) s.ship = { ...s.ship, type: newShip.id, hull: newShip.hull, maxHull: newShip.hull };
-  if (str(result.crew_name, 60)) s.crewName = str(result.crew_name, 60);
+  if (crewNameOk(str(result.crew_name, 60))) s.crewName = str(result.crew_name, 60);
   s.ship.hull = clamp(s.ship.hull - clamp(Math.round(num(result.ship_damage)), -s.ship.maxHull, s.ship.maxHull), 0, s.ship.maxHull);
 
   // Stats only grow by levelling up; the story can only lower them (lasting injuries).
@@ -1038,8 +1038,11 @@ export function buyItem(state, id, qty = 1) {
 // p.gear (slot → id) instead. Catalog items do things; anything else is a story item.
 export const itemDef = (name) => {
   const n = String(name || "").trim().toLowerCase();
-  return SHOP.find((x) => x.name.toLowerCase() === n) || TREASURE.find((x) => x.name.toLowerCase() === n) || null;
+  return SHOP.find((x) => x.name.toLowerCase() === n) || TREASURE.find((x) => x.name.toLowerCase() === n) || Object.values(LOOT).find((x) => x.name.toLowerCase() === n) || null;
 };
+// The AI fills an unnamed crew with "None", "N/A" or the schema's "string": that's not a name.
+const crewNameOk = (v) => typeof v === "string" && !!v.trim() && !/^(none|n\/?a|null|undefined|unnamed|no name|not yet named|string|unknown|-+)$/i.test(v.trim());
+export const gearDef = (id) => SHOP.find((x) => x.id === id) || Object.values(LOOT).find((x) => x.id === id) || null;
 export const sellPrice = (name) => { const d = itemDef(name); return d ? d.value || Math.round(d.cost / 2) : 0; };
 // Uses one consumable outside a fight (heal / crew morale). Returns { state, text }.
 export function useItem(state, name) {
@@ -1057,13 +1060,13 @@ export function equipItem(state, name) {
   const s = structuredClone(state);
   const p = s.player;
   p.items.splice(p.items.indexOf(d.name), 1);
-  const old = SHOP.find((x) => x.id === p.gear[d.slot]);
+  const old = gearDef(p.gear[d.slot]);
   if (old) p.items.push(old.name);
   p.gear[d.slot] = d.id;
   return s;
 }
 export function unequipItem(state, slot) {
-  const old = SHOP.find((x) => x.id === state.player.gear?.[slot]);
+  const old = gearDef(state.player.gear?.[slot]);
   if (!old) return state;
   const s = structuredClone(state);
   delete s.player.gear[slot];
@@ -1086,10 +1089,49 @@ export function dropItem(state, name) {
   s.player.items.splice(i, 1);
   return s;
 }
-// Gear bonuses used in combat.
-export function gearBonus(player) {
-  const items = Object.values(player.gear || {}).map((id) => SHOP.find((x) => x.id === id)).filter(Boolean);
-  return { dmg: items.reduce((t, x) => t + (x.dmg || 0), 0), hit: items.reduce((t, x) => t + (x.hit || 0), 0), cuffs: !!player.gear?.cuffs };
+// Gear bonuses used in combat (you or a crewmate). A smith's honing adds +5% damage per level.
+export function gearBonus(holder, hone = {}) {
+  const items = Object.values(holder.gear || {}).map(gearDef).filter(Boolean);
+  return { dmg: items.reduce((t, x) => t + (x.dmg || 0) + 0.05 * (hone[x.id] || 0), 0), hit: items.reduce((t, x) => t + (x.hit || 0), 0), cuffs: items.some((x) => x.cuffs || x.id === "cuffs") };
+}
+
+// Crew gear: hand a weapon, dial or cuffs from your bag to a crewmate (their old one comes back).
+export function giveGear(state, itemName, crewName) {
+  const d = itemDef(itemName);
+  const s = structuredClone(state);
+  const m = s.crew.find((x) => x.name === crewName);
+  const i = s.player.items.indexOf(d?.name);
+  if (!d?.slot || !m || i < 0) return state;
+  s.player.items.splice(i, 1);
+  m.gear ||= {};
+  const old = gearDef(m.gear[d.slot]);
+  if (old) s.player.items.push(old.name);
+  m.gear[d.slot] = d.id;
+  return s;
+}
+export function takeGear(state, crewName, slot) {
+  const s = structuredClone(state);
+  const m = s.crew.find((x) => x.name === crewName);
+  const old = gearDef(m?.gear?.[slot]);
+  if (!old) return state;
+  delete m.gear[slot];
+  s.player.items.push(old.name);
+  return s;
+}
+
+// The smith: hone a weapon (+5% damage a level, up to 5). Cost triples each level: 2M, 6M, 18M, 54M, 162M.
+export const MAX_HONE = 5;
+export const honeCost = (level) => 2000000 * 3 ** level;
+export function honeWeapon(state, id) {
+  const d = gearDef(id);
+  if (!d || d.slot !== "weapon") throw new Error("Only weapons can be honed.");
+  if (!canShop(state)) throw new Error("There's no smith on this island.");
+  const lvl = state.hone?.[id] || 0;
+  if (lvl >= MAX_HONE) throw new Error(`${d.name} is honed as far as it can go.`);
+  const s = spend(state, honeCost(lvl), `honing ${d.name}`);
+  s.hone = { ...(s.hone || {}), [id]: lvl + 1 };
+  s.log = [...s.log, { role: "gm", text: `_The smith works through the night: **${d.name}** is now honed +${lvl + 1}._` }];
+  return s;
 }
 
 // ── Den Den Mushi: call people who like you. A call for help sends them your way (travel time applies). ──
@@ -1261,22 +1303,65 @@ export function trainCrew(state, name, focus) {
   const block = crewTrainBlock(state, name, focus);
   if (block) throw new Error(block);
   const s = structuredClone(state);
+  return { state: s, result: trainOne(s, name, focus) };
+}
+// Hired sparring masters: a session costs 50,000 berries per point of the crewmate's power and gains more.
+export const masterCost = (m) => 50000 * Math.max(10, m.power || 0);
+// One session, mutating s. Returns the result line.
+function trainOne(s, name, focus, master = false) {
   const m = s.crew.find((x) => x.name === name);
   m.trainedDay = s.day;
   m.morale = clamp(m.morale + 3, 0, 100);
   let result;
-  const teacher = teacherFor(state, name, focus);
+  const teacher = teacherFor(s, name, focus);
   const by = teacher.name === "you" ? "" : ` (taught by ${teacher.name})`;
-  const band = trainingBand(state, name, focus);
+  const band = trainingBand(s, name, focus);
   if (focus === "strength") {
-    m.power = Math.min(teacher.level + 10, m.power + { easy: 4, hard: 2, peak: 1 }[band] + (m.bonded ? 1 : 0));
+    m.power = Math.min(teacher.level + 10, m.power + { easy: 4, hard: 2, peak: 1 }[band] + (m.bonded ? 1 : 0) + (master ? 2 : 0));
     result = `${name} grows stronger${by} (power ${m.power}${band === "peak" ? " — progress is slow at this level" : ""}).`;
   } else {
-    m.training[focus] += band === "easy" ? 40 : 20;
+    m.training[focus] += (band === "easy" ? 40 : 20) + (master ? 20 : 0);
     if (m.training[focus] >= 100) { m.training[focus] = 0; m.haki[focus] += 1; result = `${name}'s ${focus} Haki reaches level ${m.haki[focus]}${by}!`; }
     else result = `${name} makes progress in ${focus} Haki${by} (${m.training[focus]}/100).`;
   }
-  return { state: s, result };
+  return result;
+}
+
+// Trains the chosen crewmates every day until each reaches `target` (power, or Haki level) or can't
+// go further, at most 60 days. With `master`, paid sparring masters join (see masterCost). Returns the
+// new state and a report; the UI calls it to preview the days before committing.
+const statOf = (m, focus) => (focus === "strength" ? m.power : m.haki?.[focus] || 0);
+export function trainUntil(state, names, focus, target, master = false) {
+  const s = structuredClone(state);
+  const start = Object.fromEntries(names.map((n) => [n, statOf(s.crew.find((m) => m.name === n) || {}, focus)]));
+  const stuck = {};
+  let days = 0, cost = 0;
+  while (days < 60) {
+    const todo = names.filter((n) => !stuck[n] && s.crew.some((m) => m.name === n && statOf(m, focus) < target));
+    if (!todo.length) break;
+    let trained = 0;
+    for (const n of todo) {
+      const why = crewTrainBlock(s, n, focus);
+      if (why) { stuck[n] = why; continue; }
+      const m = s.crew.find((x) => x.name === n);
+      const pay = master ? masterCost(m) : 0;
+      if (s.player.berries < pay) { stuck[n] = "Out of money for the masters."; continue; }
+      s.player.berries -= pay; cost += pay;
+      trainOne(s, n, focus, master);
+      trained++;
+    }
+    if (!trained) break;
+    s.day += 1; days += 1;
+  }
+  const label = focus === "strength" ? "power" : `${focus} Haki`;
+  const lines = names.map((n) => {
+    const m = s.crew.find((x) => x.name === n);
+    if (!m) return "";
+    const now = statOf(m, focus);
+    return `${n}: ${label} ${start[n]}→${now}${now >= target ? " ✓" : stuck[n] ? ` (stopped: ${stuck[n]})` : ""}`;
+  }).filter(Boolean);
+  const summary = `[CREW TRAINING — resolved by the game] Over ${days} day${days === 1 ? "" : "s"} I trained ${names.join(", ")} toward ${label} ${target}${master ? ` with hired sparring masters (${cost.toLocaleString()} berries)` : ""}. ${lines.join("; ")}. Narrate a short training montage true to each of them; the game already advanced the days (day_advance 0).`;
+  return { state: s, days, cost, lines, reached: names.filter((n) => statOf(s.crew.find((m) => m.name === n) || {}, focus) >= target), summary };
 }
 export function setCrewStyle(state, name, style) {
   const s = structuredClone(state);

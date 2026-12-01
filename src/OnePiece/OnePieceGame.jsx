@@ -19,7 +19,7 @@ import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downl
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, itemDef, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -782,18 +782,22 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             <dt>Side</dt><dd>{state.allegiance.faction === "own" ? `Captain${state.crewName ? ` · ${state.crewName}` : ""}` : state.allegiance.faction === "independent" ? "No flag" : `${FACTIONS[state.allegiance.faction]?.name}${state.allegiance.rank ? ` · ${state.allegiance.rank}` : ""}`}</dd>
             <dt>Ship</dt><dd>{state.ship.name || state.ship.type} ({state.ship.hull}/{state.ship.maxHull})</dd>
             <dt>Dream</dt><dd>{p.dream}</dd>
-            <dt>Gear</dt><dd>{Object.values(p.gear || {}).map((id) => SHOP.find((x) => x.id === id)?.name).filter(Boolean).join(", ") || "none"}</dd>
+            <dt>Gear</dt><dd>{Object.values(p.gear || {}).map((id) => gearDef(id)?.name).filter(Boolean).join(", ") || "none"}</dd>
           </dl>
         </details>
         <details>
           <summary>Inventory ({p.items.length})</summary>
           <div className="op-slots">
             {[["weapon", "Weapon", "🗡️"], ["dial", "Dial", "🐚"], ["cuffs", "Cuffs", "⛓️"]].map(([slot, label, icon]) => {
-              const g = SHOP.find((x) => x.id === p.gear?.[slot]);
+              const g = gearDef(p.gear?.[slot]);
               return (
                 <div key={slot} className={`op-slot${g ? "" : " op-slot-empty"}`} title={g?.desc || `No ${label.toLowerCase()} equipped`}>
                   <span className="op-item-icon" aria-hidden="true">{g?.icon || icon}</span>
-                  <span className="op-slot-text"><small className="op-muted">{label}</small><b>{g?.name || "—"}</b></span>
+                  <span className="op-slot-text"><small className="op-muted">{label}{g && state.hone?.[g.id] ? ` · honed +${state.hone[g.id]}` : ""}</small><b>{g?.name || "—"}</b></span>
+                  {g && slot === "weapon" && canShop(state) && (state.hone?.[g.id] || 0) < MAX_HONE && (
+                    <button className="op-mini op-num" title="A smith hones it: +5% damage" disabled={busy || !!state.combat || p.berries < honeCost(state.hone?.[g.id] || 0)}
+                      onClick={() => setState(honeWeapon(state, g.id))}>Hone {berries(honeCost(state.hone?.[g.id] || 0))}</button>
+                  )}
                   {g && <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(unequipItem(state, slot))}>Unequip</button>}
                 </div>
               );
@@ -801,7 +805,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           </div>
           {p.items.length === 0 && <p className="op-muted">Your bag is empty. Markets sell supplies; adventures turn up the rest.</p>}
           {(() => {
-            const kind = (i) => (i.startsWith("Devil Fruit: ") ? 3 : !itemDef(i) ? 4 : itemDef(i).value ? 2 : itemDef(i).slot ? 1 : 0);
+            const kind = (i) => (i.startsWith("Devil Fruit: ") ? 3 : !itemDef(i) ? 4 : itemDef(i).slot ? 1 : itemDef(i).value ? 2 : 0);
             const groups = ["Supplies", "Spare Gear", "Treasure", "Devil Fruits", "Story Items"];
             const off = busy || !!state.combat;
             const worth = p.items.filter((i) => itemDef(i)?.value).reduce((t, i) => t + sellPrice(i), 0);
@@ -824,6 +828,12 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
                           <div className="op-item-actions">
                             {(d?.heal || d?.morale) && <button className="op-mini" disabled={off || (d.heal && p.hp >= p.maxHp)} onClick={() => setState(useItem(state, i).state)}>Use{d.heal ? ` · +${d.heal} HP` : ""}</button>}
                             {d?.slot && <button className="op-mini" disabled={off} onClick={() => setState(equipItem(state, i))}>Equip</button>}
+                            {d?.slot && state.crew.length > 0 && (
+                              <select className="op-mini" aria-label={`Give ${i} to a crewmate`} value="" disabled={off} onChange={(e) => e.target.value && setState(giveGear(state, i, e.target.value))}>
+                                <option value="">Give to…</option>
+                                {state.crew.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+                              </select>
+                            )}
                             {!d && !fruit && <button className="op-mini" disabled={off} onClick={() => act(`I use my ${i}.`)}>Use in Story</button>}
                             {fruit && (
                               <button className="op-mini" disabled={busy} onClick={() => {

@@ -1700,3 +1700,32 @@ test("consistency: fruit hunters are at the fruit, rivals stay finished, sea set
   const nw = { ...s, location: "dressrosa" };
   assert.ok(applyResult(nw, { narration: "x", combat_start: { name: "Some Pirate", power: 10 } }, "a").pendingCombat.power >= 45);
 });
+
+test("train until a target, crew gear, honing, loot from famous foes, and no crew named 'None'", async () => {
+  const { trainUntil, giveGear, takeGear, honeWeapon, gearBonus, buyItem } = await import("./state.js");
+  const { startCombat, decideFate } = await import("./combat.js");
+  let s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }));
+  s.location = "water7"; s.player.berries = 1e9; s.player.items = []; s.player.gear = {};
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Usopp" }, { name: "Nami" }] }, "a");
+  s.crew.forEach((m) => { m.power = 20; });
+  const plan = trainUntil(s, ["Usopp", "Nami"], "strength", 30);
+  assert.ok(plan.days > 0 && plan.days < 60);
+  assert.equal(plan.state.day, s.day + plan.days, "the days pass");
+  assert.deepEqual(plan.reached, ["Usopp", "Nami"]);
+  const paid = trainUntil(s, ["Usopp"], "strength", 30, true);
+  assert.ok(paid.days < plan.days && paid.cost > 0 && paid.state.player.berries === s.player.berries - paid.cost, "masters: faster, paid");
+  // Gear for crewmates, and the smith.
+  let g = buyItem(s, "wazamono");
+  g = giveGear(buyItem(g, "cutlass"), "Fine Cutlass", "Usopp");
+  assert.equal(g.crew.find((m) => m.name === "Usopp").gear.weapon, "cutlass");
+  assert.ok(takeGear(g, "Usopp", "weapon").player.items.includes("Fine Cutlass"));
+  const honed = honeWeapon(g, "wazamono");
+  assert.ok(Math.abs(gearBonus(honed.player, honed.hone).dmg - 0.2) < 1e-9, "+5% per honing level");
+  assert.equal(honed.player.berries, g.player.berries - 2000000);
+  // Beat Mihawk and take Yoru.
+  const fight = startCombat({ ...s, player: { ...s.player, hp: 999, maxHp: 999 } }, { name: "Dracule Mihawk", power: 95 });
+  const won = decideFate({ ...fight, combat: { ...fight.combat, over: "won" } }, "spare", () => 0);
+  assert.ok(won.player.items.includes("Yoru"));
+  // "None" isn't a crew name.
+  assert.equal(applyResult(s, { narration: "x", crew_name: "None" }, "a").crewName, "");
+});

@@ -376,3 +376,19 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 .op-pics-edit input { flex: 1; min-width: 0; }
 .op-file { position: relative; cursor: pointer; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, .08); }
 .op-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+
+/* Side-panel children must not shrink: open dropdowns used to squash the HP/XP bars to nothing. */
+.op-sheet > * { flex-shrink: 0; }
+/* Missions: fields stack and stay inside the card. */
+.op-missions label { display: flex; flex-direction: column; gap: 0.2rem; margin: 0.4rem 0; }
+.op-missions select, .op-missions input:not([type="checkbox"]) { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+.op-missions .op-check { flex-direction: row; align-items: center; }
+.op-until { margin: 0.4rem 0; border: 1px dashed var(--op-line); border-radius: 8px; padding: 0.3rem 0.5rem; }
+.op-until > summary { cursor: pointer; color: var(--op-gold); font-size: 0.9rem; }
+.op-until .op-row { margin: 0.35rem 0; align-items: center; }
+.op-until-list { margin: 0 0 0.4rem; padding-left: 1.1rem; }
+.op-crew-gear { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.3rem 0; }
+.op-crew-gear p { margin: 0; align-items: center; }
+.op-crew-gear select { max-width: 100%; }
+.op-until-master { display: flex; align-items: center; gap: 0.35rem; }
+.op-until p { margin: 0.15rem 0; }

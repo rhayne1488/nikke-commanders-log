@@ -4,7 +4,7 @@ import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSION
 import { sideChat } from "./engine.js";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, itemDef, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, hasPoneglyphReader, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -315,6 +315,8 @@ export function CrewShip({ state, setState, act, busy }) {
               {STYLES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </div>
+          {!isAway(state, m.name) && <TrainUntil state={state} act={act} busy={busy} names={[m.name]} who={m.name} />}
+          <CrewGear state={state} setState={setState} m={m} />
           <Bar label="Morale" value={m.morale} max={100} color="#ffd166" />
           <Bar label="Loyalty" value={m.loyalty} max={100} color={m.loyalty < 20 ? "#ef476f" : "#2a9d8f"} />
           <p className="op-muted"><small>{m.story === "told" ? "📖 Shared their past and dream" : m.morale >= 60 && m.loyalty >= 50 ? "Might open up soon…" : "Hasn't opened up yet — raise morale and loyalty"}</small></p>
@@ -480,6 +482,71 @@ function TrainEveryone({ state, act, busy }) {
         <option value="strength">Strength</option><option value="armament">Armament Haki</option><option value="observation">Observation Haki</option>
       </select>
       <button disabled={busy || !!state.combat} onClick={() => { const r = trainAllCrew(state, focus); act(r.summary, r.state); }}>Train With Everyone</button>
+      <TrainUntil state={state} act={act} busy={busy} names={state.crew.filter((m) => !isAway(state, m.name)).map((m) => m.name)} who="the whole crew" />
+    </div>
+  );
+}
+
+// Train one crewmate or several toward a target; the game works out the days (and cost, with masters).
+function TrainUntil({ state, act, busy, names, who }) {
+  const [focus, setFocus] = useState("strength");
+  const [target, setTarget] = useState("");
+  const [master, setMaster] = useState(false);
+  const [open, setOpen] = useState(false);
+  const stat = (m) => (focus === "strength" ? m.power : m.haki?.[focus] || 0);
+  const top = Math.max(0, ...state.crew.filter((m) => names.includes(m.name)).map(stat));
+  const max = focus === "strength" ? 100 : 5;
+  const goal = Math.min(max, Number(target) || top + (focus === "strength" ? 10 : 1));
+  if (!names.length) return null;
+  const id = `until-${who.replace(/\W+/g, "-")}`;
+  // Simulating the days clones the save, so only do it while this panel is open.
+  const plan = open ? trainUntil(state, names, focus, goal, master) : null;
+  return (
+    <details className="op-until" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>⏩ Train {who} until…</summary>
+      {plan && <>
+      <div className="op-row op-wrap">
+        <select aria-label="What to train" value={focus} onChange={(e) => { setFocus(e.target.value); setTarget(""); }}>
+          <option value="strength">Power</option><option value="armament">Armament Haki</option><option value="observation">Observation Haki</option>
+        </select>
+        <label htmlFor={id} className="op-muted">reaches</label>
+        <input id={id} type="number" inputMode="numeric" min="1" max={max} value={target === "" ? goal : target} className="op-num" style={{ width: "4.5rem" }}
+          onChange={(e) => setTarget(e.target.value)} />
+      </div>
+      <label className="op-check op-until-master"><input type="checkbox" checked={master} onChange={(e) => setMaster(e.target.checked)} /> Hire sparring masters</label>
+      <p className="op-muted"><small>Faster gains, ฿50,000 × their power per session.</small></p>
+      <p className="op-muted op-num"><small>{plan.days ? `≈ ${plan.days} day${plan.days === 1 ? "" : "s"}${plan.cost ? ` · ${berries(plan.cost)}` : ""}` : "Nothing to gain right now."}</small></p>
+      {plan.days > 0 && <ul className="op-until-list">{plan.lines.map((l) => <li key={l}><small>{l}</small></li>)}</ul>}
+      <button className="op-primary" disabled={busy || !!state.combat || !plan.days} onClick={() => act(plan.summary, plan.state)}>Train for {plan.days} day{plan.days === 1 ? "" : "s"}</button>
+      </>}
+    </details>
+  );
+}
+
+// A crewmate's gear: what they carry, hand them something from your bag, hone their weapon.
+function CrewGear({ state, setState, m }) {
+  const bag = [...new Set(state.player.items)].filter((i) => itemDef(i)?.slot);
+  const [msg, setMsg] = useState("");
+  return (
+    <div className="op-crew-gear">
+      {Object.entries(m.gear || {}).map(([slot, id]) => {
+        const g = gearDef(id);
+        if (!g) return null;
+        const lvl = state.hone?.[id] || 0;
+        return (
+          <p key={slot} className="op-row op-wrap"><span>{g.icon} <b>{g.name}</b>{lvl > 0 && <span className="op-have op-num">+{lvl}</span>}</span>
+            <button className="op-mini" onClick={() => setState(takeGear(state, m.name, slot))}>Take Back</button>
+            {slot === "weapon" && lvl < MAX_HONE && canShop(state) && <button className="op-mini op-num" onClick={() => { try { setState(honeWeapon(state, id)); setMsg(""); } catch (e) { setMsg(e.message); } }}>Hone {berries(honeCost(lvl))}</button>}
+          </p>
+        );
+      })}
+      {bag.length > 0 && (
+        <select aria-label={`Give gear to ${m.name}`} value="" onChange={(e) => e.target.value && setState(giveGear(state, e.target.value, m.name))}>
+          <option value="">🎁 Give gear from your bag…</option>
+          {bag.map((i) => <option key={i} value={i}>{itemDef(i).name}</option>)}
+        </select>
+      )}
+      {msg && <small className="op-error">{msg}</small>}
     </div>
   );
 }
@@ -501,6 +568,15 @@ export function HakiDrill({ state, act, busy }) {
       <button className="op-mini" disabled={busy || !!state.combat} onClick={() => {
         try { const r = trainHakiDays(state, options.includes(k) ? k : options[0], days); setMsg(""); act(r.summary, r.state); } catch (e) { setMsg(e.message); }
       }}>Train (days)</button>
+      {!state.hakiTrial && (() => {
+        const kk = options.includes(k) ? k : options[0];
+        const mentor = bestMentor(state, kk);
+        const per = 10 * (mentor && (mentor.haki?.[kk] || 0) > p.haki[kk] ? 1.5 : 1);
+        const need = Math.min(30, Math.ceil((100 - (state.training[kk] || 0)) / per));
+        return <button className="op-mini" disabled={busy || !!state.combat} onClick={() => {
+          try { const r = trainHakiDays(state, kk, need); setMsg(""); act(r.summary, r.state); } catch (e) { setMsg(e.message); }
+        }}>Until Trial ({need} day{need === 1 ? "" : "s"})</button>;
+      })()}
       {msg && <small className="op-error">{msg}</small>}
     </div>
   );
@@ -526,7 +602,7 @@ function Missions({ state, act, busy }) {
     } catch (e) { setError(e.message); }
   };
   return (
-    <details className="op-card">
+    <details className="op-card op-missions">
       <summary><b>🧭 Missions</b>{state.missions.length > 0 && <small className="op-muted"> · {state.missions.length} under way</small>}</summary>
       {state.missions.map((m) => (
         <p key={m.id} className="op-muted"><small><b>{m.crew.join(" & ")}</b>: {m.goal} — back ~Day {m.until}</small></p>

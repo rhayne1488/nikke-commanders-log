@@ -2,7 +2,7 @@
 // The AI only narrates the aftermath. rng is injectable for tests.
 import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
-import { CANON_FRUITS, FACTIONS } from "./data/world.js";
+import { CANON_FRUITS, FACTIONS, LOOT } from "./data/world.js";
 import { HAKI_KEYS, addHakiXp, isAway, awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
@@ -87,7 +87,7 @@ export function startCombat(state, { name, power }, tacticId = "headon", rng = M
     signature: profile.signature, logia: profile.logia, intent: "attack",
     log: [`⚔ ${name} (power ${pw}) squares off against you!`, ...(profile.logia && pl.haki.armament < 1 ? [`⚠ ${name} has a Logia body — your attacks will pass right through without Armament Haki.`] : [])], over: null };
   // Your two strongest crewmates fight alongside you.
-  const crewFighters = s.crew.filter((m) => !isAway(s, m.name)).map((m) => ({ name: m.name, power: m.power ?? findCharacter(m.name, s.era)?.power ?? 20, haki: m.haki || {}, style: m.style || "" }))
+  const crewFighters = s.crew.filter((m) => !isAway(s, m.name)).map((m) => ({ name: m.name, power: m.power ?? findCharacter(m.name, s.era)?.power ?? 20, haki: m.haki || {}, style: m.style || "", gearDmg: gearBonus(m, s.hone).dmg }))
     .sort((a, b) => b.power - a.power).slice(0, 2);
   // Allies standing in the scene fight beside you too.
   const allyFighters = s.allies.filter((n) => s.present.includes(n) && n !== name && !s.crew.some((m) => m.name === n))
@@ -165,7 +165,7 @@ export function combatRound(state, moveId, rng = Math.random) {
   } else {
     if (tech) c.used[tech.name] = (c.used[tech.name] || 0) + 1;
     const roll = d20(rng);
-    const gear = gearBonus(pl);
+    const gear = gearBonus(pl, s.hone);
     const sm = statEffects(pl);
     const rc = RACE_COMBAT[pl.race] || {};
     const will = rc.will && pl.hp > 0 && pl.hp < pl.maxHp / 3;
@@ -205,7 +205,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     if (c.over || c.oppHp <= 0 || m.hp <= 0) continue;
     if (c.logia && !(m.haki?.armament >= 1)) { log.push(`${m.name}'s attack passes through ${c.opponent} — no Armament Haki.`); continue; }
     if (d20(rng) + m.power / 5 + statEffects(pl).crewHit >= d20(rng) + c.oppPower / 5) {
-      const d = Math.round((3 + m.power / 5) * (1 + 0.1 * (m.haki?.armament || 0)));
+      const d = Math.round((3 + m.power / 5) * (1 + 0.1 * (m.haki?.armament || 0)) * (1 + (m.gearDmg || 0)));
       c.oppHp = Math.max(0, c.oppHp - d);
       const move = STYLE_TECHNIQUES[m.style]?.[0]?.[0];
       log.push(`${m.name} ${move ? `uses ${move}` : "hits"} for ${d}!`);
@@ -355,6 +355,14 @@ export function decideFate(state, fateId, rng = Math.random) {
     if (!canon?.bounty || !(isWorldGov(s) || s.player.bounty === 0)) return;
     s.player.berries += canon.bounty; c.fate.reward = canon.bounty; c.log.push(`You collect the ฿${canon.bounty.toLocaleString()} bounty.`);
   };
+  // Spoils: a famous fighter beaten for good drops their signature weapon (once).
+  const loot = LOOT[canon?.name];
+  if (loot && status !== "escaped" && !(s.looted || []).includes(loot.id)) {
+    s.looted = [...(s.looted || []), loot.id];
+    s.player.items.push(loot.name);
+    c.fate.loot = loot.name;
+    c.log.push(`🎁 You take ${name}'s ${loot.name}! (In your Inventory: equip it or give it to a crewmate.)`);
+  }
   if (status === "dead") {
     s.whereabouts[name] = "deceased";
     deed(`Killed ${name}`, "defeated", c.oppPower >= 70 ? 3 : canon ? 2 : 1);
@@ -378,7 +386,7 @@ export function combatSummary(state) {
   const outcome = c.died ? `I was KILLED by ${c.opponent} — narrate my death and set game_over true`
     : { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
   const used = Object.keys(c.used || {});
-  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.award?.bounty ? ` The game already raised my bounty by ${c.award.bounty.toLocaleString()} for this win — don't add more for it.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
+  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.award?.bounty ? ` The game already raised my bounty by ${c.award.bounty.toLocaleString()} for this win — don't add more for it.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""}${c.fate?.loot ? ` I took their ${c.fate.loot} as a spoil of war — they no longer have it.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
 }
 
 // ── Haki trials: a fight against someone stronger; winning raises the Haki level. ──
