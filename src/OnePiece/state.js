@@ -518,6 +518,7 @@ export function applyResult(state, result, actionText) {
   s.crew = s.crew.filter((m) => !leaving.has(m.name.toLowerCase()));
   for (const m of Array.isArray(result.crew_join) ? result.crew_join : []) {
     const name = canonName(str(m?.name, 60), s.era);
+    if (["dead", "dying"].includes(s.fates[name]?.status)) { notes.push(`_${name} can't join — they're ${s.fates[name].status}._`); continue; }
     if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
       absorbCrew(s, name);
       s.crew.push(newCrewmate(s, name, str(m.role, 40)));
@@ -828,6 +829,9 @@ export function rivalEnd(s) {
   return (s.rival.beaten || 0) >= 2 ? "beaten twice and gave up the rivalry" : "";
 }
 export const rivalDone = (s) => !!rivalEnd(s);
+// Government forces the player beat in the last 60 days (the Government learns from its losses).
+export const wgLosses = (s) => s.deeds.filter((d) => d.kind === "defeated" && s.day - d.day <= 60
+  && d.targets.some((t) => WG_SIDE.has(findCharacter(t, s.era)?.faction) || /\b(marine|admiral|vice admiral|cp\d|cipher)/i.test(t))).length;
 export function pursuitEvent(state, rng = Math.random) {
   if (!rivalDone(state) && rng() < 0.05) {
     return `The player's rival ${state.rival.name} "${state.rival.epithet}" ${state.rival.seen ? "shows up again" : "appears for the first time"} — someone who keeps pace with the player's growth and wants to surpass them. Set rival_seen true.`;
@@ -849,9 +853,17 @@ export function pursuitEvent(state, rng = Math.random) {
   // Rare: about 1 turn in 20 at 8M, 1 in 10 at 1B.
   const covered = state.fleet?.some((u) => u.org && u.order === "cover");
   if (!covered && !isWorldGov(state) && !isWarlord(state) && !wgTruce(state) && b > 0 && rng() < clamp(Math.log10(b) / 40 - 0.12, 0, 0.12)) {
-    return b < 50e6 ? "Bounty hunters have recognized the player's wanted poster."
-      : b < 1e9 ? "A Marine patrol led by a Captain or Vice Admiral is closing in."
-        : "A Vice Admiral fleet, an Admiral or CP0 agents have come for the player.";
+    if (b < 50e6) return "Bounty hunters have recognized the player's wanted poster.";
+    // The Government doesn't throw its people away: after losses it waits longer, never sends nameless
+    // Marines at someone far beyond them, and saves its big names for when it can win.
+    const wait = wgLosses(state) >= 3 ? 60 : 20;
+    if (state.day - (state.lastWgSend ?? -999) < wait) return "";
+    const me = powerOf(state.player);
+    const force = me < 55 ? "A Marine patrol led by a Captain or Vice Admiral is closing in."
+      : me < 80 || b < 1e9 ? "A Vice Admiral with an elite squad has been sent after the player — handpicked to have a real chance."
+        : "An Admiral has been dispatched personally — the Government only risks one when it means to end things.";
+    state.lastWgSend = state.day;
+    return force;
   }
   if (isWorldGov(state) && rng() < 0.06) return "Pirates or criminals the player is assigned to hunt are spotted nearby.";
   return "";
@@ -2004,4 +2016,16 @@ export function revive(state, name, reviverId) {
   }
   s.news.push({ day: s.day, text: `RUMOURS FROM ${(LOCATIONS[s.location]?.name || "THE SEA").toUpperCase()}: ${name.toUpperCase()} SEEN ALIVE?!` });
   return { state: s, summary: `[REVIVAL — resolved by the game] I brought ${name}'s body to ${r.label}. They're back — as a ${r.kind} (${r.kind === "zombie" ? "a stolen shadow in a stitched body: their own personality, but weak to salt and to sunlight on the shadow" : "a clone grown from their lineage factor, with their memories up to their death but not quite the same"}), at about ${Math.round(r.power * 100)}% of their old strength. Narrate it, and how unsettling it is (this is the ONLY revival — never revive anyone else on your own).` };
+}
+
+// Older versions could leave a crewmate both in the crew and marked dead (e.g. killed alongside their
+// captain in a group fight, then recruited in the story). The crew is the truth: clear the death.
+export function markAlive(state, name) {
+  if (!state.crew.some((m) => m.name === name) || state.fates?.[name]?.status !== "dead") return state;
+  const s = structuredClone(state);
+  delete s.fates[name];
+  s.whereabouts[name] = s.location;
+  s.deeds = s.deeds.filter((d) => !(d.targets?.includes(name) && /^(Killed|Struck down|.* died of their wounds)/.test(d.text)) && d.text !== `${name} died of their wounds`);
+  s.news = s.news.filter((n) => n.text !== `${name.toUpperCase()} IS DEAD.`);
+  return s;
 }

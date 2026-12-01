@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
-import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
+import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -356,7 +356,7 @@ export function applyVoyage(state, from, rng = Math.random) {
     const [lo, hi] = seaFoes(state.location); // the sea decides, not you: the New World doesn't go easy on rookies
     s.pendingCombat = { atSea: true, name: "Rival pirate captain", power: lo + Math.floor(rng() * (hi - lo + 1)) };
     note("a pirate ship raises its flag and closes in to board you!");
-  } else if (r < 0.85 && s.player.bounty > 0 && !isWorldGov(s) && !wgTruce(s)) {
+  } else if (r < 0.85 && s.player.bounty > 0 && !isWorldGov(s) && !wgTruce(s) && powerOf(s.player) < seaFoes(state.location)[1] + 10) { // a warship won't charge someone who'd sink it
     s.pendingCombat = { atSea: true, name: "Marine Captain", power: clamp(seaFoes(state.location)[1] - 5 + Math.floor(rng() * 11), 5, 100) };
     note("a Marine warship recognizes your flag and opens fire!");
   } else if (r < 0.95) {

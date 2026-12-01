@@ -2018,3 +2018,23 @@ test("group fights: each beaten foe gets their own fate (kill Moria, spare Peron
   assert.equal(t.fates.Perona.status, "knocked out");
   assert.ok(t.combat.fate, "decided");
 });
+
+test("a smart Government: no nameless Marines at a monster, long waits after losses; a crewmate wrongly marked dead can be fixed", async () => {
+  const { pursuitEvent, markAlive } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }));
+  const strong = { ...s, rival: null, factions: {}, player: { ...s.player, bounty: 2e9, level: 20, stats: { strength: 20, speed: 20, durability: 20, intellect: 20, charisma: 20 }, haki: { armament: 5, observation: 5, conqueror: 3 } } };
+  const first = structuredClone(strong);
+  assert.match(pursuitEvent(first, () => 0.001), /Admiral has been dispatched/, "only a big name for a monster");
+  assert.equal(pursuitEvent(first, () => 0.001), "", "and not again right away");
+  const beaten = structuredClone({ ...strong, deeds: [1, 2, 3].map((i) => ({ day: s.day, text: "Defeated a Marine squad", kind: "defeated", targets: ["Marine Captain"], notoriety: 1 })) });
+  assert.match(pursuitEvent(beaten, () => 0.001), /Admiral/);
+  assert.equal(pursuitEvent({ ...beaten, day: beaten.day + 30 }, () => 0.001), "", "after losses it waits two months");
+  // Perona: in the crew but marked dead → one tap fixes it; the dead can't be recruited any more.
+  const p = { ...s, crew: [{ name: "Perona", role: "Crewmate", morale: 70, loyalty: 50, power: 30, haki: {}, training: {}, bounty: 0 }], fates: { Perona: { status: "dead", day: 1 } }, whereabouts: { Perona: "deceased" }, news: [{ day: 1, text: "PERONA IS DEAD." }] };
+  const fixed = markAlive(p, "Perona");
+  assert.equal(fixed.fates.Perona, undefined);
+  assert.equal(fixed.whereabouts.Perona, s.location);
+  assert.equal(fixed.news.length, 0);
+  const t = applyResult({ ...s, fates: { Moria: { status: "dead", day: 1 } } }, { narration: "x", crew_join: [{ name: "Moria" }] }, "a");
+  assert.ok(!t.crew.some((m) => m.name === "Moria"));
+});
