@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
 import { useWikiFile, useWikiImage } from "./wikiImages.js";
-import { SPRITE_H, SPRITE_W, spriteOf, spritePaths } from "./sprites.js";
+import { SPRITE_H, SPRITE_W, cleanLook, playerRecipe, spriteOf, spritePaths } from "./sprites.js";
+import { KIT_ACC, hairLevel, hairRamp, hexRgb, isSkin, kitBody, kitHairFor, retint, rgbHsl } from "./portraitKit.js";
+const KIT_W = 120, KIT_H = 132;
 import { PORTRAIT_H, PORTRAIT_W, playerPortrait, portraitOf } from "./portraits.js";
 
 const BIOME = {
@@ -113,10 +115,69 @@ export function PortraitArt({ c }) {
   );
 }
 
+// ── The player's portrait kit (portraitKit.js): base face + tinted hair + accessory, composed on a canvas. ──
+const KIT_IMGS = import.meta.glob("./portraitKit/*.png", { eager: true, query: "?url", import: "default" });
+const kitPixels = new Map(); // file name -> Promise<Uint8ClampedArray | null>
+function kitLayer(name) {
+  if (!kitPixels.has(name)) kitPixels.set(name, new Promise((res) => {
+    const src = KIT_IMGS[`./portraitKit/${name}.png`];
+    if (!src) return res(null);
+    const img = new Image();
+    img.onload = () => { const c = document.createElement("canvas"); c.width = KIT_W; c.height = KIT_H; const g = c.getContext("2d"); g.drawImage(img, 0, 0); res(g.getImageData(0, 0, KIT_W, KIT_H).data); };
+    img.onerror = () => res(null);
+    img.src = src;
+  }));
+  return kitPixels.get(name);
+}
+const kitDone = new Map(); // look key -> data URL
+async function composeKit(person) {
+  const look = cleanLook(person.look) || {};
+  const body = kitBody(person.gender), hair = kitHairFor(look, person.gender);
+  const hairHex = look.hairColor || playerRecipe(person).hair[1] || "#1a1a1a";
+  const [clothes, face, hairPx, acc] = await Promise.all([kitLayer(`clothes_${body}`), kitLayer(`face_${body}`), kitLayer(`hair_${hair}`), KIT_ACC.has(hair) ? kitLayer(`acc_${hair}`) : null]);
+  if (!face || !hairPx) return null;
+  const out = new ImageData(KIT_W, KIT_H), o = out.data;
+  const put = (i, [r, g, b]) => { o[i] = r; o[i + 1] = g; o[i + 2] = b; o[i + 3] = 255; };
+  const mostCommon = (px, test) => { const n = new Map(); for (let i = 0; i < px.length; i += 4) if (px[i + 3] && test([px[i], px[i + 1], px[i + 2]])) { const k = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]; n.set(k, (n.get(k) || 0) + 1); } const k = [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0; return [(k >> 16) & 255, (k >> 8) & 255, k & 255]; };
+  // Clothes take the chosen top colour; skin takes the chosen skin; both keep their shading.
+  if (clothes) { const base = mostCommon(clothes, (c) => rgbHsl(c)[2] > 0.3), top = look.top && hexRgb(look.top); for (let i = 0; i < o.length; i += 4) if (clothes[i + 3]) { const c = [clothes[i], clothes[i + 1], clothes[i + 2]]; put(i, top && rgbHsl(c)[2] > 0.25 ? retint(c, base, top) : c); } }
+  const skinBase = mostCommon(face, isSkin), skin = look.skin && hexRgb(look.skin);
+  for (let i = 0; i < o.length; i += 4) if (face[i + 3]) { const c = [face[i], face[i + 1], face[i + 2]]; put(i, skin && isSkin(c) ? retint(c, skinBase, skin) : c); }
+  const ramp = hairRamp(hairHex);
+  for (let i = 0; i < o.length; i += 4) if (hairPx[i + 3]) put(i, ramp[hairLevel(hairPx[i])]);
+  if (acc) for (let i = 0; i < o.length; i += 4) if (acc[i + 3]) put(i, [acc[i], acc[i + 1], acc[i + 2]]);
+  const c = document.createElement("canvas"); c.width = KIT_W; c.height = KIT_H; c.getContext("2d").putImageData(out, 0, 0);
+  return c.toDataURL();
+}
+function useKitPortrait(person) {
+  const key = person ? JSON.stringify([person.gender, person.name, person.appearance, person.race, person.style, person.look || {}]) : "";
+  const [url, setUrl] = useState(() => kitDone.get(key) || null);
+  useEffect(() => {
+    if (!person) return undefined;
+    if (kitDone.has(key)) { setUrl(kitDone.get(key)); return undefined; }
+    let live = true;
+    composeKit(person).then((u) => { if (u) kitDone.set(key, u); if (live) setUrl(u); });
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return url;
+}
+
 // A drawn pixel-art portrait (portraits.js) for characters with a sprite recipe, or for the player
-// (`person`, from their look choices); tap to see it big.
+// (`person`: their portrait kit, with the older drawn portrait while it loads); tap to see it big.
 export function DrawnPortrait({ name, person, mood = "neutral", className = "" }) {
   const [open, setOpen] = useState(false);
+  const kit = useKitPortrait(person);
+  if (kit) {
+    const img = (cls) => <img className={`${cls} op-kit`} src={kit} width={KIT_W} height={KIT_H} alt={`${name}, pixel portrait`} />;
+    return (
+      <>
+        <button type="button" className={`op-zoom op-drawn ${className}`} aria-label={`Enlarge portrait of ${name}`} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+          {img("op-zoom-fill")}
+        </button>
+        {open && <Lightbox label={name} onClose={() => setOpen(false)}>{img("op-lightbox-img op-drawn-big")}</Lightbox>}
+      </>
+    );
+  }
   const grid = person ? playerPortrait(person, mood) : portraitOf(name, mood);
   if (!grid) return null;
   const art = (cls) => (

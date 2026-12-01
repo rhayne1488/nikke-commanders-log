@@ -647,3 +647,7 @@ svg.op-drawn-big { width: min(80vw, 400px); height: auto; background: radial-gra
 /* Creator: birthright checkboxes sit inline, box first */
 .op-form label.op-check { flex-direction: row; flex-wrap: wrap; align-items: baseline; color: inherit; }
 .op-form label.op-check input { width: auto; }
+
+/* Player portrait kit: a 120x132 pixel image, scaled up crisp */
+img.op-kit { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(circle at 50% 35%, #3a7fc0, #12325a); }

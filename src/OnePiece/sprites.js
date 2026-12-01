@@ -1,3 +1,4 @@
+import { KIT } from "./portraitKit.js";
 // Original, code-drawn chibi pixel sprites (no copied art). Every sprite shares one 20×22 body;
 // a recipe only picks colors, hair, hat and a few extras. Outlines are added automatically around
 // whatever was drawn, so shapes are plain fills. Minor characters have no recipe (spriteFor → null).
@@ -395,7 +396,7 @@ export function shipPaths() {
 
 // Choices for the player's own sprite (character creation and Bounty & Profile). Each is [label, value].
 export const LOOK = {
-  hair: [["Short", "short"], ["Messy", "messy"], ["Spiky", "spiky"], ["Flat", "flat"], ["Slicked back", "slick"], ["Long", "long"], ["Ponytail", "ponytail"], ["Twin tails", "twin"], ["Curly", "curly"], ["Afro", "afro"], ["Over one eye", "side"], ["Mohawk", "mohawk"], ["Topknot", "topknot"], ["Tuft", "tuft"], ["Flame", "flame"]],
+  hair: [["Short", "short"], ["Messy", "messy"], ["Spiky", "spiky"], ["Flat", "flat"], ["Slicked back", "slick"], ["Long", "long"], ["Ponytail", "ponytail"], ["Twin tails", "twin"], ["Curly", "curly"], ["Afro", "afro"], ["Over one eye", "side"], ["Mohawk", "mohawk"], ["Topknot", "topknot"], ["Flame", "flame"]],
   hairColor: [["Black", K], ["Brown", "#5b3a1a"], ["Caramel", "#c99a5b"], ["Blond", "#f3d34a"], ["Orange", "#f28c28"], ["Red", "#c0392b"], ["Pink", "#f19ec2"], ["Purple", "#7a3aa8"], ["Blue", "#3fa7ff"], ["Navy", "#2b3a67"], ["Green", "#5cb85c"], ["Gray", "#9a9a9a"], ["White", "#f2f2f2"]],
   skin: [["Fair", "#f9d3c0"], ["Light", "#f6c9a0"], ["Tan", "#e8b48a"], ["Brown", "#c98d5a"], ["Dark", "#8d5a3b"], ["Fish-Man blue", "#5a9bd5"]],
   top: [["Red", "#d62828"], ["Orange", "#f08a24"], ["Yellow", "#f2d16b"], ["Green", "#3b7d4a"], ["Teal", "#2a9d8f"], ["Blue", "#2b4a8b"], ["Purple", "#6a3d9a"], ["Pink", "#f19ec2"], ["White", "#f2f2f2"], ["Gray", "#6b6b78"], ["Black", "#24222e"], ["Brown", "#8b5a2b"]],
@@ -403,6 +404,8 @@ export const LOOK = {
   coat: [["None", ""], ["Black", K], ["White", "#f2f2f2"], ["Red", "#8b1e1e"], ["Navy", "#2b3a67"], ["Green", "#2f6b3a"], ["Purple", "#7a3aa8"], ["Brown", "#8b5a2b"]],
 };
 LOOK.pants = LOOK.top;
+// The portrait kit's hairstyle (portraitKit.js); which ones a character can pick depends on their body.
+LOOK.kitHair = [...KIT.male, ...KIT.female].map(([id, label]) => [label, id]);
 
 // Keeps only known choices (saves can be imported, so this is a trust boundary).
 export function cleanLook(look) {

@@ -2166,3 +2166,21 @@ test("Conqueror's: hidden birthright found by hard training or near death; creat
   assert.equal(combatRound({ ...f, player: { ...f.player, hp: low } }, "defend", () => 0.5).player.haki.conqueror, 1);
   assert.equal(combatRound({ ...f, player: { ...f.player, hp: low, kingly: false } }, "defend", () => 0.5).player.haki.conqueror, 0);
 });
+
+test("portrait kit: each body only gets its own hairstyles, old looks map to the nearest, tints keep shading", async () => {
+  const { KIT, kitHairFor, hairRamp, hairLevel, retint, KIT_TO_SPRITE } = await import("./portraitKit.js");
+  const { cleanLook } = await import("./sprites.js");
+  assert.equal(kitHairFor({ kitHair: "spiky" }, "Male"), "spiky");
+  assert.equal(kitHairFor({ kitHair: "spiky" }, "Female"), "wavy", "a male style on a female body falls back");
+  assert.equal(kitHairFor({ hair: "twin" }, "Female"), "twin");
+  assert.equal(kitHairFor({ hair: "tuft" }, "Male"), "flat", "old tuft saves get a style");
+  assert.equal(kitHairFor(undefined, "Nonbinary"), KIT.male[0][0]);
+  for (const [id] of [...KIT.male, ...KIT.female]) assert.ok(KIT_TO_SPRITE[id], id);
+  assert.equal(cleanLook({ kitHair: "rm -rf" }), undefined);
+  assert.deepEqual(cleanLook({ kitHair: "afro", hair: "tuft" }), { kitHair: "afro" }, "tuft is gone from the sprite list");
+  const ramp = hairRamp("#1a1a1a");
+  const lum = ([r, g, b]) => r + g + b;
+  assert.ok(ramp.every((c, i) => i === 0 || lum(c) > lum(ramp[i - 1])), "five steps, dark to light, even for black hair");
+  assert.equal(hairLevel(0x8c), 2); assert.equal(hairLevel(0x16), 0);
+  assert.deepEqual(retint([100, 50, 25], [200, 100, 50], [100, 100, 100]), [50, 50, 50], "shading ratio kept");
+});
