@@ -2077,3 +2077,17 @@ test("Devil Fruits: one of each, proper names, and a codex of them all", async (
   const twice = applyResult(applyResult(s, { narration: "x", items_gained: ["Devil Fruit: Hari Hari no Mi"] }, "a"), { narration: "x", items_gained: ["Hari Hari no Mi"] }, "a");
   assert.equal(twice.player.items.filter((i) => i.includes("Hari Hari")).length, 1);
 });
+
+test("a GM reply cut off mid-JSON still yields its fields instead of raw text", async () => {
+  const { salvageCutJson } = await import("../Game/AI/jsonRepair.js");
+  const parse = (t) => { try { return JSON.parse(t); } catch { return null; } };
+  const cut = '{ "narration": "He said \\"no\\", then left.", "location": "punkhazard", "berries_change": 11328000, "combat_start": { "name": "Borsalino", "power": 98 }, "news": [ "a", "b" ], "journal": "Mastered haki.",';
+  const r = salvageCutJson(cut, parse);
+  assert.equal(r.narration, 'He said "no", then left.');
+  assert.equal(r.combat_start.name, "Borsalino");
+  assert.equal(r.journal, "Mastered haki.");
+  assert.equal(salvageCutJson('{ "narration": "Cut mid sen', parse).narration, "Cut mid sen");
+  assert.deepEqual(salvageCutJson('{ "narration": "ok", "news": ["a", "b', parse).news, ["a", "b"]);
+  assert.equal(salvageCutJson('{ "narration": "ok", "location": ', parse).narration, "ok");
+  assert.equal(salvageCutJson("just prose", parse), null);
+});

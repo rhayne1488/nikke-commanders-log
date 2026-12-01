@@ -44,7 +44,7 @@ import {
 import { dedupeGeneratedEvents } from "../../runtime/eventDedup.js";
 import { difficultyDirective } from "../../runtime/difficulty.js";
 import { MAP_SETTING_KEYS, getMapSetting } from "../../runtime/mapSettings.js";
-import { repairLooseJson } from "./jsonRepair.js";
+import { repairLooseJson, salvageCutJson } from "./jsonRepair.js";
 
 const CHAT_HINT_PATTERNS = [
   /\bchat\b/i,
@@ -308,7 +308,7 @@ export const extractJsonPayload = (rawText) => {
     if (parsed && typeof parsed === "object") return parsed;
   }
 
-  return null;
+  return salvageCutJson(text, lenientJsonParse);
 };
 
 const loadPromptCatalog = async ({ force = false } = {}) =>
