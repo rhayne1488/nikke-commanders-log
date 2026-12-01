@@ -5,7 +5,7 @@ import {
   ANCIENT_WEAPONS, BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, rivalEnd, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   missionOf, whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, applyVoyage, rollEvents } from "./events.js";
@@ -118,7 +118,7 @@ ${crew.join("\n") || "- no crew yet"}
 RELATIONSHIPS (-100 hate .. +100 devoted; [bond]):
 ${relations.join("\n") || "- none yet"}
 Allies: ${state.allies.join(", ") || "none"}
-${state.rival ? `RIVAL: ${state.rival.name} "${state.rival.epithet}" (an original character, ${state.rival.seen ? "already met" : "not met yet"}) — always slightly stronger than the player.` : ""}
+${!state.rival ? "" : rivalEnd(state) ? `FORMER RIVAL: ${state.rival.name} "${state.rival.epithet}" is finished (${rivalEnd(state)}). Never bring them back: no return, clone, revival or replacement rival.` : `RIVAL: ${state.rival.name} "${state.rival.epithet}" (an original character, ${state.rival.seen ? "already met" : "not met yet"}) — always slightly stronger than the player. Beaten twice, killed or captured, the rivalry ends for good.`}
 
 ACTIVE QUESTS (requests from characters):
 ${quests.map((q) => `- "${q.title}" for ${q.giver}: ${q.goal} (reward: ${q.reward})`).join("\n") || "- none"}
@@ -143,7 +143,7 @@ ${standings.join("\n") || "- neutral with everyone"}
 What characters here remember about the player:
 ${memories.join("\n") || "- nobody here knows the player personally"}
 
-${Object.keys(state.fates).length ? `FATES OF DEFEATED FOES (permanent — the dead stay dead): ${Object.entries(state.fates).filter(([, f], i, all) => f.status === "dead" || i >= all.length - 15).map(([n, f]) => `${n}: ${f.status} (day ${f.day})`).join("; ")}
+${Object.keys(state.fates).length ? `FATES OF DEFEATED FOES (permanent — the dead stay dead: no clones, revivals or look-alikes): ${Object.entries(state.fates).filter(([, f], i, all) => f.status === "dead" || i >= all.length - 15).map(([n, f]) => `${n}: ${f.status} (day ${f.day})`).join("; ")}
 
 ` : ""}${overusedCast(state).length ? `CAST VARIETY: these characters have appeared a lot lately — bring in different people unless the story truly needs them: ${overusedCast(state).join(", ")}.
 

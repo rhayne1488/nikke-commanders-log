@@ -1,8 +1,8 @@
 // Game-side events the AI Game Master must weave in: island story arcs, Devil Fruit rumors,
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
-import { LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS } from "./data/world.js";
-import { applyResult, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
+import { LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
+import { applyResult, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, num, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -96,6 +96,13 @@ export function rollEvents(state, rng = Math.random) {
     s.news.push({ day: s.day, text: r.seeker ? `${r.seeker} has claimed the ${r.fruit}!` : `The trail of the ${r.fruit} has gone cold.` });
   }
   s.fruitRumors = s.fruitRumors.filter((x) => s.day < (x.expires ?? x.day + 21));
+  // A hunter is where the fruit is, not at home (unless dead, captured or in your crew).
+  for (const r of s.fruitRumors) {
+    const c = r.seeker && findCharacter(r.seeker, s.era);
+    if (!c || s.crew.some((m) => m.name === c.name) || ["deceased", "captured"].includes(whereOf(s, c))) continue;
+    s.whereabouts[c.name] = r.location;
+    delete s.enroute[c.name];
+  }
   hints.push(...resolveMissions(s, rng));
 
   // Foes left knocked out may be arrested by the Marines before they recover (5 days).
@@ -327,7 +334,6 @@ export function applyVoyage(state, from, rng = Math.random) {
   const s = structuredClone(state);
   const note = (text) => s.log.push({ role: "gm", text: `_⛵ At sea: ${text}_` });
   const wild = ["paradise", "newworld", "calmbelt"].includes(a.sea) || ["paradise", "newworld", "calmbelt"].includes(b.sea);
-  const pPow = powerOf(s.player);
   const r = rng();
   if (r < 0.35) {
     // Storm: a navigation check. A navigator in the crew and a Log Pose help.
@@ -344,13 +350,14 @@ export function applyVoyage(state, from, rng = Math.random) {
     s.player.voiceKnown = true;
     note("a Sea King rose beside the ship — and you HEARD it speak. It looked at you, and sank away. (You hear the Voice of All Things.)");
   } else if (r < 0.55 && wild) {
-    s.pendingCombat = { name: "Sea King", power: 30 + Math.floor(rng() * 40) };
+    s.pendingCombat = { name: "Sea King", power: clamp(Math.max(30, seaFoes(state.location)[0]) + Math.floor(rng() * 30), 1, 100) };
     note("a Sea King rises from the deep and lunges at the ship!");
   } else if (r < 0.75) {
-    s.pendingCombat = { name: "Rival pirate captain", power: clamp(pPow - 8 + Math.floor(rng() * 17), 5, 100) };
+    const [lo, hi] = seaFoes(state.location); // the sea decides, not you: the New World doesn't go easy on rookies
+    s.pendingCombat = { name: "Rival pirate captain", power: lo + Math.floor(rng() * (hi - lo + 1)) };
     note("a pirate ship raises its flag and closes in to board you!");
   } else if (r < 0.85 && s.player.bounty > 0 && !isWorldGov(s) && !wgTruce(s)) {
-    s.pendingCombat = { name: "Marine Captain", power: clamp(pPow + 5, 5, 100) };
+    s.pendingCombat = { name: "Marine Captain", power: clamp(seaFoes(state.location)[1] - 5 + Math.floor(rng() * 11), 5, 100) };
     note("a Marine warship recognizes your flag and opens fire!");
   } else if (r < 0.95) {
     note("you pulled a half-drowned castaway out of the water. They're grateful — and have a story to tell.");

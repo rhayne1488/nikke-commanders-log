@@ -606,7 +606,7 @@ test("named techniques: unlock by level/requirements, limited uses per fight", a
   const brawler = { ...vet, player: { ...vet.player, style: "brawler" } };
   assert.ok(!names(brawler).includes("Divine Departure"), "not without a sword");
   // A tier-2 attack can be used once per fight.
-  let c = startCombat(vet, { name: "Foe", power: 90 });
+  let c = startCombat({ ...vet, player: { ...vet.player, hp: 999, maxHp: 999 } }, { name: "Foe", power: 90 });
   c = combatRound(c, "tech:Lion's Song", () => 0.5);
   assert.equal(c.combat.used["Lion's Song"], 1);
   const again = combatRound(c, "tech:Lion's Song", () => 0.5);
@@ -926,7 +926,7 @@ test("crew fight beside you; villains rise again in phases; gear helps", async (
   const arc = { ...s, arc: { title: "T", villain: "Lucci", villainPower: 70, hook: "", location: "water7", stage: 2, day: 1 } };
   const v = startCombat(arc, { name: "Lucci", power: 70 });
   assert.equal(v.combat.phases, 3);
-  const down = combatRound({ ...v, combat: { ...v.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
+  const down = combatRound({ ...v, player: { ...v.player, hp: 999, maxHp: 999 }, combat: { ...v.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
   assert.equal(down.combat.over, null);
   assert.equal(down.combat.phase, 2);
   assert.equal(down.combat.oppHp, Math.round(down.combat.oppMaxHp * 0.5));
@@ -1675,4 +1675,27 @@ test("loose names: 'Buggy the Clown' is Buggy, not a new person (Caesar Clown on
   assert.equal(canonName("Trafalgar Law"), "Trafalgar D. Water Law");
   const s = migrate({ ...newGame({ ...randomCharacter(), race: "human" }), present: ["Buggy the Clown", "Buggy"] });
   assert.deepEqual(s.present, ["Buggy"], "old saves merge the duplicate on load");
+});
+
+test("consistency: fruit hunters are at the fruit, rivals stay finished, sea sets nameless foes, canon power wins", async () => {
+  const { rollEvents } = await import("./events.js");
+  const { pursuitEvent, rivalEnd, awardVictory, findCharacter } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }));
+  s.fruitRumors = [{ fruit: "Hie Hie no Mi", location: "dressrosa", seeker: "Basil Hawkins", day: 1, expires: 30 }];
+  const e = rollEvents(s, () => 0.99).state;
+  assert.equal(e.whereabouts["Basil Hawkins"], "dressrosa", "the hunter is at the fruit's island");
+  // Rival: beaten twice, or dead, and they're gone.
+  const r = structuredClone(s);
+  assert.equal(rivalEnd(r), "");
+  awardVictory(r, r.rival.name, 20, 20); awardVictory(r, r.rival.name, 20, 20);
+  assert.match(rivalEnd(r), /beaten twice/);
+  assert.ok(!/rival/i.test(pursuitEvent(r, () => 0.01) || ""), "no more rival visits");
+  const dead = { ...s, fates: { [s.rival.name]: { status: "dead", day: 1 } } };
+  assert.equal(rivalEnd(dead), "dead");
+  const back = applyResult({ ...s, whereabouts: { "Jim the Cloned": "deceased" } }, { narration: "x", present_characters: ["Jim the Cloned"] }, "a");
+  assert.ok(!back.present.includes("Jim the Cloned"), "made-up characters stay dead");
+  // The AI can't start Kaido at power 40, and made-up New World foes aren't East Blue weak.
+  assert.equal(applyResult(s, { narration: "x", combat_start: { name: "Kaido", power: 40 } }, "a").pendingCombat.power, findCharacter("Kaido").power);
+  const nw = { ...s, location: "dressrosa" };
+  assert.ok(applyResult(nw, { narration: "x", combat_start: { name: "Some Pirate", power: 10 } }, "a").pendingCombat.power >= 45);
 });

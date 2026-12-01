@@ -513,3 +513,11 @@ export const FLEET_ORDERS = [
   { id: "intel", label: "Gather intelligence", desc: "Rumors of Devil Fruits and news each week." },
   { id: "recruit", label: "Recruit new members", desc: "The unit grows each week." },
 ];
+
+// How strong nameless foes are in each sea: [weakest, strongest]. New World crews survived Paradise
+// first, so even their nobodies outclass an East Blue captain.
+export const SEA_FOES = {
+  east: [5, 20], west: [8, 25], north: [8, 25], south: [8, 25], sky: [15, 35],
+  paradise: [15, 45], calmbelt: [30, 60], redline: [40, 70], newworld: [45, 80],
+};
+export const seaFoes = (loc) => SEA_FOES[LOCATIONS[loc]?.sea] || [10, 40];

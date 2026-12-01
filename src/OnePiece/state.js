@@ -6,7 +6,7 @@ import { cleanLook } from "./sprites.js";
 import { castIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE,
+  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE, seaFoes,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -628,6 +628,7 @@ export function applyResult(state, result, actionText) {
       if (s.fates[name]?.status === "dead") return false; // killed foes stay dead
       const c = findCharacter(name, s.era);
       if (s.crew.some((m) => m.name === name)) return !isAway(s, name); // crewmates on a mission aren't here
+      if (s.whereabouts[name] === "deceased") return false; // made-up characters stay dead too
       if (!c) return true;
       if (state.present.includes(name) && state.location !== s.location) { s.whereabouts[name] = s.location; return true; } // travelling with you
       const where = whereOf(s, c);
@@ -664,7 +665,10 @@ export function applyResult(state, result, actionText) {
   if (s.pendingDeath) { s.gameOver = true; delete s.pendingDeath; }
   const cs = result.combat_start;
   if (cs && str(cs.name, 60) && !s.gameOver) {
-    s.pendingCombat = { name: str(cs.name, 60), power: clamp(Math.round(num(cs.power) || findCharacter(cs.name, s.era)?.power || 20), 1, 100) };
+    // Famous names fight at their real power; anyone made up is at least as strong as this sea's foes.
+    const name = canonName(str(cs.name, 60), s.era);
+    const canon = findCharacter(name, s.era);
+    s.pendingCombat = { name, power: canon ? canon.power : clamp(Math.max(Math.round(num(cs.power) || 20), seaFoes(s.location)[0]), 1, 100) };
   } else delete s.pendingCombat;
 
   // Scene cards: a postcard on the first arrival at an island, a portrait on first meeting a famous name.
@@ -777,8 +781,17 @@ export function assignRole(state, name, role) {
 
 // Danger that follows the player: a high bounty draws Marines and hunters, grudges draw payback,
 // and the rival shows up now and then. Returns a hint for the Game Master, or "".
+// The game's own rival (made up at the start) is done for good once killed, captured or beaten twice.
+// Returns "" while the rivalry is on, else why it ended.
+export function rivalEnd(s) {
+  if (!s.rival) return "none";
+  const fate = Object.entries(s.fates || {}).find(([n]) => n.includes(s.rival.name))?.[1]?.status;
+  if (fate === "dead" || fate === "captured") return fate;
+  return (s.rival.beaten || 0) >= 2 ? "beaten twice and gave up the rivalry" : "";
+}
+export const rivalDone = (s) => !!rivalEnd(s);
 export function pursuitEvent(state, rng = Math.random) {
-  if (state.rival && rng() < 0.05) {
+  if (!rivalDone(state) && rng() < 0.05) {
     return `The player's rival ${state.rival.name} "${state.rival.epithet}" ${state.rival.seen ? "shows up again" : "appears for the first time"} — someone who keeps pace with the player's growth and wants to surpass them. Set rival_seen true.`;
   }
   const enemies = Object.entries(state.factions).filter(([, v]) => v <= -40).sort((a, b) => a[1] - b[1]);
@@ -1354,6 +1367,7 @@ export function raiseBounty(s, to, why = "") {
   return next - (s.bountyJump.from || 0);
 }
 export function awardVictory(s, foe, foePower, myPower) {
+  if (s.rival && foe.includes(s.rival.name)) s.rival.beaten = (s.rival.beaten || 0) + 1;
   if (isWorldGov(s)) {
     // The Government keeps a quiet record of what you'd be worth; it goes public if you ever leave.
     const add = victoryBounty(s, foe, foePower, myPower, s.hiddenBounty);

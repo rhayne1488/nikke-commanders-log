@@ -6,8 +6,15 @@ import { CANON_FRUITS, FACTIONS } from "./data/world.js";
 import { HAKI_KEYS, addHakiXp, isAway, awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
-const oppMaxHp = (power) => Math.round(60 + power * 1.5);
+const oppMaxHp = (power) => Math.round(40 + power * 2.5); // keeps pace with player HP (100 + 10/level)
 const baseDamage = (pPow) => 8 + pPow / 4;
+// The power gap decides fights (canon: a rookie can't scratch an Admiral). Each point of gap scales
+// damage both ways: a foe 10 stronger takes 0.74× from you and deals 1.34×. Tuned by simulation:
+// +10 is a real risk, +20 almost always a loss, +30 hopeless, at every level.
+const GAP_K = 1.03;
+const enemyBase = (p) => 2 + p / 2.5; // grows as fast as player HP (100 + 10/level), so a stronger foe stays dangerous at any level
+const ENEMY_DMG = 1.4;
+const gapScale = (gap) => Math.min(3, Math.max(0.2, GAP_K ** gap));
 
 export const MOVES = [
   { id: "strike", label: "Strike", hint: "Basic attack." },
@@ -172,7 +179,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
     } else if (crit || atk >= def) {
       let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1)) * (1 + gear.dmg);
-      dmg *= sm.dmg * armamentCoat(pl) * (rc.dealt || 1) * (will ? 1.15 : 1);
+      dmg *= sm.dmg * armamentCoat(pl) * (rc.dealt || 1) * (will ? 1.15 : 1) * gapScale(pPow - c.oppPower);
       if (crit) dmg *= 2;
       const shock = rc.electro && c.round % 3 === 0 ? Math.round(4 + pPow / 10) : 0;
       dmg += shock;
@@ -246,7 +253,7 @@ export function combatRound(state, moveId, rng = Math.random) {
 
   // Opponent's turn.
   if (!c.over) {
-    // Observation Haki is passive: much weaker foes can't touch you; near your level it adds +2 dodge
+    // Observation Haki is passive: much weaker foes can't touch you; near your level it adds +1 dodge
     // per Haki level; only someone stronger lands hits often.
     const obs = pl.haki.observation;
     const futureSight = obs >= 4;
@@ -262,14 +269,14 @@ export function combatRound(state, moveId, rng = Math.random) {
     const squadUp = (c.squad || []).filter((m) => m.hp > 0);
     const target = intent !== "charge" && intent !== "guard" && squadUp.length && rng() < 0.3 ? squadUp[Math.floor(rng() * squadUp.length)] : null;
     const race = RACE_COMBAT[pl.race] || {};
-    const def = d20(rng) + pPow / 5 + dodge + obs * 2 + (futureSight ? 4 : 0) + (guard ? 3 : 0) + statEffects(pl).dodge + (race.dodge || 0);
+    const def = d20(rng) + pPow / 5 + dodge + obs + (futureSight ? 1 : 0) + (guard ? 3 : 0) + statEffects(pl).dodge + (race.dodge || 0);
     if (intent === "charge") {
       log.push(`${c.opponent} gathers power for ${c.signature}…`);
     } else if (intent === "guard") {
       log.push(`${c.opponent} keeps their guard up.`);
     } else if (target) {
       if (d20(rng) + c.oppPower / 5 >= d20(rng) + target.power / 5 + (target.haki?.observation || 0) * 2) {
-        const d = Math.round((6 + c.oppPower / 4) * diff.enemyDmg * (heavy ? 2 : 1) * (1 + 0.2 * rage));
+        const d = Math.round(enemyBase(c.oppPower) * diff.enemyDmg * (heavy ? 2 : 1) * (1 + 0.2 * rage));
         target.hp = Math.max(0, target.hp - d);
         log.push(`${c.opponent} hits ${target.name} for ${d}!${target.hp === 0 ? ` ${target.name} is knocked out!` : ""}`);
         if (target.hp === 0) { const m = s.crew.find((x) => x.name === target.name); if (m) m.morale = clamp(m.morale - 5, 0, 100); }
@@ -277,7 +284,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     } else if (untouchable) {
       log.push(futureSight ? `You see the future — ${c.opponent} can't touch you.` : `Your Observation Haki reads every move — ${c.opponent} can't touch you.`);
     } else if (roll !== 1 && (roll === 20 || atk >= def)) {
-      let dmg = (6 + c.oppPower / 4) * diff.enemyDmg * (heavy ? 2 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage);
+      let dmg = enemyBase(c.oppPower) * diff.enemyDmg * (heavy ? 2 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage) * gapScale(c.oppPower - pPow) * ENEMY_DMG;
       if (guard) dmg *= heavy ? 0.25 : 0.5;
       dmg *= statEffects(pl).taken * (race.taken || 1);
       const burning = race.flames && pl.hp > pl.maxHp / 2;
