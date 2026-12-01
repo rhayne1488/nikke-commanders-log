@@ -330,7 +330,7 @@ export function migrate(raw) {
   s.lastWorldTick = num(s.lastWorldTick) || num(s.day) || 1;
   s.combat = s.combat && !s.combat.over ? s.combat : null;
   // A fight queued against someone already dead (an old bug) is called off.
-  if (s.pendingCombat && (["dead", "captured"].includes(s.fates?.[s.pendingCombat.name]?.status) || ["deceased", "captured"].includes(s.whereabouts?.[s.pendingCombat.name]))) delete s.pendingCombat;
+  if (s.pendingCombat && (["dead", "dying", "captured"].includes(s.fates?.[s.pendingCombat.name]?.status) || ["deceased", "captured"].includes(s.whereabouts?.[s.pendingCombat.name]))) delete s.pendingCombat;
   // An arc whose villain already lost moves on to its resolution (older saves got stuck at the climax).
   if (s.arc && s.arc.stage === 2 && ["dead", "captured", "knocked out", "escaped"].includes(s.fates?.[s.arc.villain]?.status) && s.fates[s.arc.villain].day >= s.arc.day) Object.assign(s.arc, { stage: 3, beaten: true });
   // Story arcs, fruit hunt, big events (see events.js).
@@ -583,7 +583,15 @@ export function applyResult(state, result, actionText) {
     if (LOCATIONS[loc] && LOCATIONS[from] && from !== loc) sendOnTheWay(s, name, from, loc);
     else s.whereabouts[name] = loc;
   }
-  for (const name of strList(result.character_deaths)) s.whereabouts[canonName(name, s.era)] = "deceased";
+  for (const raw of strList(result.character_deaths)) {
+    const name = canonName(raw, s.era);
+    if (["dead", "dying"].includes(s.fates[name]?.status)) continue;
+    if (s.crew.some((m) => m.name === name) || state.present.includes(name)) {
+      s.fates[name] = { status: "dying", day: s.day, until: s.day + 1, by: "story", location: s.location, power: findCharacter(name, s.era)?.power ?? 0 };
+      notes.push(`_${name} is mortally wounded — they'll die when the day passes unless a doctor treats them._`);
+    } else s.whereabouts[name] = "deceased";
+  }
+  settleDying(s, notes);
   if (result.rival_seen === true && s.rival) s.rival.seen = true;
 
   // Quests: completing one earns the giver's trust automatically; failing costs it.
@@ -648,7 +656,7 @@ export function applyResult(state, result, actionText) {
   if (Array.isArray(result.present_characters)) {
     const wanted = [...new Set(strList(result.present_characters).map((n) => canonName(n, s.era)))];
     s.present = wanted.filter((name) => {
-      if (s.fates[name]?.status === "dead") return false; // killed foes stay dead
+      if (["dead", "dying"].includes(s.fates[name]?.status)) return false; // killed foes stay dead; the dying are being carried off
       const c = findCharacter(name, s.era);
       if (s.crew.some((m) => m.name === name)) return !isAway(s, name); // crewmates on a mission aren't here
       if (s.whereabouts[name] === "deceased") return false; // made-up characters stay dead too
@@ -664,7 +672,7 @@ export function applyResult(state, result, actionText) {
   // The GM sometimes names people in the narration but forgets to list them. Anyone named who is
   // really on this island (or a crewmate who isn't away) is in the scene too.
   for (const name of castIn(narration, rosterFor(s.era))) {
-    if (s.present.includes(name) || s.fates[name]?.status === "dead") continue;
+    if (s.present.includes(name) || ["dead", "dying"].includes(s.fates[name]?.status)) continue;
     const inCrew = s.crew.some((m) => m.name === name);
     if (inCrew ? !isAway(s, name) : whereOf(s, findCharacter(name, s.era)) === s.location) s.present.push(name);
   }
@@ -689,7 +697,7 @@ export function applyResult(state, result, actionText) {
   const cs = result.combat_start;
   // The dead and the captured never fight again, whoever the GM names: a main foe who's out hands the
   // lead to one who isn't.
-  const dead = (n) => ["dead", "captured"].includes(s.fates[n]?.status) || ["deceased", "captured"].includes(s.whereabouts[n]);
+  const dead = (n) => ["dead", "dying", "captured"].includes(s.fates[n]?.status) || ["deceased", "captured"].includes(s.whereabouts[n]);
   const fighters = cs && !s.gameOver ? [cs, ...(Array.isArray(cs.others) ? cs.others : [])]
     .map((o) => ({ name: canonName(str(o?.name, 60), s.era), raw: o?.power })).filter((o) => o.name) : [];
   const living = fighters.filter((o, i) => !dead(o.name) && fighters.findIndex((x) => x.name === o.name) === i);
@@ -1272,7 +1280,7 @@ export function claimSeats(s, defeated) {
 
 // The World Government courts strong pirates with a Warlord seat (only in eras that have them).
 // Warlords still holding their seat: the dead and the captured have lost it.
-const liveWarlords = (s) => s.seats.warlord.filter((n) => !["dead", "captured"].includes(s.fates?.[n]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[n]));
+const liveWarlords = (s) => s.seats.warlord.filter((n) => !["dead", "dying", "captured"].includes(s.fates?.[n]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[n]));
 // The Government only recruits when a seat is open (a Warlord fell, died, was captured or stripped).
 export function warlordOfferDue(s, rng = Math.random) {
   if (!WARLORD_ERAS.has(s.era) || isWorldGov(s) || isWarlord(s) || s.warlordOffer || s.player.bounty < 100000000) return false;
@@ -1657,7 +1665,7 @@ export function absorbCrew(s, captain) {
   s.news.push({ day: s.day, text: `The ${c[0]} join ${s.player.name}'s fleet under ${captain}!` });
 }
 // Beat a captain (knocked out, captured or killed) and their crew can be cowed into your fleet.
-const BEATEN = new Set(["knocked out", "captured", "dead"]);
+const BEATEN = new Set(["knocked out", "captured", "dead", "dying"]);
 export const canIntimidate = (s, name) => !!(CAPTAINS[name] || ORGS[name]) && BEATEN.has(s.fates?.[name]?.status) && !isWorldGov(s)
   && !WG_SIDE.has(findCharacter(name, s.era)?.faction)
   && !s.fleet.some((u) => u.from === name) && !s.crew.some((m) => m.name === name);
@@ -1668,7 +1676,7 @@ export function crewOf(s, name) {
   const boss = findCharacter(name, s.era);
   if (!boss || LONERS.has(boss.faction)) return [];
   return rosterFor(s.era).filter((c) => c.name !== name && c.faction === boss.faction && c.power >= 10
-    && whereOf(s, c) === s.location && !["dead", "captured"].includes(s.fates?.[c.name]?.status)
+    && whereOf(s, c) === s.location && !["dead", "dying", "captured"].includes(s.fates?.[c.name]?.status)
     && !s.crew.some((m) => m.name === c.name) && !s.allies.includes(c.name))
     .sort((a, b) => b.power - a.power).slice(0, 8).map((c) => ({ name: c.name, power: c.power }));
 }
@@ -1685,7 +1693,7 @@ export function intimidateCrew(state, name) {
   const org = !!ORGS[name];
   const [crewName, size, power] = ORGS[name] || CAPTAINS[name];
   becomeCaptain(s);
-  const leader = s.fates[name].status === "dead" ? s.crew[0]?.name || name : name;
+  const leader = ["dead", "dying"].includes(s.fates[name].status) ? s.crew[0]?.name || name : name;
   s.fleet.push({ id: `${name}-${s.day}`, name: crewName, from: name, leader, size, power, order: "standby", ...(org ? { org: true } : {}) });
   mergeThreat(s, name, `the ${crewName}`);
   s.news.push({ day: s.day, text: `THE ${crewName.toUpperCase()} BOW TO ${s.player.name.toUpperCase()} AFTER ${name.toUpperCase()}'S DEFEAT!` });
@@ -1914,4 +1922,48 @@ export function coupDeBurst(state) {
   delete s.pendingCombat;
   s.player.berries -= 500000;
   return { state: s, summary: `[COUP DE BURST — resolved by the game] ${foe} closed in, so I fired the Coup de Burst: the ship blasted into the sky and landed far away, leaving them behind. Narrate the escape briefly.` };
+}
+
+// ── Mortal wounds. Someone struck down (finished in a fight, or killed in the story while with you) lingers
+// for a day. Only a doctor can save them — you, if you fight as a Doctor, or a crewmate with the Doctor
+// role who isn't away (nobody can treat themselves). Otherwise they die when the day passes. ──
+export const dyingList = (s) => Object.entries(s.fates || {}).filter(([, f]) => f.status === "dying").map(([name, f]) => ({ name, ...f }));
+export const doctorsFor = (s, name) => [
+  ...(s.player.style === "doctor" && s.player.name !== name ? ["you"] : []),
+  ...s.crew.filter((m) => m.role === "Doctor" && m.name !== name && !isAway(s, m.name) && s.fates[m.name]?.status !== "dying").map((m) => m.name),
+];
+// Mutates s: anyone whose day has run out dies.
+export function settleDying(s, notes = []) {
+  for (const d of dyingList(s)) {
+    if (s.day <= d.until) continue;
+    s.fates[d.name] = { ...s.fates[d.name], status: "dead" };
+    s.whereabouts[d.name] = "deceased";
+    s.present = s.present.filter((n) => n !== d.name);
+    const mate = s.crew.find((m) => m.name === d.name);
+    if (mate) s.crew = s.crew.filter((m) => m !== mate);
+    const canon = findCharacter(d.name, s.era);
+    if (d.killed && canon && FACTIONS[canon.faction]) s.factions[canon.faction] = clamp((s.factions[canon.faction] || 0) - 40, -100, 100);
+    s.deeds.push({ day: s.day, text: mate ? `Lost ${d.name}, who died of their wounds` : `${d.name} died of their wounds`, kind: mate ? "other" : "defeated", targets: [d.name], notoriety: (d.power || 0) >= 70 ? 3 : 2, location: s.location });
+    s.news.push({ day: s.day, text: `${d.name.toUpperCase()} IS DEAD.` });
+    notes.push(`_${d.name} didn't make it — no doctor reached them in time._`);
+  }
+  return s;
+}
+export function saveDying(state, name, doctor) {
+  const d = state.fates?.[name];
+  if (d?.status !== "dying") throw new Error(`${name} isn't dying.`);
+  if (!doctorsFor(state, name).includes(doctor)) throw new Error("That needs a doctor who isn't the patient.");
+  const s = structuredClone(state);
+  const mate = s.crew.find((m) => m.name === name);
+  const by = doctor === "you" ? "I" : doctor;
+  if (mate) {
+    delete s.fates[name];
+    mate.morale = clamp(mate.morale + 10, 0, 100);
+    mate.loyalty = clamp(mate.loyalty + 15, 0, loyaltyRule(name, s.era).cap);
+  } else {
+    s.fates[name] = { ...d, status: "captured" }; // alive, and in your hands
+    s.whereabouts[name] = "captured";
+    s.deeds.push({ day: s.day, text: `Saved the life of ${name} after striking them down`, kind: "spared", targets: [name], notoriety: 1, location: s.location });
+  }
+  return { state: s, summary: `[MEDICAL — resolved by the game] ${name} was dying, but ${by} worked fast and saved their life${mate ? "; they'll pull through and won't forget it" : "; they're alive, weak, and our captive"}. Narrate the frantic treatment true to the doctor${doctor === "you" ? "" : ` (${doctor})`}.` };
 }

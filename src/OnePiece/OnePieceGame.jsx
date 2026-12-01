@@ -20,7 +20,7 @@ import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downl
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext,
-  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  answerWarlordOffer, setPortraitPick, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -514,7 +514,7 @@ function CharacterCard({ c, state, act, busy, onFight }) {
       {c.abilities && <p className="op-muted"><Sym name="swords" /> {c.abilities}</p>}
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
       {state.allies.includes(c.name) && <p className="op-muted"><Sym name="anchor" /> Ally</p>}
-      {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{fate.status === "dead" && <Sym name="roger" /> }{fate.status === "captured" && <Sym name="chain" /> }{{ "knocked out": "You knocked them out", captured: "Captured by you", dead: "Killed by you", escaped: "Escaped from you — wants revenge", arrested: "Arrested by the Marines after you beat them", recovered: "Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
+      {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{fate.status === "dead" && <Sym name="roger" /> }{fate.status === "captured" && <Sym name="chain" /> }{{ "knocked out": "You knocked them out", captured: "Captured by you", dead: "Killed by you", dying: "Mortally wounded — dying", escaped: "Escaped from you — wants revenge", arrested: "Arrested by the Marines after you beat them", recovered: "Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
       {here && CAPTAINS[c.name] && !isCrew && state.crew.length > 0 && !state.fates[c.name] && (
         <button disabled={busy} title="Three games; each winner takes one of the loser's crew" onClick={() => {
           if (!window.confirm(`Challenge the ${CAPTAINS[c.name][0]} to a Davy Back Fight? You could lose crewmates (bonded ones are safe).`)) return;
@@ -982,6 +982,21 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             </div>
           </div>
         )}
+        {dyingList(state).map((d) => {
+          const docs = doctorsFor(state, d.name);
+          return (
+            <div key={d.name} className="op-card op-alert" role="alert">
+              <b><Sym name="cross" /> {d.name} is dying.</b> <span className="op-muted">{state.day < d.until ? "They'll last until the day ends." : "The day is ending — it's now or never."}</span>
+              <div className="op-row op-wrap">
+                {docs.length ? docs.map((doc) => (
+                  <button key={doc} className="op-primary" disabled={busy || !!state.combat} onClick={() => { const r = saveDying(state, d.name, doc); act(r.summary, r.state); }}>
+                    {doc === "you" ? "Treat them yourself" : `Have ${doc} treat them`}
+                  </button>
+                )) : <small className="op-muted">No doctor can reach them: give a crewmate the Doctor role (Crew tab), or let them go.</small>}
+              </div>
+            </div>
+          );
+        })}
         {state.pendingCombat && !state.combat && (
           <div className="op-card op-alert" role="alert">
             <b><Sym name="swords" /> {state.pendingCombat.name}{state.pendingCombat.others?.length ? ` and ${state.pendingCombat.others.length} more` : ""} attack{state.pendingCombat.others?.length ? "" : "s"}!</b> <span className="op-muted op-num">power {state.pendingCombat.others?.length ? groupPower([state.pendingCombat.power, ...state.pendingCombat.others.map((o) => o.power)]) : state.pendingCombat.power} vs your {powerOf(p)}</span>

@@ -79,7 +79,7 @@ export function Combat({ state, setState, onFinish, busy }) {
             <p><b>{(c.downed?.length || 0) + (c.duels?.filter((d) => d.won).length || 0) > 1 ? "They're all down." : `${c.opponent} is down.`}</b> What now?{(c.downed?.length || 0) + (c.duels?.filter((d) => d.won).length || 0) > 1 ? " (Rolled for each of them; odds shown for the last one.)" : ""}</p>
             {FATES.map((f) => (
               <button key={f.id} className={`op-tactic${f.id === "kill" ? " op-danger" : ""}`} onClick={() => {
-                if (f.id === "kill" && !window.confirm(`Kill ${c.opponent}? This is permanent.`)) return;
+                if (f.id === "kill" && !window.confirm(`Strike ${c.opponent} down? Without a doctor they die when the day passes.`)) return;
                 setState(decideFate(state, f.id));
               }}>
                 <b>{f.label} ({fateChance(state, f.id)}%)</b><small>{f.desc}</small>

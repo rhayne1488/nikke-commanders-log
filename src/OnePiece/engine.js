@@ -5,7 +5,7 @@ import {
   ANCIENT_WEAPONS, BACKGROUNDS, BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, rivalEnd, gearDef, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, rivalEnd, gearDef, dyingList, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   missionOf, whereOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, applyVoyage, rollEvents } from "./events.js";
@@ -143,7 +143,7 @@ ${standings.join("\n") || "- neutral with everyone"}
 What characters here remember about the player:
 ${memories.join("\n") || "- nobody here knows the player personally"}
 
-CIPHER POL: CP agents (CP9, CP0) are rare elites busy with their own missions. The Government does NOT keep sending them after the player — ordinary pursuit is Marines and bounty hunters; CP only comes when the game's event says so or the player threatens the Government's secrets directly.
+${dyingList(state).length ? `DYING (mortally wounded; the GAME decides if they live — never kill or heal them in the narration): ${dyingList(state).map((d) => `${d.name} (dies after day ${d.until} unless the player's doctor treats them)`).join("; ")}\n` : ""}CIPHER POL: CP agents (CP9, CP0) are rare elites busy with their own missions. The Government does NOT keep sending them after the player — ordinary pursuit is Marines and bounty hunters; CP only comes when the game's event says so or the player threatens the Government's secrets directly.
 ${Object.keys(state.fates).length ? `FATES OF DEFEATED FOES (permanent — the dead stay dead: no clones, revivals or look-alikes): ${Object.entries(state.fates).filter(([, f], i, all) => f.status === "dead" || i >= all.length - 15).map(([n, f]) => `${n}: ${f.status} (day ${f.day})`).join("; ")}
 
 ` : ""}${overusedCast(state).length ? `CAST VARIETY: these characters have appeared a lot lately — bring in different people unless the story truly needs them: ${overusedCast(state).join(", ")}.

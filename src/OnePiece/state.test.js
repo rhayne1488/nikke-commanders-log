@@ -748,10 +748,12 @@ test("fates after a win: strong foes resist, the dead stay dead, captures pay bo
   assert.equal(cap.player.berries, s.player.berries + findCharacter("Buggy").bounty);
   assert.match(combatSummary(cap), /captive/);
   // Kill: permanent, their faction hates you.
-  const dead = decideFate(weak, "kill", () => 0);
+  const struck = decideFate(weak, "kill", () => 0);
+  assert.equal(struck.fates.Buggy.status, "dying", "mortally wounded first");
+  const dead = applyResult({ ...struck, combat: null }, { narration: "x", day_advance: 2 }, "a"); // nobody treats him
   assert.equal(whereOf(dead, findCharacter("Buggy")), "deceased");
   assert.equal(dead.factions.crossguild, -40);
-  assert.equal(dead.deeds.at(-1).text, "Killed Buggy");
+  assert.equal(dead.deeds.at(-1).text, "Buggy died of their wounds");
   // Failure: they escape and hold a grudge.
   const esc = decideFate(emperor, "kill", () => 0.99);
   assert.equal(esc.fates.Kaido.status, "escaped");
@@ -1564,8 +1566,8 @@ test("killing a wanted foe pays their bounty like capturing does (if you can cla
     return decideFate(s, "kill", () => 0);
   };
   const free = fight(0);
-  assert.equal(free.fates.Arlong.status, "dead");
-  assert.equal(free.combat.fate.reward, 20000000);
+  assert.equal(free.fates.Arlong.status, "dying");
+  assert.equal(free.combat.fate.reward, 20000000, "Dead or Alive pays when you strike them down");
   assert.equal(free.player.berries, 5000 + 20000000);
   const wanted = fight(30000000); // a wanted pirate can't walk into a Marine base to cash it in
   assert.equal(wanted.combat.fate.reward, undefined);
@@ -1938,4 +1940,36 @@ test("a captured arc villain can't be fought again, and winning the climax moves
   assert.equal(applyResult(caught, { narration: "x", combat_start: { name: "Crocodile", power: 78 } }, "a").pendingCombat, undefined);
   // An old save stuck at the climax with the villain already beaten moves on when it loads.
   assert.equal(migrate({ ...s, fates: { Crocodile: { status: "captured", day: 2 } } }).arc.stage, 3);
+});
+
+test("mortal wounds: 'finish them' leaves a foe dying for a day; a doctor (never the patient) can save them", async () => {
+  const { startCombat, decideFate } = await import("./combat.js");
+  const { saveDying, doctorsFor, dyingList } = await import("./state.js");
+  let s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", style: "swordsman" }));
+  s.location = "water7";
+  s = applyResult(s, { narration: "x", crew_join: [{ name: "Tony Tony Chopper", role: "Doctor" }, { name: "Nami" }] }, "a");
+  s.crew.find((m) => m.name === "Tony Tony Chopper").role = "Doctor";
+  const t = startCombat({ ...s, player: { ...s.player, hp: 999, maxHp: 999 } }, { name: "Some Thug", power: 10 });
+  const won = decideFate({ ...t, combat: { ...t.combat, over: "won" } }, "kill", () => 0);
+  assert.equal(won.fates["Some Thug"].status, "dying");
+  assert.notEqual(won.whereabouts["Some Thug"], "deceased", "not dead yet");
+  const after = { ...won, combat: null };
+  assert.deepEqual(doctorsFor(after, "Some Thug"), ["Tony Tony Chopper"]);
+  // Saved: alive, and your captive.
+  const saved = saveDying(after, "Some Thug", "Tony Tony Chopper").state;
+  assert.equal(saved.fates["Some Thug"].status, "captured");
+  // Untreated: a day passes and they die.
+  const later = applyResult(after, { narration: "x", day_advance: 2 }, "a");
+  assert.equal(later.fates["Some Thug"].status, "dead");
+  assert.equal(later.whereabouts["Some Thug"], "deceased");
+  assert.equal(applyResult(after, { narration: "x", day_advance: 0 }, "a").fates["Some Thug"].status, "dying", "still time while the day lasts");
+  // A dying crewmate (killed in the story) can be saved by another doctor — but Chopper can't treat himself.
+  const hurt = applyResult(s, { narration: "x", character_deaths: ["Tony Tony Chopper"] }, "a");
+  assert.equal(dyingList(hurt)[0].name, "Tony Tony Chopper");
+  assert.deepEqual(doctorsFor(hurt, "Tony Tony Chopper"), [], "nobody else aboard is a doctor");
+  assert.throws(() => saveDying(hurt, "Tony Tony Chopper", "Tony Tony Chopper"));
+  const gone = applyResult(hurt, { narration: "x", day_advance: 2 }, "a");
+  assert.ok(!gone.crew.some((m) => m.name === "Tony Tony Chopper"), "he dies and leaves the crew");
+  // Someone far away who dies in the story is simply gone.
+  assert.equal(applyResult(s, { narration: "x", character_deaths: ["Kaido"] }, "a").whereabouts.Kaido, "deceased");
 });
