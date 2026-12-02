@@ -7,7 +7,7 @@ import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
-import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -676,7 +676,7 @@ export async function downloadPoster(state) {
     g.fillText(p.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase(), 300, 425);
     g.font = "italic 28px Georgia, serif"; g.fillText(p.appearance.slice(0, 40), 300, 550);
   }
-  g.font = "bold 40px Georgia, serif"; g.fillText(wg ? state.allegiance.rank || "OFFICER" : "DEAD OR ALIVE", 300, 630);
+  g.font = "bold 40px Georgia, serif"; g.fillText(wg ? state.allegiance.rank || "OFFICER" : onlyAlive(state) ? "ONLY ALIVE" : "DEAD OR ALIVE", 300, 630);
   g.font = "bold 54px Georgia, serif"; g.fillText(p.name.toUpperCase().slice(0, 18), 300, 700);
   g.font = "bold 58px Georgia, serif";
   g.fillText(wg ? `MERIT ${state.allegiance.merit}` : `฿${p.bounty.toLocaleString()}-`, 300, 780);

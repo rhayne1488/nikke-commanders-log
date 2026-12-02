@@ -362,6 +362,28 @@ export function applyVoyage(state, from, rng = Math.random) {
   const keel = state.ship.upgrades.includes("seastone") || isWorldGov(state);
   const crossing = calm || (a.sea === "newworld") !== (b.sea === "newworld");
   const seaKingPower = () => clamp(Math.max(30, seaFoes(state.location)[0]) + Math.floor(rng() * 30), 1, 100);
+  const navigator = state.crew.some((m) => m.role === "Navigator");
+  // The Knock Up Stream: the only way up to Skypiea is riding a geyser of seawater into the sky. Miss it and you crash back down.
+  if (from === "jaya" && b.id === "skypiea" && rng() < (navigator ? 0.15 : 0.3)) {
+    const s = structuredClone(state);
+    s.location = "jaya";
+    s.ship.hull = Math.max(0, s.ship.hull - 20);
+    s.log.push({ role: "gm", text: `_⛵ At sea: you rode the Knock Up Stream, but it threw the ship off before the clouds and you crashed back near Jaya (hull −20).${navigator ? "" : " A navigator would read the stream better."} Try again._` });
+    return s;
+  }
+  // The dive to Fish-Man Island: downdrafts in the deep and the monsters of the Sea Forest.
+  if ([from, b.id].includes("fishman") && [from, b.id].includes("sabaody") && rng() < 0.4) {
+    const s = structuredClone(state);
+    if (rng() < 0.5) {
+      const dmg = 10 + Math.floor(rng() * 15);
+      s.ship.hull = Math.max(0, s.ship.hull - dmg);
+      s.log.push({ role: "gm", text: `_⛵ Undersea: a downdraft dragged the coated ship into the dark, and the bubble nearly burst against the rocks (hull −${dmg})._` });
+    } else {
+      s.pendingCombat = { atSea: true, name: "Kraken", power: clamp(45 + Math.floor(rng() * 20), 1, 100) };
+      s.log.push({ role: "gm", text: "_⛵ Undersea: a giant Kraken wraps its arms around your bubble!_" });
+    }
+    return s;
+  }
   if (calm && !keel && rng() < 0.7) {
     const s = structuredClone(state);
     s.pendingCombat = { atSea: true, name: "Sea King", power: seaKingPower() };
@@ -374,11 +396,13 @@ export function applyVoyage(state, from, rng = Math.random) {
   const note = (text) => s.log.push({ role: "gm", text: `_⛵ At sea: ${text}_` });
   const wild = ["paradise", "newworld", "calmbelt"].includes(a.sea) || ["paradise", "newworld", "calmbelt"].includes(b.sea);
   const r = rng();
-  if (r < 0.35) {
-    // Storm: a navigation check. A navigator in the crew and a Log Pose help.
+  // Weather by sea: the New World's is insane; the Calm Belt has no wind at all, so no storms.
+  const stormOdds = calm ? 0 : a.sea === "newworld" || b.sea === "newworld" ? 0.5 : 0.35;
+  if (r < stormOdds) {
+    // Storm: a navigation check. A navigator in the crew, a Log Pose and a map room help.
     const dc = b.sea === "newworld" ? 16 : wild ? 14 : 11;
     const roll = d20(rng) + Math.floor((s.player.stats.intellect - 10) / 2)
-      + (s.crew.some((m) => m.role === "Navigator") ? 5 : 0) + (s.ship.upgrades.some((u) => u === "logpose" || u === "eternal") ? 2 : 0) + (s.player.items.includes("Eternal Pose") ? 5 : 0);
+      + (s.crew.some((m) => m.role === "Navigator") ? 5 : 0) + (s.ship.upgrades.some((u) => u === "logpose" || u === "eternal") ? 2 : 0) + (s.ship.upgrades.includes("library") ? 2 : 0) + (s.player.items.includes("Eternal Pose") ? 5 : 0);
     if (roll >= dc) note(`a violent storm hit, but you read the sky and steered through (${roll} vs ${dc}).`);
     else {
       const dmg = 10 + Math.floor(rng() * 20);

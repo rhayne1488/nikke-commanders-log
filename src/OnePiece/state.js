@@ -306,6 +306,8 @@ export function newGame(form) {
   });
   // The background's head start.
   const p = s.player;
+  if (!["east", "north", "west", "south"].includes(LOCATIONS[s.location].sea) && !s.ship.upgrades.includes("logpose")) s.ship.upgrades.push("logpose"); // born on the Grand Line
+
   p.statPoints += hardStartPoints(s.location);
   p.berries += bg.berries || 0;
   p.bounty = bg.bounty || 0;
@@ -380,7 +382,7 @@ export function migrate(raw) {
   if (!SHIPS.some((x) => x.id === s.ship.type)) s.ship.type = "rowboat";
   s.ship.maxHull = num(s.ship.maxHull) || 40;
   s.ship.hull = clamp(num(s.ship.hull ?? s.ship.maxHull), 0, s.ship.maxHull);
-  s.ship.upgrades = strList(s.ship.upgrades).filter((u) => SHIP_UPGRADES.some((x) => x.id === u));
+  s.ship.upgrades = [...new Set(strList(s.ship.upgrades).map((u) => (u === "burst" ? "coupdeburst" : u)))].filter((u) => SHIP_UPGRADES.some((x) => x.id === u));
   if (typeof s.ship.name !== "string") s.ship.name = "";
   const a = s.allegiance && typeof s.allegiance === "object" ? s.allegiance : AFFILIATION_START[p.affiliation] || {};
   s.allegiance = { faction: a.faction || "independent", rank: a.rank || "", captain: a.captain || "", merit: num(a.merit) };
@@ -551,17 +553,25 @@ export function applyResult(state, result, actionText) {
 
   // Laugh Tale can only be reached with all four Road Poneglyphs.
   // You sail one leg at a time: heading farther only takes you to the next island on the route, and the leg takes its days.
-  let leg = 0, farther = null;
+  let leg = 0, farther = null, sailNote = "";
   if (result.location && LOCATIONS[result.location] && result.location !== s.location && (result.location !== "laughtale" || allPoneglyphs(s))) {
     const way = route(s.location, result.location);
-    leg = legDays(s.location, way[0]);
-    if (way.length > 1) farther = way;
-    s.location = way[0];
+    const sail = sailLeg(s, s.location, way[0]);
+    sailNote = sail.note;
+    if (sail.ok) {
+      leg = sail.days;
+      if (way.length > 1) farther = way;
+      s.location = way[0];
+      // Long voyages wear on the crew without a proper galley.
+      if (leg >= 5 && !s.ship.upgrades.includes("kitchen")) for (const m of s.crew) m.morale = clamp(m.morale - 3, 0, 100);
+    }
   }
+  const dayBefore = s.day;
   s.day += Math.max(leg, clamp(Math.round(num(result.day_advance)), 0, 60));
   issuePendingBounty(s);
   if (s.bountyNews && (s.day - s.bountyNews.day >= BOUNTY_NEWS_DAYS || /news ?paper|news coo|economy news/i.test(String(actionText || "")))) s.bountyNews = null;
   p.hp = clamp(p.hp + Math.round(num(result.hp_change)), 0, p.maxHp);
+  if (p.hp > 0 && s.ship.upgrades.includes("sickbay")) p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.03 * (s.day - dayBefore)));
   p.berries = Math.max(0, p.berries + Math.round(num(result.berries_change)));
   // A bounty rise pops a new wanted poster; the next turn tells the GM so people react.
   if (s.bountyJump?.told && s.bountyJump.seen) s.bountyJump = null; // keep it until the poster was shown
@@ -582,6 +592,7 @@ export function applyResult(state, result, actionText) {
   }
   if (str(result.epithet, 60)) p.epithet = str(result.epithet, 60);
   const notes = []; // game-decided outcomes, shown right after this turn's narration
+  if (sailNote) notes.push(sailNote);
   if (farther) notes.push(`_⛵ ${LOCATIONS[farther.at(-1)].name} is farther than one voyage. The route: ${farther.map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")}. You've made it to **${LOCATIONS[s.location].name.split(" (")[0]}**; set sail again to go on._`);
   const ate = str(result.devil_fruit, 80);
   if (ate && ate !== p.fruit && !p.extraFruits.includes(ate)) {
@@ -1317,6 +1328,49 @@ export function route(from, to) {
   for (let at = to; at && at !== from; at = prev[at]) path.unshift(at);
   return path[0] && prev[path[0]] === from ? path : [to];
 }
+// The Grand Line: islands' magnetic fields scramble compasses, so you need a Log Pose, and it has to set on each
+// island before you leave (an Eternal Pose doesn't). Without one you drift off course: twice as long.
+const GRAND_LINE = new Set(["paradise", "newworld", "sky"]);
+const hasLogPose = (s) => s.ship.upgrades.some((u) => u === "logpose" || u === "eternal") || s.player.items.includes("Eternal Pose");
+const hasEternal = (s) => s.ship.upgrades.includes("eternal") || s.player.items.includes("Eternal Pose");
+// Can you sail this one leg, and how long does it take? { ok, days, note }
+export function sailLeg(s, from, to) {
+  const swimmer = ["fishman", "merfolk"].includes(s.player.race);
+  if ([from, to].includes("fishman") && [from, to].includes("sabaody") && !s.ship.upgrades.includes("coating") && !swimmer) {
+    return { ok: false, days: 0, note: "_⛵ The way to Fish-Man Island runs 10,000 meters down. Your ship needs a **Bubble Coating** first (only Sabaody's coaters can do it, in the Ship tab)._" };
+  }
+  let days = legDays(from, to);
+  let note = "";
+  if (GRAND_LINE.has(LOCATIONS[to].sea) && GRAND_LINE.has(LOCATIONS[from].sea)) {
+    if (!hasLogPose(s)) { days *= 2; note = `_⛵ With no Log Pose, the Grand Line's magnetism threw your compass off: you drifted for ${days} days before finding ${LOCATIONS[to].name.split(" (")[0]}. Get a Log Pose (Ship tab)._`; }
+    else if (!hasEternal(s)) days += 1; // waiting for the Log Pose to set
+  }
+  return { ok: true, days, note };
+}
+
+// What the route to an island needs that your ship doesn't have.
+export function routeWarnings(s, to) {
+  const way = [s.location, ...route(s.location, to)];
+  const legs = way.slice(1).map((b, i) => [way[i], b]);
+  const out = [];
+  if (legs.some(([a, b]) => !sailLeg(s, a, b).ok)) out.push("Needs a Bubble Coating (only at Sabaody) to dive to Fish-Man Island");
+  if (way.some((id) => LOCATIONS[id].sea === "calmbelt") && !s.ship.upgrades.includes("seastone") && !isWorldGov(s)) out.push("Calm Belt: Sea Kings hunt ships with no Seastone Keel");
+  if (!hasLogPose(s) && legs.some(([a, b]) => GRAND_LINE.has(LOCATIONS[a].sea) && GRAND_LINE.has(LOCATIONS[b].sea))) out.push("No Log Pose: Grand Line voyages take twice as long");
+  return out;
+}
+
+// A Vivre Card points toward its owner and burns down as their life does. "" if the item isn't one.
+export function vivreCard(s, item) {
+  const name = /^Vivre Card: (.+)$/.exec(item)?.[1];
+  if (!name) return "";
+  const fate = s.fates?.[name]?.status;
+  if (fate === "dead") return "Burned away to ash: they're gone.";
+  const where = whereOf(s, findCharacter(name, s.era) || { name });
+  return `Creeps toward ${where === "captured" ? "a prison cell" : LOCATIONS[where]?.name.split(" (")[0] || "somewhere far away"}.${fate === "dying" ? " It's burning fast: they're dying!" : ""}`;
+}
+// The Government wants anyone who can read the Poneglyphs alive: their poster says ONLY ALIVE.
+export const onlyAlive = (s) => !!(s.player.voice || s.player.poneglyphReader);
+
 // Travel time between islands: the sum of every leg on the route.
 export function travelDays(from, to) {
   if (!LOCATIONS[from] || !LOCATIONS[to] || from === to) return 0;

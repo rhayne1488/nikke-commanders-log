@@ -1,0 +1,76 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyResult, migrate, newGame, routeWarnings, sailLeg, vivreCard, onlyAlive } from "./state.js";
+import { applyVoyage } from "./events.js";
+import { startCombat } from "./combat.js";
+
+const fresh = (start = "dawn", race = "human") => newGame({ name: "T", origin: "east", start, race });
+const withUp = (s, ...ups) => ({ ...s, ship: { ...s.ship, upgrades: [...s.ship.upgrades, ...ups] } });
+
+test("Fish-Man Island needs a Bubble Coating, unless you can swim down", () => {
+  const s = { ...fresh(), location: "sabaody" };
+  const r = applyResult(s, { narration: "x", location: "fishman" }, "dive");
+  assert.equal(r.location, "sabaody");
+  assert.match(r.log.map((l) => l.text).join("\n"), /Bubble Coating/);
+  assert.equal(applyResult(withUp(s, "coating"), { narration: "x", location: "fishman" }, "dive").location, "fishman");
+  assert.ok(sailLeg({ ...s, player: { ...s.player, race: "fishman", fruit: "" } }, "sabaody", "fishman").ok);
+  assert.ok(routeWarnings(s, "wano").some((w) => /Coating/.test(w)));
+});
+
+test("Log Pose: without one Grand Line voyages take twice as long; Grand Line starters get one", () => {
+  const s = { ...fresh(), location: "water7", ship: { ...fresh().ship, upgrades: [] } };
+  const lost = sailLeg(s, "water7", "enieslobby");
+  const pose = sailLeg(withUp(s, "logpose"), "water7", "enieslobby");
+  const eternal = sailLeg(withUp(s, "eternal"), "water7", "enieslobby");
+  assert.equal(lost.days, (pose.days - 1) * 2);
+  assert.equal(eternal.days, pose.days - 1, "an Eternal Pose needn't wait to set");
+  assert.ok(newGame({ name: "T", origin: "paradise", start: "water7", race: "human" }).ship.upgrades.includes("logpose"));
+  assert.ok(!fresh("dawn").ship.upgrades.includes("logpose"));
+});
+
+test("old saves: the duplicate Coup de Burst becomes the working one", () => {
+  assert.deepEqual(migrate({ ...fresh(), ship: { ...fresh().ship, upgrades: ["burst"] } }).ship.upgrades, ["coupdeburst"]);
+});
+
+test("Sick Bay heals as days pass; the Galley keeps morale on long voyages", () => {
+  const s = { ...fresh(), player: { ...fresh().player, hp: 10 } };
+  assert.equal(applyResult(s, { narration: "x", day_advance: 5 }, "rest").player.hp, 10);
+  const healed = applyResult(withUp(s, "sickbay"), { narration: "x", day_advance: 5 }, "rest").player;
+  assert.equal(healed.hp, 10 + Math.round(healed.maxHp * 0.15));
+  const crew = { ...s, crew: [{ name: "Nami", role: "Navigator", morale: 60, loyalty: 50 }] };
+  assert.equal(applyResult(crew, { narration: "x", location: "loguetown" }, "sail").crew[0].morale, 57, "dawn → loguetown is a long voyage");
+  assert.equal(applyResult(withUp(crew, "kitchen"), { narration: "x", location: "loguetown" }, "sail").crew[0].morale, 60);
+});
+
+test("Knock Up Stream can throw you back to Jaya; the dive can meet a Kraken; no storms in the Calm Belt", () => {
+  const s = { ...fresh(), location: "skypiea", player: { ...fresh().player, voice: false } };
+  const fell = applyVoyage(s, "jaya", () => 0.1);
+  assert.equal(fell.location, "jaya");
+  const deep = { ...withUp(s, "coating"), location: "fishman" };
+  let k = 0;
+  assert.equal(applyVoyage(deep, "sabaody", () => [0.1, 0.9, 0.5][k++]).pendingCombat?.name, "Kraken");
+  const calm = { ...withUp(s, "seastone"), location: "amazonlily" };
+  k = 0;
+  const v = applyVoyage(calm, "shells", () => [0.01, 0.1, 0.0, 0.5][k++]); // would be a storm anywhere else
+  assert.ok(!/storm/.test(v.log.at(-1)?.text || ""));
+});
+
+test("combat: seastone saps fruit users; fruit users fight warily at sea; cannons soften ships", () => {
+  const s = fresh();
+  const fruity = { ...s, player: { ...s.player, fruit: "Gomu Gomu no Mi" } };
+  assert.equal(startCombat(fruity, { name: "Smoker", power: 60 }).combat?.dealt ?? startCombat(fruity, { name: "Smoker", power: 60 }).dealt, 0.75);
+  const sea = startCombat(fruity, { name: "Rival pirate captain", power: 30, atSea: true });
+  assert.equal((sea.combat || sea).taken, 1.15);
+  const land = startCombat(s, { name: "Rival pirate captain", power: 30 });
+  const shot = startCombat(withUp(s, "cannons"), { name: "Rival pirate captain", power: 30, atSea: true });
+  assert.ok((shot.combat || shot).oppHp < (land.combat || land).oppHp);
+});
+
+test("Vivre Cards point to their owner; Poneglyph readers are wanted ONLY ALIVE", () => {
+  const s = { ...fresh(), whereabouts: { Shanks: "elbaf" } };
+  assert.match(vivreCard(s, "Vivre Card: Shanks"), /Elbaf/);
+  assert.match(vivreCard({ ...s, fates: { Shanks: { status: "dead" } } }, "Vivre Card: Shanks"), /ash/);
+  assert.equal(vivreCard(s, "Log Pose"), "");
+  assert.equal(onlyAlive(s), false);
+  assert.equal(onlyAlive({ ...s, player: { ...s.player, voice: true } }), true);
+});

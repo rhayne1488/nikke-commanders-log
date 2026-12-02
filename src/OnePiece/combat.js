@@ -190,7 +190,7 @@ export function alliesHere(state, foes = []) {
     .map((n) => ({ name: n, power: findCharacter(n, state.era)?.power ?? 30, ally: true }));
 }
 
-export function startCombat(state, { name, power, others = [], duels = {} }, tacticId = "headon", rng = Math.random) {
+export function startCombat(state, { name, power, others = [], duels = {}, atSea = false }, tacticId = "headon", rng = Math.random) {
   const s = structuredClone(state);
   const pw = clamp(Math.round(Number(power) || 20), 1, 100);
   const pl = s.player;
@@ -199,6 +199,20 @@ export function startCombat(state, { name, power, others = [], duels = {} }, tac
   const c = { opponent: name, oppPower: pw, startPower: pPow, oppHp: oppMaxHp(pw), oppMaxHp: oppMaxHp(pw), round: 1, foresight: 0, used: {}, oppHit: 0, oppHitRounds: 0, ally: null,
     signature: profile.signature, logia: profile.logia, dmgType: profile.dmgType, intent: "attack",
     log: [`${name} (power ${pw}) squares off against you!`, ...(profile.logia && pl.haki.armament < 1 && !((h) => h === "all" || h === profile.dmgType)(fruitPassive(pl).hitsLogia) ? [`${name} has a Logia body — your attacks will pass right through without Armament Haki.`] : [])], over: null };
+  // Seastone saps Devil Fruit users, and fruit users can't swim, so a fight at sea is risky for them;
+  // Fish-Men and Merfolk are at home in the water. c.dealt / c.taken scale your hits and theirs.
+  const foeAbilities = findCharacter(name, s.era)?.abilities || "";
+  const swimmer = ["fishman", "merfolk"].includes(pl.race) && !pl.fruit;
+  c.dealt = 1; c.taken = 1;
+  const edge = (cond, key, mult, text) => { if (cond) { c[key] *= mult; c.log.push(text); } };
+  edge(pl.fruit && /seastone/i.test(foeAbilities), "dealt", 0.75, `${name} fights with seastone: it saps your Devil Fruit power (−25% damage).`);
+  edge(/ no Mi\b/.test(foeAbilities) && Object.values(LOOT).some((x) => x.id === pl.gear?.weapon && x.cuffs), "taken", 0.75, `Your seastone weapon saps ${name}'s Devil Fruit power (they hit 25% softer).`);
+  edge(atSea && pl.fruit && !swimmer, "taken", 1.15, "At sea, one fall overboard means drowning for a Devil Fruit user: you fight warily (+15% damage taken).");
+  edge(atSea && swimmer, "dealt", 1.2, "At sea you're in your element (+20% damage).");
+  if (atSea && s.ship.upgrades.includes("cannons") && !["Sea King", "Kraken"].includes(name)) {
+    c.oppHp = Math.round(c.oppHp * 0.8);
+    c.log.push("Your broadside cannons batter their ship before you board (−20% of their HP).");
+  }
   // Several foes: crewmates you sent duel theirs first (dice on the power gap); everyone else waits
   // their turn in your fight and gets hits in meanwhile.
   const dueling = new Set();
@@ -332,7 +346,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
     } else if (crit || atk >= def) {
       let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1)) * (1 + gear.dmg);
-      dmg *= sm.dmg * armamentCoat(pl) * conquerorCoat(pl) * (rc.dealt || 1) * (c.form?.dmg || 1) * (c.buffs?.pump > 0 ? 1.35 : 1) * (c.exposed > 0 ? 1.3 : 1) * (will ? 1.15 : 1) * gapScale(pPow - c.oppPower);
+      dmg *= sm.dmg * armamentCoat(pl) * conquerorCoat(pl) * (rc.dealt || 1) * (c.form?.dmg || 1) * (c.buffs?.pump > 0 ? 1.35 : 1) * (c.exposed > 0 ? 1.3 : 1) * (will ? 1.15 : 1) * (c.dealt || 1) * gapScale(pPow - c.oppPower);
       if (crit) dmg *= 2;
       const shock = rc.electro && c.round % 3 === 0 ? Math.round(4 + pPow / 10) : 0;
       dmg += shock;
@@ -464,7 +478,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     } else if (roll !== 1 && (roll === 20 || atk >= def)) {
       let dmg = enemyBase(c.oppPower) * diff.enemyDmg * (heavy ? UNLEASH : 1) * (counter ? 1.6 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage) * gapScale(c.oppPower - pPow) * ENEMY_DMG;
       if (guard) dmg *= heavy ? 0.2 : 0.5;
-      dmg *= statEffects(pl).taken * (race.taken || 1) * pv.taken * (c.form?.taken || 1) * (c.buffs?.brace > 0 ? 0.6 : 1);
+      dmg *= statEffects(pl).taken * (race.taken || 1) * pv.taken * (c.form?.taken || 1) * (c.buffs?.brace > 0 ? 0.6 : 1) * (c.taken || 1);
       const burning = race.flames && pl.hp > pl.maxHp / 2 && c.form?.id !== "flamesout";
       if (burning) dmg *= 0.7;
       // Fruit passives: a Logia body lets weaker foes' hits pass through (stronger ones use Haki).

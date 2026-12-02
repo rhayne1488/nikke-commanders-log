@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import { nextSong, playMusic, sfx } from "./audio.js";
 import {
-  AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, ORGS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS, WG_SIDE,
+  AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, ORGS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, ROAD_PONEGLYPHS, SEAS, STYLES, TACTICS, WG_SIDE,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
 import { alliesHere, combatSummary, duelChance, fruitKey, fruitPassive, groupPower, startCombat, startTrial } from "./combat.js";
@@ -21,7 +21,7 @@ import { Checkpoints, Epilogue, HallOfLegends, Medal, Recap } from "./legends.js
 import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, recordRun } from "./legacy.js";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
-  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays,
+  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings,
   answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
@@ -429,6 +429,9 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
   const marks = {};
   const mark = (loc, icon, text) => LOCATIONS[loc] && (marks[loc] = [...(marks[loc] || []), { icon, text }]);
   for (const r of state.fruitRumors) mark(r.location, "fruit", `Devil Fruit rumor: ${r.fruit}`);
+  const byName = (n) => Object.keys(LOCATIONS).find((id) => LOCATIONS[id].name === n);
+  for (const i of state.player.items) if (mapIsland(i)) mark(byName(mapIsland(i)), "berry", `Treasure: your ${i}`);
+  for (const r of ROAD_PONEGLYPHS) if (r.loc && !state.poneglyphs[r.id] && !state.poneglyphRubbings?.[r.id]) mark(r.loc, "crown", `Road Poneglyph: ${r.name}`);
   for (const q of state.quests.filter((x) => x.status === "active")) mark(whereOf(state, findCharacter(q.giver, state.era) || { name: q.giver }), "scroll", `Quest: ${q.title} (${q.giver})`);
   return (
     <svg className="op-chart" viewBox="0 0 1000 600" role="group" aria-label="World sea chart">
@@ -840,7 +843,7 @@ function PosterWall({ state }) {
         <figure key={w.name} className="op-wanted">
           <figcaption className="op-wanted-head">WANTED</figcaption>
           <div className="op-wanted-photo">{w.sprite ? <PlayerPortrait person={p} name={p.name} className="op-wanted-me" /> : <WikiPhoto name={w.name} alt={w.name} className="op-thumb" fallback={<PixelSprite name={w.name} />} />}</div>
-          <small>DEAD OR ALIVE</small>
+          <small>{w.sprite && onlyAlive(state) ? "ONLY ALIVE" : "DEAD OR ALIVE"}</small>
           <b>{w.name}</b>
           <span className="op-num">฿{w.bounty.toLocaleString()}</span>
           {w.stamp && <span className={`op-stamp${w.stamp === "DECEASED" ? " op-stamp-dead" : ""}`}>{w.stamp}</span>}
@@ -994,7 +997,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
   useEffect(() => { logEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [state.log.length, busy]);
 
   const [prep, setPrep] = useState(null);
-  const fight = (c) => setPrep({ name: c.name, power: c.power, others: c.others || (CAPTAINS[c.name] || ORGS[c.name] ? crewOf(state, c.name) : []), duels: {} });
+  const fight = (c) => setPrep({ name: c.name, power: c.power, atSea: !!c.atSea, others: c.others || (CAPTAINS[c.name] || ORGS[c.name] ? crewOf(state, c.name) : []), duels: {} });
   const beginFight = (tacticId) => {
     setState(startCombat({ ...state, pendingCombat: undefined }, prep, tacticId));
     setPrep(null);
@@ -1028,6 +1031,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
       <p className="op-muted"><small>Ruled by {controlOf(state, sel.id) === null ? "nobody" : controlOf(state, sel.id) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, sel.id)]?.name}</small></p>
       <p className="op-muted">{rosterFor(state.era).filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
       {sel.id !== state.location && <p className="op-muted"><small>Route: {route(state.location, sel.id).map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")} · about {travelDays(state.location, sel.id)} days</small></p>}
+      {sel.id !== state.location && routeWarnings(state, sel.id).map((w) => <p key={w} className="op-bad"><small>⚠ {w}</small></p>)}
       {sel.id !== state.location ? <button className="op-primary op-sail" disabled={busy} onClick={() => {
         const way = route(state.location, sel.id);
         const hop = LOCATIONS[way[0]];
@@ -1290,6 +1294,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
                             {mapIsland(i) && (LOCATIONS[state.location]?.name === mapIsland(i)
                               ? <button className="op-mini" disabled={off} onClick={() => stage(`Dig at the X (${i})`, (s) => digTreasure(s, i))}>Dig at the X</button>
                               : <small className="op-muted">X marks a spot on {mapIsland(i)}</small>)}
+                            {vivreCard(state, i) && <small className="op-muted">{vivreCard(state, i)}</small>}
                             {!d && !fruit && !mapIsland(i) && <button className="op-mini" disabled={off} onClick={() => stage(`I use my ${i}.`)}>Use in Story</button>}
                             {fruit && (
                               <button className="op-mini" disabled={busy} onClick={() => {
@@ -1409,7 +1414,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
           <div className="op-modal-body op-bounty">
             <div className="op-poster op-poster-big">
               <span id="op-bounty-title">WANTED</span>
-              <small>DEAD OR ALIVE</small>
+              <small>{onlyAlive(state) ? "ONLY ALIVE" : "DEAD OR ALIVE"}</small>
               <b className="op-num">{p.name}</b>
               <s className="op-num">{berries(state.bountyJump.from)}</s>
               <b className="op-num op-bounty-new">{berries(state.bountyJump.to)}</b>

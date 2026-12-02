@@ -424,15 +424,14 @@ export const SHIPS = [
 ];
 
 export const SHIP_UPGRADES = [
-  { id: "cannons", name: "Broadside Cannons", cost: 2000000, note: "Fight Marine ships at sea." },
-  { id: "kitchen", name: "Proper Galley", cost: 500000, note: "Crew morale stays higher on long voyages." },
-  { id: "sickbay", name: "Sick Bay", cost: 1000000, note: "Recover faster after fights." },
-  { id: "logpose", name: "Log Pose", cost: 300000, note: "Required to navigate the Grand Line." },
-  { id: "eternal", name: "Eternal Pose Collection", cost: 5000000, note: "Sail straight to known islands." },
+  { id: "cannons", name: "Broadside Cannons", cost: 2000000, note: "Enemy ships at sea start a fight already battered (−20% HP)." },
+  { id: "kitchen", name: "Proper Galley", cost: 500000, note: "Crew morale doesn't drop on long voyages." },
+  { id: "sickbay", name: "Sick Bay", cost: 1000000, note: "Heal 3% of your HP for every day that passes." },
+  { id: "logpose", name: "Log Pose", cost: 300000, note: "Navigate the Grand Line. Without one, every Grand Line voyage drifts off course and takes twice as long." },
+  { id: "eternal", name: "Eternal Pose Collection", cost: 5000000, note: "Sail straight to known islands: no waiting for the Log Pose to set (−1 day per Grand Line voyage)." },
   { id: "coating", name: "Bubble Coating", cost: 10000000, note: "Required to sail undersea to Fish-Man Island. Only at Sabaody.", at: "sabaody" },
-  { id: "burst", name: "Coup de Burst", cost: 25000000, note: "Launch the ship through the air to escape.", at: "water7" },
   { id: "seastone", name: "Seastone Keel", cost: 40000000, note: "Sea Kings can't sense the ship — cross the Calm Belt. Marine tech." },
-  { id: "library", name: "Library & Map Room", cost: 3000000, note: "For navigators and archaeologists." },
+  { id: "library", name: "Library & Map Room", cost: 3000000, note: "Charts for the navigator: +2 against storms at sea." },
   { id: "coupdeburst", name: "Coup de Burst", cost: 25000000, note: "Blast the ship into the sky to escape any fight at sea (฿500,000 of cola a shot)." },
 ];
 
