@@ -84,3 +84,18 @@ test("the Government locks its fruits away at Egghead, and a strong enough raide
   const lost = raidVault(s, () => 0.99);
   assert.ok(!lost.ok && lost.state.govVault.length === 1 && lost.state.player.hp <= lost.state.player.maxHp * 0.2);
 });
+
+test("a senior Government member can ask for a vault fruit, once a month, only if it holds one", async () => {
+  const { askVaultFruit, canAskFavor } = await import("./state.js");
+  const s = mk();
+  s.allegiance = { ...s.allegiance, faction: "marines", rank: "Seaman" };
+  s.govVault = ["Kaze Kaze no Mi (Logia: wind)"];
+  assert.ok(!canAskFavor(s), "a Seaman can't ask");
+  s.allegiance.rank = "Vice Admiral";
+  assert.ok(canAskFavor(s));
+  assert.ok(!canAskFavor({ ...s, govVault: [] }), "nothing captured, nothing to give");
+  assert.ok(!canAskFavor({ ...s, allegiance: { ...s.allegiance, faction: "independent" } }), "only for the Government's own");
+  const r = askVaultFruit(s, "Kaze Kaze no Mi (Logia: wind)");
+  assert.ok(r.state.player.items.includes("Devil Fruit: Kaze Kaze no Mi (Logia: wind)") && r.state.govVault.length === 0);
+  assert.throws(() => askVaultFruit({ ...r.state, govVault: ["x"] }, "x"), /recently/);
+});

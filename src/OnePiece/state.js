@@ -1329,6 +1329,27 @@ export function claimFruit(s, rumor) {
   }
 }
 
+// The Government hands fruits to its own (Lucci's, Spandam's sword's): someone on its side with a senior rank (the
+// top half of their ladder) or power 60+ can ask for one from the vault, once a month, if it holds any.
+export const favorWait = (s) => Math.max(0, (s.vaultFavorDay ?? -99) + 30 - s.day);
+export function canAskFavor(s) {
+  if (!isWorldGov(s) || !(s.govVault || []).length) return false;
+  const ladder = RANKS[s.allegiance.faction] || [];
+  const senior = ladder.length > 0 && ladder.indexOf(s.allegiance.rank) >= ladder.length / 2;
+  return senior || powerOf(s.player) >= 60;
+}
+export function askVaultFruit(state, fruit) {
+  if (!canAskFavor(state)) throw new Error("The Government won't hand you a fruit yet.");
+  if (favorWait(state)) throw new Error(`You asked recently. Try again in ${favorWait(state)} days.`);
+  const i = state.govVault.indexOf(fruit);
+  if (i < 0) throw new Error("That fruit isn't in the vault.");
+  const s = structuredClone(state);
+  s.govVault.splice(i, 1);
+  s.player.items.push(`Devil Fruit: ${fruit}`);
+  s.vaultFavorDay = s.day;
+  return { state: s, summary: `[GOVERNMENT FAVOR — resolved by the game] I asked my superiors for a Devil Fruit from the vault at ${LOCATIONS[VAULT_AT].name}, and they granted me the ${fruit}; it's in my items. Narrate how it's handed over and what's expected of me in return.` };
+}
+
 // Raiding the vault: one roll against its guards (Seraphim and CP0, Warlord-level and up), like the arena.
 // Win: every fruit in it, and the Government's fury. Lose: badly hurt and still hunted. Once a week.
 export const VAULT_GUARD = 85;
