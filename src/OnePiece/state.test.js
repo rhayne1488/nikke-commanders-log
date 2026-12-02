@@ -2246,3 +2246,24 @@ test("rubber can hit Enel's lightning body without Haki; magma hits fire; darkne
   assert.ok(hits("Magu Magu no Mi", "Portgas D. Ace"));
   assert.ok(hits("Yami Yami no Mi", "Smoker"));
 });
+
+test("training several Hakis together: all grow, each slower; body training turns days into XP and levels", async () => {
+  const { trainHakiDays, daysToTrial, trainBody, bodyDailyXp } = await import("./state.js");
+  const s0 = newGame({ ...randomCharacter(), era: "present" });
+  const s = { ...s0, player: { ...s0.player, level: 8, haki: { armament: 1, observation: 1, conqueror: 0 } } };
+  const solo = trainHakiDays(s, "armament", 5).state.training.armament;
+  const both = trainHakiDays(s, ["armament", "observation"], 5).state;
+  assert.ok(both.training.armament > 0 && both.training.observation > 0, "both grow");
+  assert.ok(both.training.armament < solo, "each grows slower than alone");
+  assert.ok(daysToTrial(s, ["armament", "observation"]) > daysToTrial(s, "armament"), "together takes more days");
+  assert.equal(both.day, s.day + 5);
+  const ready = trainHakiDays(s, ["armament", "observation"], daysToTrial(s, ["armament", "observation"])).state;
+  assert.ok(ready.hakiTrial, "a trial opens");
+  assert.throws(() => trainHakiDays(s, [], 3), /Pick a Haki/);
+  // Body training: XP by the day, levels up.
+  const b = trainBody(s, 12);
+  assert.equal(b.state.day, s.day + 12);
+  assert.ok(b.state.player.level > s.player.level || b.state.player.xp > s.player.xp);
+  assert.match(b.summary, /\+\d+ XP/);
+  assert.equal(bodyDailyXp(s), 8 * 8);
+});

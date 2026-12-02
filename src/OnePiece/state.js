@@ -1873,21 +1873,54 @@ export function runFleetWeek(s, rng = Math.random) {
 // ── Haki training over several days. A crewmate stronger in that Haki mentors you (+50%). ──
 export const bestMentor = (s, k, exclude) => s.crew.filter((m) => m.name !== exclude)
   .sort((a, b) => (b.haki?.[k] || 0) - (a.haki?.[k] || 0))[0];
-export function trainHakiDays(state, k, days) {
+// Haki training for some days: one Haki, or several at once. Alone a Haki gains 10 XP a day (15 with a crewmate
+// who's better at it to learn from); trained together each gains less (×1.2 ÷ how many), so all of them move
+// but each takes longer to reach its trial. The first to hit 100 opens its trial; the rest wait at 100.
+export const hakiDailyXp = (state, k, count = 1) => {
+  const mentor = bestMentor(state, k);
+  const helped = mentor && (mentor.haki?.[k] || 0) > state.player.haki[k];
+  return 10 * (helped ? 1.5 : 1) * (count > 1 ? 1.2 / count : 1);
+};
+export function trainHakiDays(state, keys, days) {
   const p = state.player;
-  if (!HAKI_KEYS.includes(k)) throw new Error("Unknown Haki.");
-  if (k === "conqueror" && p.haki.conqueror < 1) throw new Error("Conqueror's Haki can't be trained until it awakens.");
-  if (p.haki[k] >= hakiCap(p.level)) throw new Error(`Your ${k} Haki is at the limit for your level.`);
+  const ks = [...new Set([].concat(keys))];
+  if (!ks.length) throw new Error("Pick a Haki to train.");
+  for (const k of ks) {
+    if (!HAKI_KEYS.includes(k)) throw new Error("Unknown Haki.");
+    if (k === "conqueror" && p.haki.conqueror < 1) throw new Error("Conqueror's Haki can't be trained until it awakens.");
+    if (p.haki[k] >= hakiCap(p.level)) throw new Error(`Your ${k} Haki is at the limit for your level.`);
+  }
   if (state.hakiTrial) throw new Error("Pass your Haki trial first.");
+  const n = clamp(Math.round(num(days)), 1, 60);
+  const s = structuredClone(state);
+  s.day += n;
+  const gains = ks.map((k) => {
+    const xp = Math.round(n * hakiDailyXp(state, k, ks.length));
+    s.training[k] = Math.min(100, s.training[k] + xp);
+    if (s.training[k] >= 100 && !s.hakiTrial) s.hakiTrial = k;
+    const mentor = bestMentor(state, k);
+    return `${k} +${xp} XP (${s.training[k]}/100)${mentor && (mentor.haki?.[k] || 0) > p.haki[k] ? ` under ${mentor.name}'s guidance` : ""}`;
+  });
+  return { state: s, summary: `[HAKI TRAINING — resolved by the game] I trained ${ks.length > 1 ? `my ${ks.join(" and ")} Haki together` : `my ${ks[0]} Haki`} for ${n} days: ${gains.join("; ")}${s.hakiTrial ? `; I'm ready for my ${s.hakiTrial} trial` : ""}. Narrate the training montage briefly; don't advance days (the game already did).` };
+}
+// Days until the first of these Haki reaches 100 when trained together (capped at 60).
+export function daysToTrial(state, keys) {
+  const ks = [].concat(keys);
+  return Math.min(60, ...ks.map((k) => Math.ceil((100 - (state.training[k] || 0)) / hakiDailyXp(state, k, ks.length))));
+}
+
+// Body training: drills, sparring and hard work that turn into XP (levels raise power, HP and stat points).
+// 8 XP × your level a day — about 12 days a level alone, 8 with a crewmate stronger than you to spar with.
+export const bodyDailyXp = (state) => 8 * state.player.level * (state.crew.some((m) => (m.power ?? 0) > powerOf(state.player)) ? 1.5 : 1);
+export function trainBody(state, days) {
+  if (state.player.level >= MAX_LEVEL) throw new Error("You're at the highest level.");
   const n = clamp(Math.round(num(days)), 1, 30);
   const s = structuredClone(state);
-  const mentor = bestMentor(s, k);
-  const helped = mentor && (mentor.haki?.[k] || 0) > p.haki[k];
-  const xp = Math.round(n * 10 * (helped ? 1.5 : 1));
+  const xp = Math.round(n * bodyDailyXp(state));
   s.day += n;
-  s.training[k] = Math.min(100, s.training[k] + xp);
-  if (s.training[k] >= 100) s.hakiTrial = k;
-  return { state: s, summary: `[HAKI TRAINING — resolved by the game] I trained my ${k} Haki for ${n} days${helped ? ` under ${mentor.name}'s guidance` : ""} (+${xp} XP${s.hakiTrial ? "; I'm ready for my trial" : ""}). Narrate the training montage briefly; don't advance days (the game already did).` };
+  const before = s.player.level;
+  const levels = gainXp(s, xp);
+  return { state: s, summary: `[BODY TRAINING — resolved by the game] I trained my body for ${n} days: +${xp} XP${levels ? `; I reached level ${s.player.level} (from ${before})` : ""}. Narrate the training briefly; don't advance days (the game already did).` };
 }
 
 // A training day with the whole crew: everyone who can trains, morale rises, and you sharpen your

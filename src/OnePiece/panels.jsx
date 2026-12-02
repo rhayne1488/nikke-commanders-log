@@ -6,7 +6,7 @@ import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques } from "./combat.js";
 import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, assignRole, bodyDailyXp, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -317,8 +317,8 @@ export function CrewShip({ state, setState, act, busy, people }) {
               {state.fates[n]?.day ? <small className="op-muted"> · held since Day {state.fates[n].day}</small> : null}
               <div className="op-row op-wrap">
                 <button className="op-mini" disabled={busy} onClick={() => act(`I interrogate my captive ${n}.`)}>Interrogate</button>
-                <button className="op-mini op-num" disabled={busy} title="Settled by the game: they go free and you're paid" onClick={() => { const r = ransomCaptive(state, n); act(`[RANSOM — resolved by the game: ${n} is released and I was paid ฿${r.amount.toLocaleString()}; use berries_change 0 for it] I ransom my captive ${n}. Narrate the exchange: who pays and how.`, r.state); }}>Ransom ฿{ransomFor(state, n).toLocaleString()}</button>
-                <button className="op-mini" disabled={busy} onClick={() => act(`[RELEASE — resolved by the game: ${n} is free] I set my captive ${n} free. Narrate it.`, freeCaptive(state, n))}>Set Free</button>
+                <button className="op-mini op-num" disabled={busy} title="Settled by the game: they go free and you're paid" onClick={() => act(`Ransom ${n} (฿${ransomFor(state, n).toLocaleString()})`, (s) => { const r = ransomCaptive(s, n); return { state: r.state, summary: `[RANSOM — resolved by the game: ${n} is released and I was paid ฿${r.amount.toLocaleString()}; use berries_change 0 for it] I ransom my captive ${n}. Narrate the exchange: who pays and how.` }; })}>Ransom ฿{ransomFor(state, n).toLocaleString()}</button>
+                <button className="op-mini" disabled={busy} onClick={() => act(`Set ${n} free`, (s) => ({ state: freeCaptive(s, n), summary: `[RELEASE — resolved by the game: ${n} is free] I set my captive ${n} free. Narrate it.` }))}>Set Free</button>
                 <button className="op-mini" disabled={busy} onClick={() => act(`I try to win my captive ${n} over to my side.`)}>Win Over</button>
                 <button className="op-mini op-danger" disabled={busy} onClick={() => window.confirm(`Execute ${n}? There's no undoing a death.`) && act(`[EXECUTION — resolved by the game: ${n} is dead] I execute my captive ${n}. Narrate it true to the moment, and how the world reacts.`, (s) => executeCaptive(s, n))}>Execute</button>
               </div>
@@ -348,7 +348,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
           <div className="op-row op-wrap">
             <span className="op-bad"><Sym name="swords" /> At war with the World Government</span>
             <button disabled={busy || peaceWait(state) > 0} title={peaceWait(state) ? "They won't talk while the wounds are fresh" : ""} onClick={() =>
-              act("[TRUCE — resolved by the game] A World Government envoy and I agree to end hostilities. The Navy stands down; I remain an Emperor. Narrate the talks and the terms.", makePeace(state))
+              act("[TRUCE — resolved by the game] A World Government envoy and I agree to end hostilities. The Navy stands down; I remain an Emperor. Narrate the talks and the terms.", (s) => makePeace(s))
             }>{peaceWait(state) ? `Truce talks in ${peaceWait(state)}d` : "Negotiate a Truce"}</button>
           </div>
         ) : <p className="op-good"><small>As an Emperor you're a balancing power: the World Government leaves you alone unless you strike it.</small></p>)}
@@ -388,7 +388,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
                 {REVIVERS.map((r) => r.ok(state)
                   ? <button key={r.id} className="op-mini op-num" disabled={busy || state.player.berries < r.cost} title={`Comes back as a ${r.kind}`} onClick={() => {
                     if (!window.confirm(`Bring ${n} back through ${r.label} for ${berries(r.cost)}? They return as a ${r.kind}, weaker than before.`)) return;
-                    const res = revive(state, n, r.id); act(res.summary, res.state);
+                    revive(state, n, r.id); act(`Revive ${n}`, (s) => revive(s, n, r.id));
                   }}>{r.kind === "zombie" ? "Moria's zombie" : "Vegapunk's clone"} · {berries(r.cost)}</button>
                   : <small key={r.id} className="op-muted">{r.hint}</small>)}
               </span>
@@ -403,7 +403,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
           {takeOverable(state).map((n) => (
             <div key={n} className="op-row-between op-wrap">
               <span>{n} <small className="op-muted">({state.fates[n].status})</small></span>
-              <button className="op-mini" disabled={busy || !!state.combat} onClick={() => act(takeOverSummary(n), intimidateCrew(state, n))}>{takeOverLabel(n)}</button>
+              <button className="op-mini" disabled={busy || !!state.combat} onClick={() => act(takeOverSummary(n), (s) => intimidateCrew(s, n))}>{takeOverLabel(n)}</button>
             </div>
           ))}
         </div>
@@ -444,7 +444,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
           <p className="op-muted"><small>Like after Sabaody: the crew splits up to train apart and regroups in two years. You gain four levels and Haki; every crewmate gains power, Haki and loyalty. Two years pass in the world.</small></p>
           <button className="op-primary" disabled={busy || !!state.combat} onClick={() => {
             if (!window.confirm("Split up for two years of training? 730 days will pass.")) return;
-            const r = twoYearTraining(state); act(r.summary, r.state);
+            twoYearTraining(state); act("Two years of training", (s) => twoYearTraining(s));
           }}>Split Up and Train</button>
         </details>
       )}
@@ -480,8 +480,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
               const why = crewTrainBlock(state, m.name, f);
               const band = why ? "" : { easy: "Easy gains (below 75% of their teacher)", hard: "Past 75%: focused sessions only, smaller gains", peak: "Near the top: slow gains" }[trainingBand(state, m.name, f)];
               return <button key={f} className="op-mini" title={why || `${band}. One session per day.`} disabled={busy || !!why} onClick={() => {
-                const { state: trained, result } = trainCrew(state, m.name, f);
-                act(`[CREW TRAINING — resolved by the game] I trained ${m.name}: ${result} Narrate a short training scene true to their personality (day_advance at most 1).`, trained);
+                act(`Train ${m.name}: ${label}`, (s) => { const { state: trained, result } = trainCrew(s, m.name, f); return { state: trained, summary: `[CREW TRAINING — resolved by the game] I trained ${m.name}: ${result} Narrate a short training scene true to their personality (day_advance at most 1).` }; });
               }}>{label}</button>;
             })}
             <select aria-label={`Fighting style for ${m.name}`} value={m.style || ""} onChange={(e) => setState(setCrewStyle(state, m.name, e.target.value))}>
@@ -668,7 +667,7 @@ function TrainEveryone({ state, act, busy }) {
       <select aria-label="What the crew trains" value={focus} onChange={(e) => setFocus(e.target.value)}>
         <option value="strength">Strength</option><option value="armament">Armament Haki</option><option value="observation">Observation Haki</option>
       </select>
-      <button disabled={busy || !!state.combat} onClick={() => { const r = trainAllCrew(state, focus); act(r.summary, r.state); }}>Train With Everyone</button>
+      <button disabled={busy || !!state.combat} onClick={() => act(`Train with everyone (${focus})`, (s) => trainAllCrew(s, focus))}>Train With Everyone</button>
       <TrainUntil state={state} act={act} busy={busy} names={state.crew.filter((m) => !isAway(state, m.name)).map((m) => m.name)} who="the whole crew" />
     </div>
   );
@@ -704,7 +703,7 @@ function TrainUntil({ state, act, busy, names, who }) {
       <p className="op-muted"><small>Faster gains, ฿50,000 × their power per session.</small></p>
       <p className="op-muted op-num"><small>{plan.days ? `≈ ${plan.days} day${plan.days === 1 ? "" : "s"}${plan.cost ? ` · ${berries(plan.cost)}` : ""}` : "Nothing to gain right now."}</small></p>
       {plan.days > 0 && <ul className="op-until-list">{plan.lines.map((l) => <li key={l}><small>{l}</small></li>)}</ul>}
-      <button className="op-primary" disabled={busy || !!state.combat || !plan.days} onClick={() => act(plan.summary, plan.state)}>Train for {plan.days} day{plan.days === 1 ? "" : "s"}</button>
+      <button className="op-primary" disabled={busy || !!state.combat || !plan.days} onClick={() => act(`Train ${who} for ${plan.days} day${plan.days === 1 ? "" : "s"}`, (s) => trainUntil(s, names, focus, goal, master))}>Train for {plan.days} day{plan.days === 1 ? "" : "s"}</button>
       </>}
     </details>
   );
@@ -742,28 +741,38 @@ function CrewGear({ state, setState, m }) {
 export function HakiDrill({ state, act, busy }) {
   const p = state.player;
   const options = ["armament", "observation", ...(p.haki.conqueror >= 1 ? ["conqueror"] : [])].filter((k) => p.haki[k] < hakiCap(p.level));
-  const [k, setK] = useState(options[0] || "armament");
+  const [picked, setPicked] = useState(() => options.slice(0, 1));
   const [days, setDays] = useState(5);
+  const [bodyDays, setBodyDays] = useState(5);
   const [msg, setMsg] = useState("");
-  if (!options.length) return <p className="op-muted"><small>Your Haki is at the limit for your level.</small></p>;
+  const keys = picked.filter((k) => options.includes(k));
+  // Staged as a step, so several trainings (and anything else) stack before Act.
+  const train = (n) => { try { trainHakiDays(state, keys, n); setMsg(""); act(`Train ${keys.join(" + ")} Haki for ${n} day${n === 1 ? "" : "s"}`, (s) => trainHakiDays(s, keys, n)); } catch (e) { setMsg(e.message); } };
+  const body = () => { try { trainBody(state, bodyDays); setMsg(""); const n = Math.round(Number(bodyDays)) || 1; act(`Train your body for ${n} day${n === 1 ? "" : "s"}`, (s) => trainBody(s, bodyDays)); } catch (e) { setMsg(e.message); } };
+  const bodyXp = Math.round(bodyDailyXp(state) * (Math.round(Number(bodyDays)) || 1));
   return (
-    <div className="op-row op-wrap">
-      <select aria-label="Haki to train" value={options.includes(k) ? k : options[0]} onChange={(e) => setK(e.target.value)}>
-        {options.map((o) => <option key={o} value={o}>{o}</option>)}
-      </select>
-      <input type="number" min="1" max="30" aria-label="Days" value={days} onChange={(e) => setDays(e.target.value)} style={{ width: "4.5rem" }} />
-      <button className="op-mini" disabled={busy || !!state.combat} onClick={() => {
-        try { const r = trainHakiDays(state, options.includes(k) ? k : options[0], days); setMsg(""); act(r.summary, r.state); } catch (e) { setMsg(e.message); }
-      }}>Train (days)</button>
-      {!state.hakiTrial && (() => {
-        const kk = options.includes(k) ? k : options[0];
-        const mentor = bestMentor(state, kk);
-        const per = 10 * (mentor && (mentor.haki?.[kk] || 0) > p.haki[kk] ? 1.5 : 1);
-        const need = Math.min(30, Math.ceil((100 - (state.training[kk] || 0)) / per));
-        return <button className="op-mini" disabled={busy || !!state.combat} onClick={() => {
-          try { const r = trainHakiDays(state, kk, need); setMsg(""); act(r.summary, r.state); } catch (e) { setMsg(e.message); }
-        }}>Until Trial ({need} day{need === 1 ? "" : "s"})</button>;
-      })()}
+    <div className="op-drill">
+      {options.length ? (
+        <>
+          <div className="op-row op-wrap">
+            {options.map((k) => (
+              <label key={k} className="op-check"><input type="checkbox" checked={keys.includes(k)} onChange={() => setPicked(keys.includes(k) ? keys.filter((x) => x !== k) : [...keys, k])} /> {k} <small className="op-muted op-num">{state.training[k] || 0}/100</small></label>
+            ))}
+          </div>
+          <div className="op-row op-wrap">
+            <input type="number" min="1" max="60" aria-label="Days of Haki training" value={days} onChange={(e) => setDays(e.target.value)} style={{ width: "4.5rem" }} />
+            <button className="op-mini" disabled={busy || !!state.combat || !keys.length} onClick={() => train(Math.round(Number(days)) || 1)}>Train (days)</button>
+            {!state.hakiTrial && keys.length > 0 && <button className="op-mini" disabled={busy || !!state.combat} onClick={() => train(daysToTrial(state, keys))}>Until a Trial ({daysToTrial(state, keys)} days)</button>}
+          </div>
+          {keys.length > 0 && <p className="op-muted op-num"><small>{keys.map((k) => `${k} +${Math.round(hakiDailyXp(state, k, keys.length) * 10) / 10}/day`).join(" · ")}{keys.length > 1 ? " — together each grows slower, but all of them grow" : ""}</small></p>}
+        </>
+      ) : <p className="op-muted"><small>Your Haki is at the limit for your level.</small></p>}
+      <div className="op-row op-wrap">
+        <b><small>Train your body</small></b>
+        <input type="number" min="1" max="30" aria-label="Days of body training" value={bodyDays} onChange={(e) => setBodyDays(e.target.value)} style={{ width: "4.5rem" }} />
+        <button className="op-mini" disabled={busy || !!state.combat || p.level >= MAX_LEVEL} onClick={body}>Train (+{bodyXp} XP)</button>
+        <small className="op-muted op-num">{p.xp}/{xpToNext(p.level)} XP to level {p.level + 1}</small>
+      </div>
       {msg && <small className="op-error">{msg}</small>}
     </div>
   );
