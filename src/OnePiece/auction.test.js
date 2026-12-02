@@ -65,3 +65,22 @@ test("a fruit the Donquixote Family hunts down goes up for auction; other hunter
   for (let i = 0; i < 60 && !a.auction.done; i++) a = bidFruit(a);
   assert.deepEqual(a.fruitsForSale, []);
 });
+
+test("the Government locks its fruits away at Egghead, and a strong enough raider can take them", async () => {
+  const { claimFruit, raidVault, canRaidVault, vaultChance, VAULT_AT } = await import("./state.js");
+  const s = mk();
+  claimFruit(s, { fruit: "Kusa Kusa no Mi (Paramecia: grow plants)", seeker: "Rob Lucci" });
+  assert.deepEqual(s.govVault, ["Kusa Kusa no Mi (Paramecia: grow plants)"]);
+  assert.ok(!(s.fruitsForSale || []).length, "never sold");
+  assert.ok(!canRaidVault(s), "only at the vault");
+  s.location = VAULT_AT;
+  assert.ok(canRaidVault(s));
+  assert.ok(vaultChance(s) <= 10, "a rookie barely stands a chance");
+  const won = raidVault(s, () => 0);
+  assert.ok(won.ok && won.state.player.items.includes("Devil Fruit: Kusa Kusa no Mi (Paramecia: grow plants)"));
+  assert.deepEqual(won.state.govVault, []);
+  assert.ok(won.state.factions.worldgov < 0 && won.state.factions.cp < 0);
+  assert.throws(() => raidVault({ ...won.state, govVault: ["x"] }), /alert/, "once a week");
+  const lost = raidVault(s, () => 0.99);
+  assert.ok(!lost.ok && lost.state.govVault.length === 1 && lost.state.player.hp <= lost.state.player.maxHp * 0.2);
+});

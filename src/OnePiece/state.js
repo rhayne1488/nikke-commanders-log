@@ -428,7 +428,7 @@ export function migrate(raw) {
   if (!LOCATIONS[s.location]) s.location = "dawn";
   s.day = Math.max(1, num(s.day) || 1);
   s.era = s.era || "present";
-  for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "fruitsForSale", "majorEvents", "missions"]) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "fruitsForSale", "govVault", "majorEvents", "missions"]) if (!Array.isArray(s[k])) s[k] = [];
   // Hunters with no reason to want a fruit (an old roll could pick Law) drop out of their rumor.
   for (const r of s.fruitRumors) { const c = r.seeker && findCharacter(r.seeker, s.era); if (r.seeker && !(c && (FRUIT_MOTIVES[c.name] || FRUIT_MOTIVES[c.faction]))) r.seeker = ""; }
   s.missions = s.missions.filter((x) => MISSIONS.some((d) => d.id === x?.kind) && Array.isArray(x.crew) && Number.isFinite(x.until));
@@ -1314,13 +1314,49 @@ export const gearDef = (id) => SHOP.find((x) => x.id === id) || Object.values(LO
 export const sellPrice = (name) => { const d = itemDef(name); return d ? d.value || Math.round(d.cost / 2) : 0; };
 
 // A rival hunter got a rumored fruit. Only the Donquixote Family hunts fruits to sell them (see FRUIT_MOTIVES):
-// theirs comes up at the next market auction. Everyone else keeps theirs, and the World Government never sells.
+// theirs comes up at the next market auction. The World Government never sells: its fruits go into the vault at
+// Egghead (Vegapunk's lab, where it studies them), which can be raided. Everyone else keeps theirs.
+export const VAULT_AT = "egghead";
 export function claimFruit(s, rumor) {
   s.news.push({ day: s.day, text: rumor.seeker ? `${rumor.seeker} has claimed the ${rumor.fruit}!` : `The trail of the ${rumor.fruit} has gone cold.` });
-  if (rumor.seeker && findCharacter(rumor.seeker, s.era)?.faction === "donquixote") {
+  const faction = rumor.seeker && findCharacter(rumor.seeker, s.era)?.faction;
+  if (faction === "donquixote") {
     s.fruitsForSale = [...(s.fruitsForSale || []), { fruit: rumor.fruit, seller: "the Donquixote Family", from: rumor.seeker }];
     s.news.push({ day: s.day, text: `The Donquixote Family is selling the ${rumor.fruit} on the underworld market.` });
+  } else if (WG_SIDE.has(faction)) {
+    s.govVault = [...(s.govVault || []), rumor.fruit];
+    s.news.push({ day: s.day, text: `The World Government has locked the ${rumor.fruit} away in its vault at ${LOCATIONS[VAULT_AT].name}.` });
   }
+}
+
+// Raiding the vault: one roll against its guards (Seraphim and CP0, Warlord-level and up), like the arena.
+// Win: every fruit in it, and the Government's fury. Lose: badly hurt and still hunted. Once a week.
+export const VAULT_GUARD = 85;
+export const vaultWait = (s) => Math.max(0, (s.vaultRaidDay ?? -99) + 7 - s.day);
+export const vaultChance = (s) => clamp(Math.round(50 + (powerOf(s.player) - VAULT_GUARD) * 4), 3, 95);
+export const canRaidVault = (s) => s.location === VAULT_AT && (s.govVault || []).length > 0 && !isWorldGov(s);
+export function raidVault(state, rng = Math.random) {
+  if (!canRaidVault(state)) throw new Error("There's no Government vault to raid here.");
+  if (vaultWait(state)) throw new Error(`The guards are on alert. Try again in ${vaultWait(state)} days.`);
+  const s = structuredClone(state);
+  const chance = vaultChance(s);
+  const ok = rng() * 100 < chance;
+  const angry = (n) => { for (const f of ["worldgov", "cp", "marines"]) s.factions[f] = clamp((s.factions[f] || 0) - n, -100, 100); };
+  s.vaultRaidDay = s.day;
+  let got = [];
+  if (ok) {
+    got = s.govVault;
+    s.player.items.push(...got.map((f) => `Devil Fruit: ${f}`));
+    s.govVault = [];
+    s.player.hp = Math.max(1, s.player.hp - Math.round(s.player.maxHp * 0.3));
+    angry(30);
+    s.deeds.push({ day: s.day, text: `Raided the World Government's Devil Fruit vault at ${LOCATIONS[VAULT_AT].name}`, kind: "other", targets: [], notoriety: 4, location: s.location });
+    gainXp(s, 150);
+  } else {
+    s.player.hp = Math.max(1, Math.round(s.player.maxHp * 0.2));
+    angry(10);
+  }
+  return { state: s, ok, got, summary: `[VAULT RAID — resolved by the game] I raided the World Government's Devil Fruit vault at ${LOCATIONS[VAULT_AT].name} (${chance}% chance against its Seraphim and CP0 guards). ${ok ? `SUCCESS: I got away with ${got.join(", ")}, now in my items, though I'm hurt. The Government is furious and this is a crime against it (raise my bounty to match).` : "FAILED: the guards drove me off and I barely escaped, badly hurt; the fruits are still locked away."} Narrate the raid.` };
 }
 
 // ── Devil Fruit auctions on the underworld market. In canon a fruit sells for at least ฿100M; the tier sets the rest.
