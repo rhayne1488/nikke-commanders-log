@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
-import { playMusic, sfx } from "./audio.js";
+import { nextSong, playMusic, sfx } from "./audio.js";
 import {
   AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, ORGS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS, WG_SIDE,
 } from "./data/world.js";
@@ -979,6 +979,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
             <h2>{p.name}</h2>
             <div className="op-muted"><small>Lv {p.level} · {RACES.find((r) => r.id === p.race)?.name} {STYLES.find((x) => x.id === p.style)?.name}{p.epithet && ` · “${p.epithet}”`}</small></div>
           </div>
+          <button className="op-mini op-next-song" title="Next song" aria-label="Next song" onClick={() => { if (!nextSong()) onSound(); }}>⏭</button>
           <details className="op-menu">
             <summary aria-label="Game menu">⋮</summary>
             <div className="op-menu-body">

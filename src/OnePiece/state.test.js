@@ -989,7 +989,7 @@ test("titles: beat an Emperor to take their seat; Marines take Admiral seats; Wa
   const { titlesOf, isWarlord, warlordOfferDue, answerWarlordOffer, controlOf, fameOf } = await import("./state.js");
   const win = (s, name, power) => { // Emperors get back up: keep hitting until they stay down
     let r = startCombat(s, { name, power });
-    for (let i = 0; i < 5 && r.combat && !r.combat.over; i++) r = combatRound({ ...r, combat: { ...r.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
+    for (let i = 0; i < 12 && r.combat && !r.combat.over; i++) r = combatRound({ ...r, player: { ...r.player, hp: r.player.maxHp }, combat: { ...r.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
     return r;
   };
   // A pirate beats Buggy (an Emperor in 1524): takes the seat, territory and a 1B+ bounty.
@@ -2343,4 +2343,29 @@ test("territory: beating an island's ruler claims it; protector, tribute and tyr
   assert.equal(controlOf(s, "dawn"), "own", "the protected island stays loyal");
   s = releaseIsland(s, "shells");
   assert.deepEqual(territories(s), ["dawn"]);
+});
+
+test("fights: guards block heavy moves but break under light ones, heavy hits interrupt charges, repeats get read; reading the foe beats spamming", async () => {
+  const { startCombat, combatRound, knownTechniques } = await import("./combat.js");
+  const { fight } = await import("./fightsim.js");
+  const base = newGame({ ...randomCharacter(), fruit: "", style: "brawler" });
+  const s = { ...base, player: { ...base.player, level: 8 } };
+  const heavy = knownTechniques(s).find((t) => t.uses < 99);
+  const at = (intent) => { const c = startCombat(s, { name: "Foe", power: 30 }); return { ...c, combat: { ...c.combat, intent } }; };
+  const hit = () => 0.9; // every roll lands
+  const blocked = combatRound(at("guard"), `tech:${heavy.name}`, hit);
+  assert.match(blocked.combat.log.join(" "), /BLOCK it and counter/);
+  const broke = combatRound(at("guard"), "strike", hit);
+  assert.match(broke.combat.log.join(" "), /GUARD BROKEN/);
+  assert.equal(broke.combat.open, 1, "a broken guard leaves an opening");
+  const cut = combatRound(at("charge"), `tech:${heavy.name}`, hit);
+  assert.match(cut.combat.log.join(" "), /fizzles/);
+  assert.notEqual(cut.combat.intent, "unleash", "an interrupted charge isn't released");
+  let r = at("attack");
+  for (let i = 0; i < 2; i++) r = combatRound({ ...r, combat: { ...r.combat, intent: "attack" } }, "strike", hit);
+  assert.equal(r.combat.intent, "read", "the same move twice gets read");
+  assert.match(combatRound(r, "strike", hit).combat.log.join(" "), /saw Strike coming/);
+  // Balance: against a foe 15 power stronger, reading their intent wins far more often than spamming.
+  const rate = (p) => { let w = 0; for (let i = 1; i <= 150; i++) w += fight(p, 15, i).won; return w / 150; };
+  assert.ok(rate("react") - rate("spamDefend") >= 0.15, `${rate("react")} vs ${rate("spamDefend")}`);
 });

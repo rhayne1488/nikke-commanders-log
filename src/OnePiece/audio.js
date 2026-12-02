@@ -69,6 +69,13 @@ export async function playMusic(slot) {
   startTrack();
 }
 export const refreshMusic = () => { const s = current; current = ""; return playMusic(s); };
+// Skip to the next song for this situation. Returns its name, or "" when there's nothing to play.
+export function nextSong() {
+  if (!audio || !list.length) return "";
+  at += 1;
+  startTrack();
+  return list[at % list.length].name;
+}
 
 // ── Effects ──
 let ctx = null;
@@ -105,6 +112,8 @@ const SFX = {
   level: () => [392, 523, 659, 784].forEach((f, i) => tone(f, 0.25, { vol: 0.13, at: i * 0.09 })),
   poster: () => { noise(0.08, 0.2); [262, 330, 392, 523].forEach((f, i) => tone(f, 0.35, { type: "triangle", vol: 0.2, at: 0.05 + i * 0.12 })); },
   act: () => tone(440, 0.06, { type: "triangle", vol: 0.1 }),
+  block: () => { tone(1200, 0.08, { type: "square", vol: 0.12 }); tone(600, 0.2, { type: "triangle", vol: 0.15, at: 0.03 }); },
+  break: () => { noise(0.3, 0.5); tone(300, 0.25, { type: "sawtooth", to: 80, vol: 0.25 }); },
 };
 export function sfx(name) {
   if (!SFX[name] || !soundSettings().sfx) return;

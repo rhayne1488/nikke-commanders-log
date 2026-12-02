@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { sideChat } from "./engine.js";
-import { MUSIC_SLOTS, addTracks, refreshMusic, removeTrack, saveSoundSettings, sfx, soundSettings, trackNames } from "./audio.js";
+import { MUSIC_SLOTS, addTracks, nextSong, refreshMusic, removeTrack, saveSoundSettings, sfx, soundSettings, trackNames } from "./audio.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques } from "./combat.js";
@@ -66,7 +66,8 @@ function FightStage({ state }) {
       miss: /\bmiss/i.test(said), dodge: /you dodge|slip past|can't touch you/i.test(said),
       crit: !!hit?.[1], move: move && !/^(Strike|Attack)$/i.test(move) ? move : "", conq: /conqueror/i.test(move) || (!!hit && conquerorCoat(p) > 1), haki: (p.haki?.armament || 0) >= 2,
       slash: /sword|blade|slash|cut|giri|zan|oni|tatsu|shishi/i.test(`${move} ${p.style || ""}`),
-      foeCrit: /CRITICAL! [^!]*(hits you|unleashes)/.test(said),
+      foeCrit: /CRITICAL! [^!]*(hits you|unleashes|counters you)/.test(said),
+      blocked: /BLOCK it and counter/.test(said), broke: /GUARD BROKEN/.test(said), interrupt: /fizzles/.test(said), countered: /counters you|saw .+ coming/.test(said),
       signature: c.signature && said.includes(`unleashes ${c.signature}`) ? c.signature : "", heal: heal ? Number(heal[1]) : 0,
       // A fruit technique plays its fruit's effect on the foe; a passive that kicks in plays on you.
       fruitFx: (() => { const t = knownTechniques(state).find((x) => x.name === move && x.fruit); return t ? FRUIT_PASSIVES[fruitKey(t.fruit)]?.fx || null : null; })(),
@@ -76,11 +77,14 @@ function FightStage({ state }) {
   const boss = c.phases || c.oppPower - powerOf(p) >= 15;
   // Outer element moves (lunge, knockout, flight); inner element reacts (flash and shake).
   const you = c.over === "lost" ? "op-ko" : c.over === "fled" ? "op-flee" : fx?.dealt ? "op-lunge-r" : "";
-  const them = c.over === "won" ? "op-ko" : fx?.taken ? "op-lunge-l" : "";
+  const them = c.over === "won" ? "op-ko" : fx?.taken ? "op-lunge-l" : fx?.dealt && !fx.blocked ? (fx.crit || fx.conq ? "op-knock op-knock-big" : "op-knock") : "";
+  const stance = c.over ? "" : c.open ? "op-st-open" : `op-st-${c.intent}`;
   const shake = fx && (fx.crit || fx.conq || fx.foeCrit) ? " op-shake" : "";
   useEffect(() => {
     if (!fx) return;
-    if (fx.dealt) sfx(fx.crit || fx.conq ? "crit" : "hit");
+    if (fx.blocked) sfx("block");
+    else if (fx.broke || fx.interrupt) sfx("break");
+    else if (fx.dealt) sfx(fx.crit || fx.conq ? "crit" : "hit");
     else if (fx.miss) sfx("miss");
     if (fx.taken) setTimeout(() => sfx("hurt"), 180);
     if (fx.heal) setTimeout(() => sfx("heal"), 320);
@@ -97,6 +101,7 @@ function FightStage({ state }) {
           <div className={fx?.taken ? "op-hit op-late" : ""}><PixelSprite person={p} /></div>
           {fx?.move && <span className={`op-callout${fx.conq ? " op-callout-conq" : ""}`}>{fx.move}!</span>}
           {fx?.passiveFx && <FruitFx fx={fx.passiveFx} at="you" late />}
+          {fx?.countered && <span className="op-tag op-tag-block op-late">COUNTER!</span>}
           {fx?.taken > 0 && <span className={`op-burst op-late${fx.foeCrit || fx.signature ? " op-burst-big" : ""}`} />}
           {fx?.heal > 0 && <span className="op-dmg op-heal">+{fx.heal}</span>}
           {fx?.taken > 0 ? <span className={`op-dmg op-late${fx.foeCrit ? " op-crit" : ""}`}>-{fx.taken}</span> : fx?.dodge && <span className="op-dmg op-late op-miss">DODGE</span>}
@@ -105,10 +110,11 @@ function FightStage({ state }) {
       </div>
       <span className="op-vs">VS</span>
       <div className="op-stage-side op-stage-foe">
-        <div key={`foe-${fx?.id}`} className={`op-fighter ${boss ? "op-boss" : ""} ${them}`}>
+        <div key={`foe-${fx?.id}`} className={`op-fighter ${boss ? "op-boss" : ""} ${them} ${stance}`}>
           <span className="op-shadow" />
           <div className={fx?.dealt ? "op-hit" : ""}><PixelSprite name={c.opponent} /></div>
           {fx?.signature && <span className="op-callout op-callout-foe">{fx.signature}!</span>}
+          {(fx?.blocked || fx?.broke || fx?.interrupt) && <span className={`op-tag${fx.blocked ? " op-tag-block" : ""}`}>{fx.blocked ? "BLOCKED" : fx.broke ? "GUARD BREAK!" : "INTERRUPTED!"}</span>}
           {fx?.dealt > 0 && <span className={`op-burst${fx.crit ? " op-burst-big" : ""}${fx.haki ? " op-burst-haki" : ""}${fx.conq ? " op-burst-conq" : ""}`} />}
           {fx?.dealt > 0 && fx.slash && <span className="op-slash" />}
           {fx?.fruitFx && <FruitFx fx={fx.fruitFx} at="foe" />}
@@ -183,7 +189,7 @@ export function Combat({ state, setState, onFinish, busy }) {
                 const left = t.uses - (c.used?.[t.name] || 0);
                 return (
                   <button key={t.name} className="op-tech" disabled={left <= 0} title={t.desc || t.name} onClick={() => setState(combatRound(state, `tech:${t.name}`))}>
-                    {t.name}<small>×{t.dmg.toFixed(2)} dmg · {t.uses >= 99 ? "unlimited" : `${left} left`}</small>
+                    {t.name}<small>{t.uses >= 99 ? "Light" : "Heavy"} · ×{t.dmg.toFixed(2)} dmg · {t.uses >= 99 ? "unlimited" : `${left} left`}</small>
                   </button>
                 );
               })}
@@ -935,6 +941,7 @@ export function SoundSettings({ onClose }) {
       <div className="op-modal-body op-sound">
         <h2 id="op-sound-title">Sound</h2>
         <label className="op-row">Music <input type="range" min="0" max="1" step="0.05" value={set.music} onChange={(e) => change("music", e.target.value)} /></label>
+        <button className="op-mini" onClick={() => setErr(nextSong() ? "" : "No songs for this moment yet — add some below.")}>⏭ Next song</button>
         <label className="op-row">Effects <input type="range" min="0" max="1" step="0.05" value={set.sfx} onChange={(e) => change("sfx", e.target.value)} onPointerUp={() => sfx("crit")} /></label>
         <h3>Music</h3>
         <p className="op-muted"><small>One Piece's soundtrack is copyrighted, so the game can't include it. Add your own audio files for each moment (several at once is fine): they stay on this device and play one after another.</small></p>

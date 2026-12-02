@@ -14,13 +14,14 @@ const baseDamage = (pPow) => 8 + pPow / 4;
 // +10 is a real risk, +20 almost always a loss, +30 hopeless, at every level.
 const GAP_K = 1.03;
 const enemyBase = (p) => 2 + p / 2.5; // grows as fast as player HP (100 + 10/level), so a stronger foe stays dangerous at any level
-const ENEMY_DMG = 1.4;
+const ENEMY_DMG = 1.6;
+const UNLEASH = 2.5; // a full-power release, if you don't brace for it
 const gapScale = (gap) => Math.min(3, Math.max(0.2, GAP_K ** gap));
 
 export const MOVES = [
-  { id: "strike", label: "Strike", hint: "Basic attack." },
+  { id: "strike", label: "Strike", hint: "Light: quick, breaks a guard." },
   { id: "conqueror", label: "Conqueror's Haki", hint: "Knocks out much weaker foes instantly.", needs: (p) => p.haki.conqueror >= 1 },
-  { id: "defend", label: "Defend", hint: "Halve damage, recover a little." },
+  { id: "defend", label: "Defend", hint: "Brace: halve damage, take a full-power release on the chin." },
   { id: "flee", label: "Flee", hint: "Speed check to escape." },
 ];
 
@@ -92,19 +93,28 @@ function applyStatus(c, kind, dmg, pl, pPow, log) {
   else { c.skip = 1; log.push(`${c.opponent} is ${{ freeze: "frozen solid", stun: "pinned in place", petrify: "turned to stone" }[kind] || "stopped"}!`); }
 }
 
+// Every intent asks for an answer. Heavy moves (limited-use techniques, Conqueror's) hit hardest; light
+// moves (Strike, unlimited techniques) are quick. A guard blocks and counters heavy moves but breaks under
+// light ones; a heavy hit interrupts a charge; an unbraced release hurts badly; a move you keep repeating
+// gets read and countered.
+export const isHeavy = (moveId, tech) => moveId === "conqueror" || !!(tech && tech.uses < 99);
+const moveLabel = (id) => (id?.startsWith("tech:") ? id.slice(5) : MOVES.find((m) => m.id === id)?.label || id);
 const INTENT_TEXT = {
-  attack: () => "Getting ready to attack",
-  charge: (sig) => `Gathering power for ${sig}…`,
-  unleash: (sig) => `About to unleash ${sig}! Defend to brace for it.`,
-  guard: () => "On guard — your hits will do half damage",
+  attack: () => "Getting ready to attack.",
+  charge: (c) => `Gathering power for ${c.signature}… Hit them with a heavy technique to break it, or get ready to brace.`,
+  unleash: (c) => `About to unleash ${c.signature}! Defend to brace for it.`,
+  guard: () => "On guard — heavy techniques get blocked and countered. A quick Strike or light move breaks the guard.",
+  read: (c) => `Has read your ${moveLabel(c.readMove)} — use anything else, or they'll counter it.`,
 };
-export const intentText = (c) => INTENT_TEXT[c.intent]?.(c.signature) || "";
+export const intentText = (c) => `${c.open ? "Staggered — your next hit lands harder. " : ""}${INTENT_TEXT[c.intent]?.(c) || ""}`;
 
-// What the enemy does next round. A charge is always followed by its release.
+// What the enemy does next round. A charge is followed by its release unless you broke it.
 function nextIntent(c, rng) {
-  if (c.intent === "charge") return "unleash";
+  if (c.intent === "charge" && !c.interrupted) return "unleash";
+  c.interrupted = false;
+  if (c.streak >= 2) { c.readMove = c.lastMove; c.streak = 0; c.lastMove = ""; return "read"; } // one read, then they need to see it again
   const r = rng();
-  return r < 0.6 ? "attack" : r < 0.8 && c.intent !== "unleash" ? "charge" : "guard";
+  return r < 0.5 ? "attack" : r < 0.75 && c.intent !== "unleash" ? "charge" : "guard";
 }
 
 // A side's strength: its best fighter plus a little for each other one, less the weaker they are.
@@ -235,14 +245,21 @@ export function combatRound(state, moveId, rng = Math.random) {
   } else if (moveId === "defend") {
     pl.hp = Math.min(pl.maxHp, pl.hp + 3);
     log.push("You brace yourself and catch your breath.");
+  } else if (c.intent === "read" && c.readMove === moveId) {
+    if (tech) c.used[tech.name] = (c.used[tech.name] || 0) + 1;
+    log.push(`${c.opponent} saw ${move.label} coming and slips it — they counter!`);
+    c.countering = true;
   } else {
     if (tech) c.used[tech.name] = (c.used[tech.name] || 0) + 1;
+    const heavyMove = isHeavy(moveId, tech);
+    const opening = c.open > 0;
+    c.open = 0;
     const roll = d20(rng);
     const gear = gearBonus(pl, s.hone);
     const sm = statEffects(pl);
     const rc = RACE_COMBAT[pl.race] || {};
     const will = rc.will && pl.hp > 0 && pl.hp < pl.maxHp / 3;
-    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0) + gear.hit + sm.hit + (will ? 2 : 0);
+    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0) + gear.hit + sm.hit + (will ? 2 : 0) + (opening ? 2 : 0) + (c.intent === "read" ? 3 : 0);
     const crit = roll >= sm.critOn;
     const def = d20(rng) + c.oppPower / 5;
     const hakiHit = pl.haki.armament >= 1 || tech?.source === "haki" || moveId === "conqueror" || pv.hitsLogia === "all" || (pv.hitsLogia && pv.hitsLogia === c.dmgType);
@@ -257,15 +274,26 @@ export function combatRound(state, moveId, rng = Math.random) {
       const shock = rc.electro && c.round % 3 === 0 ? Math.round(4 + pPow / 10) : 0;
       dmg += shock;
       dmg *= pv.dmg;
-      if (c.intent === "guard") dmg /= 2;
+      if (opening) dmg *= 2;
+      const blocked = c.intent === "guard" && heavyMove;
+      const broke = c.intent === "guard" && !heavyMove;
+      if (blocked) { dmg *= 0.25; c.countering = true; }
+      if (broke) { dmg *= 0.75; c.skip = Math.max(c.skip || 0, 1); c.open = 1; }
+      const interrupt = c.intent === "charge" && heavyMove;
+      if (interrupt) { c.interrupted = true; c.open = 1; }
       dmg = Math.round(dmg);
       c.oppHp = Math.max(0, c.oppHp - dmg);
-      log.push(`${crit ? "CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!${conquerorCoat(pl) > 1 ? " Black lightning crackles around the blow — it's coated in Conqueror's Haki." : ""}${shock ? ` Electro crackles through it (+${shock}).` : ""}${will ? " Your will refuses to break." : ""}`);
+      log.push(`${crit ? "CRITICAL! " : ""}${move.label} lands for ${dmg} damage${blocked ? " — but they BLOCK it and counter" : broke ? " — GUARD BROKEN, they're staggered" : opening ? " into the opening" : ""}!${interrupt ? ` You break their focus — ${c.signature} fizzles!` : ""}${conquerorCoat(pl) > 1 ? " Black lightning crackles around the blow — it's coated in Conqueror's Haki." : ""}${shock ? ` Electro crackles through it (+${shock}).` : ""}${will ? " Your will refuses to break." : ""}`);
       for (const [kind, chance] of pv.onHit) if (c.oppHp > 0 && rng() < chance) applyStatus(c, kind, dmg, pl, pPow, log);
     } else {
       log.push(`${move.label} misses — ${c.opponent} is too quick.`);
     }
   }
+
+  // Repeating an attack lets the foe read it; anything else resets the count.
+  const attacked = moveId === "strike" || moveId === "conqueror" || !!tech;
+  c.streak = attacked && moveId === c.lastMove ? (c.streak || 1) + 1 : attacked ? 1 : 0;
+  c.lastMove = attacked ? moveId : "";
 
   // Burns and poison eat at the foe every round.
   if (!c.over && c.dot?.rounds > 0 && c.oppHp > 0) {
@@ -341,11 +369,14 @@ export function combatRound(state, moveId, rng = Math.random) {
     const dodge = c.foresight > 0 ? 6 : 0;
     const guard = moveId === "defend";
     const diff = difficultyOf(s);
-    const intent = c.skip > 0 ? "skip" : c.intent || "attack";
+    const counter = !!c.countering;
+    c.countering = false;
+    let intent = c.skip > 0 ? "skip" : c.intent || "attack";
+    if (intent === "read" || (intent === "guard" && counter)) intent = "attack"; // they strike back
     const heavy = intent === "unleash";
     const roll = d20(rng);
     const rage = c.enraged || 0;
-    const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0) + rage * 2;
+    const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0) + rage * 2 + (counter ? 4 : 0);
     const squadUp = (c.squad || []).filter((m) => m.hp > 0);
     const target = intent !== "charge" && intent !== "guard" && intent !== "skip" && squadUp.length && rng() < 0.3 ? squadUp[Math.floor(rng() * squadUp.length)] : null;
     const race = RACE_COMBAT[pl.race] || {};
@@ -367,8 +398,8 @@ export function combatRound(state, moveId, rng = Math.random) {
     } else if (untouchable) {
       log.push(futureSight ? `You see the future — ${c.opponent} can't touch you.` : `Your Observation Haki reads every move — ${c.opponent} can't touch you.`);
     } else if (roll !== 1 && (roll === 20 || atk >= def)) {
-      let dmg = enemyBase(c.oppPower) * diff.enemyDmg * (heavy ? 2 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage) * gapScale(c.oppPower - pPow) * ENEMY_DMG;
-      if (guard) dmg *= heavy ? 0.25 : 0.5;
+      let dmg = enemyBase(c.oppPower) * diff.enemyDmg * (heavy ? UNLEASH : 1) * (counter ? 1.6 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage) * gapScale(c.oppPower - pPow) * ENEMY_DMG;
+      if (guard) dmg *= heavy ? 0.2 : 0.5;
       dmg *= statEffects(pl).taken * (race.taken || 1);
       const burning = race.flames && pl.hp > pl.maxHp / 2;
       if (burning) dmg *= 0.7;
@@ -383,7 +414,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       pl.hp = Math.max(0, pl.hp - dmg);
       if (dmg > 0 && pv.reflect) { const back = Math.max(1, Math.round(dmg * pv.reflect)); c.oppHp = Math.max(1, c.oppHp - back); note = `You send ${back} back at ${c.opponent}!`; }
       if (race.flames && !burning && !c.flamesOut) { c.flamesOut = true; log.push("Your back-flames gutter out — you're no longer shielded by them."); }
-      if (dmg > 0) log.push(`${roll === 20 ? "CRITICAL! " : ""}${heavy ? `${c.opponent} unleashes ${c.signature}` : `${c.opponent} hits you`} for ${dmg}${guard && heavy ? " (you braced for it)" : ""}!${r < 1 && r > 0 ? " Your body takes the edge off it." : r > 1 ? " It hits your weak spot!" : ""}`);
+      if (dmg > 0) log.push(`${roll === 20 ? "CRITICAL! " : ""}${heavy ? `${c.opponent} unleashes ${c.signature}` : counter ? `${c.opponent} counters you` : `${c.opponent} hits you`} for ${dmg}${guard && heavy ? " (you braced for it)" : ""}!${r < 1 && r > 0 ? " Your body takes the edge off it." : r > 1 ? " It hits your weak spot!" : ""}`);
       if (note) log.push(note);
     } else {
       log.push(heavy ? `${c.signature} misses you by a hair!` : dodge || obs ? `You see it coming and slip past ${c.opponent}'s attack.` : `You dodge ${c.opponent}'s attack.`);

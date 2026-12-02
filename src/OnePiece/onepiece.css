@@ -280,8 +280,8 @@
 @keyframes op-fall { from { transform: none; filter: none; } }
 @keyframes op-run { from { transform: none; opacity: 1; } }
 @keyframes op-bob { 50% { transform: translateY(-2px); } }
-@keyframes op-lunge-r { 40% { transform: translateX(46px); } }
-@keyframes op-lunge-l { 40% { transform: translateX(-46px); } }
+@keyframes op-lunge-r { 18% { transform: translateX(-10px) scaleX(.9); } 38%, 52% { transform: translateX(46px); } }
+@keyframes op-lunge-l { 18% { transform: translateX(10px) scaleX(.9); } 38%, 52% { transform: translateX(-46px); } }
 @keyframes op-hit { 0%, 50% { filter: brightness(3); transform: translateX(-3px); } 25%, 75% { filter: none; transform: translateX(3px); } }
 @keyframes op-float { 0% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -28px); } }
 @media (prefers-reduced-motion: reduce) {
@@ -514,7 +514,8 @@ svg.op-zoom-fill { height: auto; }
 .op-title { gap: 0.9rem; padding-top: 1rem; }
 .op-hero { position: relative; width: min(420px, 100%); height: 190px; border-radius: 14px; overflow: hidden; border: 3px solid #6b4423; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   background: linear-gradient(#ff8c42 0%, #ffb35c 35%, #ffd98a 58%, #2b7ea1 58%, #135a7a 100%); }
-.op-hero-sun { position: absolute; left: 50%; top: 58%; width: 120px; height: 120px; margin-left: -60px; margin-top: -60px; border-radius: 50%; background: radial-gradient(#fff4c2, #ffcf5c 60%, rgba(255, 180, 60, 0) 72%); }
+.op-hero-sun { position: absolute; left: 50%; top: 58%; width: 120px; height: 120px; margin-left: -60px; margin-top: -60px; border-radius: 50%; background: radial-gradient(#fff4c2, #ffcf5c 60%, rgba(255, 180, 60, 0) 72%);
+  clip-path: inset(0 0 50% 0); } /* centred on the horizon: the sea hides its lower half */
 .op-hero-ship { position: absolute; left: 50%; bottom: 22px; width: 150px; margin-left: -75px; animation: op-hero-bob 3.6s ease-in-out infinite; transform-origin: 50% 80%; }
 .op-hero-sea { position: absolute; left: 0; bottom: 0; height: 48px; width: 200%;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='48'%3E%3Cpath d='M0 14 Q15 4 30 14 T60 14 T90 14 T120 14 V48 H0Z' fill='%231d6f93'/%3E%3Cpath d='M0 28 Q15 20 30 28 T60 28 T90 28 T120 28 V48 H0Z' fill='%230d4a68'/%3E%3C/svg%3E") repeat-x bottom / 120px 48px;
@@ -743,3 +744,21 @@ img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(c
 .op-root .op-file { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0.3rem 0.7rem; cursor: pointer; border: 1px solid var(--op-line); border-radius: 6px; overflow-wrap: anywhere; }
 .op-root .op-file:focus-within { outline: 2px solid var(--op-gold); }
 .op-sr { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+
+/* Fight feel: knockback on the struck foe, timed to the lunge's contact; intent stances. */
+.op-knock { animation: op-knock .5s cubic-bezier(.2, .8, .3, 1) .17s; }
+.op-knock-big { animation-name: op-knock-big; }
+@keyframes op-knock { 0%, 12% { transform: none; } 35% { transform: translateX(14px); } }
+@keyframes op-knock-big { 0%, 16% { transform: none; } 40% { transform: translateX(26px) rotate(6deg); } }
+.op-st-guard > div { filter: drop-shadow(0 0 2px #7ad7ff) drop-shadow(0 0 4px #2a7fff); }
+.op-st-charge > div:not(.op-hit) { animation: op-charge .6s ease-in-out infinite alternate; }
+.op-st-unleash > div:not(.op-hit) { animation: op-charge .25s ease-in-out infinite alternate, op-tremble .12s steps(2) infinite; }
+.op-st-read > div { filter: drop-shadow(0 0 3px #ffd166); }
+.op-st-open > div:not(.op-hit) { filter: grayscale(.4) brightness(1.15); animation: op-tremble .4s steps(2) infinite; }
+@keyframes op-charge { from { filter: drop-shadow(0 0 1px #e63946); } to { filter: drop-shadow(0 0 6px #e63946) drop-shadow(0 0 2px #ffb347); } }
+@keyframes op-tremble { 50% { transform: translateX(1px); } }
+.op-tag { position: absolute; top: -24px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: bold .85rem Georgia, serif; color: #ffe36e; text-shadow: 2px 2px 0 #000; animation: op-float 1s ease-out .2s both; z-index: 6; pointer-events: none; }
+.op-tag-block { color: #9fd8ff; }
+.op-tag.op-late { animation-delay: .6s; }
+@media (prefers-reduced-motion: reduce) { .op-knock, .op-knock-big, .op-st-charge > div, .op-st-unleash > div, .op-st-open > div { animation: none; } .op-tag { animation: none; } }
+.op-root .op-next-song { margin-left: auto; min-width: 36px; min-height: 36px; }
