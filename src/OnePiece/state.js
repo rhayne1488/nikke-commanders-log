@@ -6,7 +6,7 @@ import { cleanLook } from "./sprites.js";
 import { castIn, speakersIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, LEGACY_PERKS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ROAMERS, FRUIT_MOTIVES, ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_MEMBERS, WG_SIDE, seaFoes, LOOT,
+  ROAMERS, FRUIT_MOTIVES, TIES, ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_MEMBERS, WG_SIDE, seaFoes, LOOT,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -448,6 +448,8 @@ export function migrate(raw) {
   if (!Array.isArray(s.pins)) s.pins = [];
   s.turns = num(s.turns);
   s.undos = num(s.undos);
+  // Ties already true in an older save count as done, so only new deeds ripple.
+  if (!Array.isArray(s.tiesDone)) s.tiesDone = TIES.filter((t) => tieHappened(s, t)).map(tieKey);
   s.slotId = typeof s.slotId === "string" ? s.slotId : "";
   tidyFruits(s.player);
   // A captive who later joined your crew isn't a prisoner any more.
@@ -814,6 +816,8 @@ export function applyResult(state, result, actionText) {
   s.options = strList(result.options).slice(0, 4);
   if (result.journal) s.journal = [...s.journal, { day: s.day, text: String(result.journal).slice(0, 240) }].slice(-MAX_JOURNAL);
   notes.push(...keepVows(s));
+  const ripples = applyTies(s);
+  if (ripples.length) notes.push(`_**Word spreads:** ${ripples.join("; ")}._`);
   s.turns += 1;
   s.gameOver = s.gameOver || result.game_over === true;
   if (s.pendingDeath) { s.gameOver = true; delete s.pendingDeath; }
@@ -2422,4 +2426,42 @@ export function roamWeek(s, rng = Math.random) {
     moved.push({ name: r.lead, to });
   }
   return moved;
+}
+
+// ── Ties: what you do ripples out to everyone connected to it, wherever they are (see TIES). ──
+const tieKey = (t) => `${t.beat ? `beat:${t.beat}` : t.beatFaction ? `beatf:${t.beatFaction}` : t.claim ? `claim:${t.claim}` : `rub:${t.rubbing}`}:${t.react.map((r) => r[0]).join(",")}`;
+// You beat someone: a fight you won, a defeat the story recorded, or they're your captive or dead by your hand.
+const beatenByYou = (s, name) => (s.beatenFoes || []).includes(name) || s.deeds.some((d) => d.kind === "defeated" && d.targets.includes(name))
+  || (["captured", "dead"].includes(s.fates[name]?.status) && s.fates[name].by !== "story");
+function tieHappened(s, t) {
+  if (!t.eras.includes(s.era)) return false;
+  if (t.beat) return beatenByYou(s, t.beat);
+  if (t.beatFaction) return (s.beatenFoes || []).some((n) => findCharacter(n, s.era)?.faction === t.beatFaction);
+  if (t.claim) return controlOf(s, t.claim) === "own";
+  return !!(s.poneglyphRubbings[t.rubbing] || s.poneglyphs[t.rubbing]);
+}
+// Applies every tie that has just happened (once each). Returns lines for the story. Mutates s.
+export function applyTies(s) {
+  s.tiesDone ||= [];
+  const lines = [];
+  for (const t of TIES) {
+    const key = tieKey(t);
+    if (s.tiesDone.includes(key) || !tieHappened(s, t)) continue;
+    s.tiesDone.push(key);
+    for (const [who, change, why] of t.react) {
+      if (who.startsWith("faction:")) {
+        const f = who.slice(8);
+        s.factions[f] = clamp((s.factions[f] || 0) + change, -100, 100);
+        lines.push(`the ${FACTIONS[f]?.name || f} ${change < 0 ? "turn against you" : "warm to you"} — ${why}`);
+        continue;
+      }
+      const c = findCharacter(who, s.era);
+      if (!c || who === s.player.name || s.crew.some((m) => m.name === who) || whereOf(s, c) === "deceased") continue;
+      const prev = s.relations[who] || { attitude: 0, note: "", bond: "" };
+      s.relations[who] = { ...prev, attitude: clamp(prev.attitude + change, -100, 100), note: why.replace(/ \([^)]*arc\)$/, "").slice(0, 100) };
+      s.factions[c.faction] = clamp((s.factions[c.faction] || 0) + Math.trunc(change / 4), -100, 100);
+      lines.push(`${who} ${change < 0 ? "turns against you" : "warms to you"} — ${why}`);
+    }
+  }
+  return lines;
 }

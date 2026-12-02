@@ -690,3 +690,47 @@ export const FRUIT_MOTIVES = {
   cp: "for the World Government, which secures dangerous fruits before pirates get them",
   beasts: "for Kaido's army of Devil Fruit users",
 };
+
+// ── Ties: who else cares when you beat someone, take an island or copy a Road Poneglyph. ──
+// Canon relationships only (the arc is noted so each can be checked on the wiki), and only in the eras the
+// tie existed. react: [name or "faction:id", attitude change, why]. Each tie fires once per game.
+const LATER = ["romance", "timeskip", "present"]; // from Romance Dawn on
+export const TIES = [
+  { beat: "Donquixote Doflamingo", eras: ["romance", "timeskip"], react: [["Kaido", -25, "Doflamingo's SMILE trade supplied his army of Gifters (Dressrosa/Wano arcs)"]] },
+  { beat: "Donquixote Doflamingo", eras: LATER, react: [
+    ["Trafalgar D. Water Law", 25, "Doflamingo killed Corazon, the man who saved Law's life (Dressrosa arc)"],
+    ["Riku Dold III", 25, "Doflamingo stole his throne and Dressrosa (Dressrosa arc)"], ["Viola", 25, "Doflamingo usurped her father's kingdom (Dressrosa arc)"],
+    ["Rebecca", 20, "Doflamingo's regime turned her father into a toy (Dressrosa arc)"], ["Kyros", 25, "Doflamingo's men erased him from memory as a toy (Dressrosa arc)"],
+    ["Trebol", -30, "Doflamingo is the Young Master he served from the start"], ["Diamante", -30, "Doflamingo is his Young Master"],
+    ["Pica", -30, "Doflamingo is his Young Master"], ["Sugar", -30, "Doflamingo is her Young Master"]] },
+  { beat: "Caesar Clown", eras: ["romance", "timeskip"], react: [["Donquixote Doflamingo", -20, "Caesar made the SAD that his SMILE business runs on (Punk Hazard arc)"]] },
+  { beat: "Kaido", eras: LATER, react: [
+    ["Kozuki Momonosuke", 30, "Kaido helped Orochi destroy the Kozuki and occupy Wano (Wano arc)"], ["Kozuki Hiyori", 25, "Kaido's rule cost her family everything (Wano arc)"],
+    ["Kin'emon", 25, "Kaido defeated his lord Kozuki Oden, who was then executed (Wano arc)"], ["Yamato", 25, "Yamato wants Wano freed from their father (Wano arc)"]] },
+  { beat: "Kurozumi Orochi", eras: ["romance", "timeskip"], react: [
+    ["Kozuki Momonosuke", 30, "Orochi had Oden boiled alive and seized Wano (Wano arc)"], ["Kozuki Hiyori", 30, "Orochi had her father executed (Wano arc)"],
+    ["Kin'emon", 30, "Orochi had his lord Oden executed (Wano arc)"]] },
+  { beat: "Jack", eras: LATER, react: [["Inuarashi", 20, "Jack ravaged Zou with poison gas (Zou arc)"], ["Nekomamushi", 20, "Jack ravaged Zou with poison gas (Zou arc)"]] },
+  { beat: "Charlotte Linlin", eras: LATER, react: [["Capone Bege", 15, "he plotted to assassinate Big Mom at her Tea Party (Whole Cake Island arc)"], ["faction:bigmom", -25, "she is their mother and Emperor"]] },
+  { beat: "Crocodile", eras: LATER, react: [["Nefertari Vivi", 25, "Crocodile's Baroque Works plotted to take Alabasta (Alabasta arc)"], ["Nefertari Cobra", 25, "Crocodile framed him and tried to take his kingdom (Alabasta arc)"]] },
+  { beat: "Arlong", eras: LATER, react: [["Nami", 35, "Arlong ruled her village and forced her to draw maps for years (Arlong Park arc)"], ["Nojiko", 30, "Arlong killed Bell-mère, her mother (Arlong Park arc)"], ["Genzo", 30, "Arlong ruled Cocoyasi Village for eight years (Arlong Park arc)"]] },
+  { beat: "Hody Jones", eras: ["timeskip", "present"], react: [["Neptune", 20, "Hody tried to overthrow his kingdom and kill his family (Fish-Man Island arc)"], ["Shirahoshi", 20, "Hody murdered her mother, Queen Otohime (Fish-Man Island arc)"], ["Fukaboshi", 25, "Hody murdered his mother, Queen Otohime (Fish-Man Island arc)"]] },
+  { beat: "Enel", eras: LATER, react: [["Gan Fall", 20, "Enel overthrew him as God of Skypiea (Skypiea arc)"], ["Wyper", 15, "Enel tried to destroy Skypiea (Skypiea arc)"], ["Conis", 20, "Enel terrorized Angel Island (Skypiea arc)"]] },
+  { beat: "Wapol", eras: LATER, react: [["Dalton", 20, "Wapol's tyranny ruined Drum Kingdom (Drum Island arc)"], ["Dr. Kureha", 15, "Wapol hoarded the kingdom's doctors (Drum Island arc)"]] },
+  { beat: "Rob Lucci", eras: LATER, react: [["Iceburg", 15, "Lucci posed as his shipwright and tried to kill him (Water 7 arc)"]] },
+  { beat: "Spandam", eras: LATER, react: [["Franky", 25, "Spandam had Franky's mentor Tom arrested and sentenced (Water 7 arc)"], ["Iceburg", 15, "Spandam had his master Tom taken away (Water 7 arc)"]] },
+  { beat: "Marshall D. Teach", eras: LATER, react: [["Marco", 25, "Teach murdered their crewmate Thatch (Marineford arc)"], ["Edward Newgate", 20, "Teach murdered Thatch, one of his sons (Marineford arc)"]] },
+  { beat: "Sakazuki", eras: ["timeskip", "present"], react: [["Marco", 20, "Akainu killed Ace at Marineford (Marineford arc)"]] },
+  { beatFaction: "celestial", eras: [...LATER, "roger"], react: [["faction:worldgov", -20, "striking a Celestial Dragon brings an Admiral down on you (Sabaody arc)"]] },
+  // Islands taken over (claimed as your territory).
+  { claim: "fishman", eras: ["timeskip"], react: [["Charlotte Linlin", -25, "Fish-Man Island paid her ten tons of sweets a month for her protection (Fish-Man Island arc)"]] },
+  { claim: "fishman", eras: ["romance"], react: [["Edward Newgate", -15, "Fish-Man Island lived under Whitebeard's flag (Fish-Man Island arc)"]] },
+  { claim: "sabaody", eras: ["romance", "timeskip"], react: [["Donquixote Doflamingo", -15, "he owned the Human Auctioning House on Sabaody (Sabaody arc)"]] },
+  { claim: "punkhazard", eras: ["romance", "timeskip"], react: [["Caesar Clown", -20, "Punk Hazard was his laboratory (Punk Hazard arc)"], ["Donquixote Doflamingo", -15, "his SAD supply was made on Punk Hazard (Punk Hazard arc)"]] },
+  { claim: "dressrosa", eras: ["romance", "timeskip"], react: [["Kaido", -20, "Dressrosa's factory made his SMILE fruits (Dressrosa arc)"]] },
+  { claim: "thriller", eras: ["romance", "timeskip"], react: [["Gecko Moria", -20, "Thriller Bark is his ship (Thriller Bark arc)"]] },
+  { claim: "kuraigana", eras: ["romance", "timeskip"], react: [["Dracule Mihawk", -15, "his castle stands on Kuraigana Island"]] },
+  // Road Poneglyphs copied out of an Emperor's hoard.
+  { rubbing: "wholecake", eras: LATER, react: [["Charlotte Linlin", -20, "she kept that Road Poneglyph in her treasury (Whole Cake Island arc)"]] },
+  { rubbing: "onigashima", eras: ["romance", "timeskip"], react: [["Kaido", -20, "he kept that Road Poneglyph on Onigashima (Wano arc)"]] },
+];
