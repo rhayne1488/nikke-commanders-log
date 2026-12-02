@@ -65,3 +65,14 @@ test("the voyage map: where it started, the islands on the way, and how far alon
   assert.equal(v.at, 2, "two legs sailed");
   assert.equal(voyagePath({ ...s, voyage: null }), null);
 });
+
+test("every go-there button sails the first leg of the route", async () => {
+  const { sailOrder } = await import("./state.js");
+  const s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  assert.equal(sailOrder(s, "dawn"), "");
+  assert.equal(sailOrder(s, "shells"), `I set sail for ${LOCATIONS.shells.name}.`);
+  assert.match(sailOrder(s, "newmarineford"), /first leg of the voyage to New Marine HQ \(route: Reverse Mountain → /);
+  const r = applyResult(s, { narration: "x", location: "newmarineford" }, sailOrder(s, "newmarineford"));
+  assert.equal(r.location, "reverse");
+  assert.equal(r.voyage.to, "newmarineford");
+});

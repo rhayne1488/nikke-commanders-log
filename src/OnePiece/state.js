@@ -1361,6 +1361,17 @@ export function voyagePath(s) {
   return { path, at: path.indexOf(s.location) };
 }
 
+// The words for setting sail toward an island, so every "go there" button starts the same voyage
+// (the game sails the first leg and Sail On does the rest). "" if you're already there.
+export function sailOrder(s, to) {
+  const way = route(s.location, to);
+  if (!way.length) return "";
+  const short = (id) => LOCATIONS[id].name.split(" (")[0];
+  return way.length > 1
+    ? `I set sail for ${LOCATIONS[way[0]].name}, the first leg of the voyage to ${LOCATIONS[to].name} (route: ${way.map(short).join(" → ")}).`
+    : `I set sail for ${LOCATIONS[to].name}.`;
+}
+
 // What the route to an island needs that your ship doesn't have.
 export function routeWarnings(s, to) {
   const way = [s.location, ...route(s.location, to)];

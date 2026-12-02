@@ -7,7 +7,7 @@ import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
-import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -244,7 +244,7 @@ export function Quests({ state, setState, act, busy }) {
         <div key={r.fruit} className="op-card">
           <b><Sym name="fruit" /> {r.fruit}{fruitTier(r.fruit) && <> · <span className="op-tier">{fruitTier(r.fruit)} tier</span></>}</b>
           <p className="op-muted">Rumored at {LOCATIONS[r.location]?.name} · heard on day {r.day}{r.seeker && ` · ${r.seeker} is hunting it too`}</p>
-          <button disabled={busy} onClick={() => act(`I go after the rumored ${r.fruit} at ${LOCATIONS[r.location]?.name}${r.seeker ? `, before ${r.seeker} gets it` : ""}.`)}>Hunt It</button>
+          <button disabled={busy} onClick={() => act(`${sailOrder(state, r.location)} I go after the rumored ${r.fruit} at ${LOCATIONS[r.location]?.name}${r.seeker ? `, before ${r.seeker} gets it` : ""}.`.trim())}>Hunt It</button>
         </div>
       )) : <p className="op-muted">No rumors yet. Rumors spread as weeks pass — keep an ear out.</p>}
       </>}
@@ -257,6 +257,7 @@ export function Quests({ state, setState, act, busy }) {
             <b>{r.name}</b>
             <small>{r.loc ? LOCATIONS[r.loc].name : "Location unknown"}{state.poneglyphRubbings?.[r.id] ? " · rubbing, needs a reader" : state.poneglyphs[r.id] ? " · read" : ""}</small>
             <small className="op-stone-note">{r.note}</small>
+            {r.loc && r.loc !== state.location && !state.poneglyphs[r.id] && !state.poneglyphRubbings?.[r.id] && <button className="op-mini" disabled={busy} onClick={() => act(`${sailOrder(state, r.loc)} I'm going after ${r.name}.`)}>Sail There</button>}
           </div>
         ))}
       </div>
@@ -284,7 +285,11 @@ export function Quests({ state, setState, act, busy }) {
               <p className="op-muted">From {q.giver || "someone"} · Reward: {q.reward || "?"}</p>
               {st === "active" && (
                 <div className="op-row op-wrap">
-                  <button disabled={busy} onClick={() => act(`I work on ${q.giver}'s request "${q.title}": ${q.goal}`)}>Work on It</button>
+                  <button disabled={busy} onClick={() => {
+                    // Head to where the giver is, if they're elsewhere (same island the map marks for the quest).
+                    const at = whereOf(state, findCharacter(q.giver, state.era) || { name: q.giver });
+                    act(`${LOCATIONS[at] ? sailOrder(state, at) : ""} I work on ${q.giver}'s request "${q.title}": ${q.goal}`.trim());
+                  }}>Work on It</button>
                   <button disabled={busy} onClick={() => act(`I report back to ${q.giver} about "${q.title}".`)}>Report Back</button>
                   <button disabled={busy} title="Use this if the story already finished it" onClick={() => {
                     if (window.confirm(`Mark "${q.title}" as completed? Use this when the story already finished it.`)) setState(completeQuest(state, q.title));
