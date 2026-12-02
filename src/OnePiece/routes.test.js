@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { LOCATIONS } from "./data/world.js";
+import { applyResult, newGame, route, sendOnTheWay, travelDays } from "./state.js";
+
+test("every island can reach every other along linked legs", () => {
+  const ids = Object.keys(LOCATIONS);
+  for (const a of ids) for (const b of ids) if (a !== b) assert.equal(route(a, b).at(-1), b, `${a} → ${b}`);
+});
+
+test("from the East Blue the New World is several voyages away, through a gateway", () => {
+  const way = route("dawn", "wano");
+  assert.ok(way.length >= 2, way.join(" → "));
+  assert.ok(way.includes("fishman") || way.some((id) => LOCATIONS[id].sea === "calmbelt"), way.join(" → "));
+  assert.ok(travelDays("dawn", "wano") > travelDays("dawn", "shells"));
+  assert.equal(route("dawn", "shells").length, 1, "same sea is one voyage");
+  assert.deepEqual(route("sabaody", "fishman"), ["fishman"]);
+});
+
+test("the narrator can only move you one leg; the leg's days pass", () => {
+  const s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  const r = applyResult(s, { narration: "x", location: "wano", day_advance: 0 }, "I set sail for Wano");
+  const first = route("dawn", "wano")[0];
+  assert.equal(r.location, first);
+  assert.ok(r.day - s.day >= travelDays("dawn", first));
+  assert.match(r.log.map((l) => l.text).join("\n"), /farther than one voyage/);
+});
+
+test("characters take the whole route's time", () => {
+  const s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  sendOnTheWay(s, "Shanks", "wano", "dawn");
+  assert.equal(s.enroute.Shanks.arrive, s.day + travelDays("wano", "dawn"));
+  assert.ok(travelDays("wano", "dawn") >= 10);
+});

@@ -8,6 +8,7 @@ import {
   DEED_KINDS, HAKI_KEYS, RULE_STYLES, ruleOf, territories, rivalEnd, gearDef, dyingList, wgLosses, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   missionOf, whereOf,
   captives,
+  linked,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, applyVoyage, rollEvents } from "./events.js";
 import { knownTechniques } from "./combat.js";
@@ -105,6 +106,7 @@ SHIP: ${state.ship.name ? `"${state.ship.name}", ` : ""}${ship?.name} (hull ${st
 ${missingRoles.length ? `Crew roles still missing: ${missingRoles.join(", ")} (long voyages are dangerous without them).` : ""}
 
 CURRENT LOCATION: ${loc?.name || state.location} (${SEAS[loc?.sea]?.name || ""}) — ${loc?.desc || ""}
+SEA ROUTES: from here the player can sail straight to: ${Object.keys(LOCATIONS).filter((id) => linked(state.location, id)).map((id) => LOCATIONS[id].name.split(" (")[0]).join(", ")}. Anywhere else takes several voyages along a route (Blues → Reverse Mountain → Paradise → Sabaody → dive to Fish-Man Island → New World, or across the Calm Belt); if the player heads farther, narrate only the voyage to the next island on the way and set "location" to it — the game enforces this.
 Ruled by: ${rulerName(state, state.location)}. Nearby rulers: ${Object.keys(LOCATIONS).filter((id) => LOCATIONS[id].sea === loc?.sea && id !== state.location).slice(0, 8).map((id) => `${LOCATIONS[id].name.split(" (")[0]}: ${rulerName(state, id)}`).join("; ")}
 Canon characters here now:
 ${locals.map(describeChar).join("\n") || "- (no major named characters; minor locals, Marines or pirates may appear)"}

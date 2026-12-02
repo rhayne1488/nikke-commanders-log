@@ -21,7 +21,7 @@ import { Checkpoints, Epilogue, HallOfLegends, Medal, Recap } from "./legends.js
 import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, recordRun } from "./legacy.js";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
-  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit,
+  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays,
   answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
@@ -1017,7 +1017,13 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
       <p>{sel.desc}</p>
       <p className="op-muted"><small>Ruled by {controlOf(state, sel.id) === null ? "nobody" : controlOf(state, sel.id) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, sel.id)]?.name}</small></p>
       <p className="op-muted">{rosterFor(state.era).filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
-      {sel.id !== state.location ? <button className="op-primary op-sail" disabled={busy} onClick={() => { setChartBig(false); stage(`I set sail for ${sel.name}.`); }}><Sym name="wheel" /> Set Sail for {sel.name.split(" (")[0]}</button>
+      {sel.id !== state.location && <p className="op-muted"><small>Route: {route(state.location, sel.id).map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")} · about {travelDays(state.location, sel.id)} days</small></p>}
+      {sel.id !== state.location ? <button className="op-primary op-sail" disabled={busy} onClick={() => {
+        const way = route(state.location, sel.id);
+        const hop = LOCATIONS[way[0]];
+        setChartBig(false);
+        stage(way.length > 1 ? `I set sail for ${hop.name}, the first leg of the voyage to ${sel.name} (route: ${way.map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")}).` : `I set sail for ${sel.name}.`);
+      }}><Sym name="wheel" /> Set Sail for {sel.name.split(" (")[0]}{route(state.location, sel.id).length > 1 && ` (via ${LOCATIONS[route(state.location, sel.id)[0]].name.split(" (")[0]})`}</button>
         : <p className="op-good"><Sym name="logpose" /> You are here.</p>}
     </div>
   );

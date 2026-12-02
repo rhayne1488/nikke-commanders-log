@@ -550,8 +550,15 @@ export function applyResult(state, result, actionText) {
   const narration = String(result?.narration || "").trim() || "_The sea is quiet…_";
 
   // Laugh Tale can only be reached with all four Road Poneglyphs.
-  if (result.location && LOCATIONS[result.location] && (result.location !== "laughtale" || allPoneglyphs(s))) s.location = result.location;
-  s.day += clamp(Math.round(num(result.day_advance)), 0, 60);
+  // You sail one leg at a time: heading farther only takes you to the next island on the route, and the leg takes its days.
+  let leg = 0, farther = null;
+  if (result.location && LOCATIONS[result.location] && result.location !== s.location && (result.location !== "laughtale" || allPoneglyphs(s))) {
+    const way = route(s.location, result.location);
+    leg = legDays(s.location, way[0]);
+    if (way.length > 1) farther = way;
+    s.location = way[0];
+  }
+  s.day += Math.max(leg, clamp(Math.round(num(result.day_advance)), 0, 60));
   issuePendingBounty(s);
   if (s.bountyNews && (s.day - s.bountyNews.day >= BOUNTY_NEWS_DAYS || /news ?paper|news coo|economy news/i.test(String(actionText || "")))) s.bountyNews = null;
   p.hp = clamp(p.hp + Math.round(num(result.hp_change)), 0, p.maxHp);
@@ -575,6 +582,7 @@ export function applyResult(state, result, actionText) {
   }
   if (str(result.epithet, 60)) p.epithet = str(result.epithet, 60);
   const notes = []; // game-decided outcomes, shown right after this turn's narration
+  if (farther) notes.push(`_⛵ ${LOCATIONS[farther.at(-1)].name} is farther than one voyage. The route: ${farther.map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")}. You've made it to **${LOCATIONS[s.location].name.split(" (")[0]}**; set sail again to go on._`);
   const ate = str(result.devil_fruit, 80);
   if (ate && ate !== p.fruit && !p.extraFruits.includes(ate)) {
     const outcome = eatInto(s, ate);
@@ -1271,13 +1279,49 @@ export function winOverCaptive(state, name, rng = Math.random) {
   return { state: r.state, summary };
 }
 
-// ── Travel time between islands (chart distance; crossing the Red Line adds days). ──
-export function travelDays(from, to) {
+// ── Sea routes. Islands in the same sea are one leg apart; seas only meet at gateways: the Blues reach the Grand
+// Line over Reverse Mountain (to Twin Cape) or across the Calm Belt; the New World is reached by diving from
+// Sabaody to Fish-Man Island or across the Calm Belt.
+// A gateway end is an island id or a whole sea.
+const BLUES = ["east", "north", "west", "south"];
+const GATES = [
+  ...BLUES.map((sea) => ["reverse", sea]), ["reverse", "twincape"], ["skypiea", "jaya"],
+  ["sabaody", "fishman"], ["sabaody", "maryGeoise"], ["fishman", "newworld"],
+  ...[...BLUES, "paradise", "newworld"].map((sea) => ["calmbelt", sea]),
+];
+const fits = (id, end) => id === end || LOCATIONS[id].sea === end;
+export const linked = (a, b) => a !== b && ((LOCATIONS[a].sea === LOCATIONS[b].sea && LOCATIONS[a].sea !== "redline")
+  || GATES.some(([x, y]) => (fits(a, x) && fits(b, y)) || (fits(a, y) && fits(b, x))));
+// One leg's days: chart distance (the chart wraps east-west around the Red Line); entering or leaving the New World
+// or the Calm Belt adds days.
+export function legDays(from, to) {
   const a = LOCATIONS[from];
   const b = LOCATIONS[to];
-  if (!a || !b || from === to) return 0;
+  const dx = Math.abs(a.x - b.x);
   const redLine = (a.sea === "newworld") !== (b.sea === "newworld") ? 4 : 0;
-  return Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 70)) + redLine;
+  const calm = a.sea !== b.sea && [a.sea, b.sea].includes("calmbelt") ? 6 : 0; // windless: you row past the Sea Kings
+  return Math.max(1, Math.ceil(Math.hypot(Math.min(dx, 1000 - dx), a.y - b.y) / 70)) + redLine + calm;
+}
+// The quickest way from one island to another: the islands you pass, ending at `to` ([] if you're there).
+export function route(from, to) {
+  if (!LOCATIONS[from] || !LOCATIONS[to] || from === to) return [];
+  const ids = Object.keys(LOCATIONS);
+  const dist = { [from]: 0 }, prev = {}, done = new Set();
+  for (;;) {
+    const u = ids.filter((i) => !done.has(i) && i in dist).sort((a, b) => dist[a] - dist[b])[0];
+    if (!u || u === to) break;
+    done.add(u);
+    for (const v of ids) if (!done.has(v) && linked(u, v) && dist[u] + legDays(u, v) < (dist[v] ?? Infinity)) { dist[v] = dist[u] + legDays(u, v); prev[v] = u; }
+  }
+  const path = [];
+  for (let at = to; at && at !== from; at = prev[at]) path.unshift(at);
+  return path[0] && prev[path[0]] === from ? path : [to];
+}
+// Travel time between islands: the sum of every leg on the route.
+export function travelDays(from, to) {
+  if (!LOCATIONS[from] || !LOCATIONS[to] || from === to) return 0;
+  let at = from;
+  return route(from, to).reduce((sum, next) => { const d = legDays(at, next); at = next; return sum + d; }, 0);
 }
 
 // Puts a character on the way to an island; they arrive after the travel days. Mutates s.

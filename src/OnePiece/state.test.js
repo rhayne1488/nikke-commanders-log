@@ -154,7 +154,7 @@ test("Laugh Tale needs all four Road Poneglyphs AND someone who can read them", 
   assert.equal(applyResult(all, { narration: "x", location: "laughtale" }, "a").location, s.location);
   const robin = applyResult({ ...all, location: "alabasta" }, { narration: "x", crew_join: [{ name: "Nico Robin" }] }, "a");
   assert.equal(Object.keys(robin.poneglyphRubbings).length, 0, "Robin reads them");
-  assert.equal(applyResult(robin, { narration: "x", location: "laughtale" }, "a").location, "laughtale");
+  assert.equal(applyResult({ ...robin, location: "lodestar" }, { narration: "x", location: "laughtale" }, "a").location, "laughtale");
 });
 
 test("training XP levels Haki; conqueror needs awakening", () => {
@@ -421,7 +421,7 @@ test("AI can change the ship type; unknown types are ignored", () => {
 test("a turn that failed to parse can be applied later, in place", async () => {
   const { applyMissedTurn } = await import("./events.js");
   let s = newGame(randomCharacter());
-  s = { ...s, log: [{ role: "gm", text: "Start." }, { role: "player", text: "Buy a ship" }, { role: "gm", text: "{ raw json }" }, { role: "player", text: "Look around" }, { role: "gm", text: "Later." }] };
+  s = { ...s, location: "dawn", log: [{ role: "gm", text: "Start." }, { role: "player", text: "Buy a ship" }, { role: "gm", text: "{ raw json }" }, { role: "player", text: "Look around" }, { role: "gm", text: "Later." }] };
   const fixed = applyMissedTurn(s, 2, { narration: "Paulie sells you a caravel.", ship_type: "caravel", location: "shells", berries_change: -50 });
   assert.deepEqual(fixed.log.filter((e) => e.role !== "scene").map((e) => e.text), ["Start.", "Buy a ship", "Paulie sells you a caravel.", "Look around", "Later."]);
   assert.equal(fixed.ship.type, "caravel");
@@ -499,7 +499,7 @@ test("levels: XP only from achievements, stat points on level-up, Haki capped by
   const spent = spendStatPoint(lv, "strength");
   assert.equal(spent.player.stats.strength, lv.player.stats.strength + 1);
   assert.equal(spent.player.statPoints, lv.player.statPoints - 1); // a harsh starting sea gives a few extra
-  assert.equal(spendStatPoint(spent, "strength").player.stats.strength, spent.player.stats.strength, "no points left");
+  assert.equal(spendStatPoint({ ...spent, player: { ...spent.player, statPoints: 0 } }, "strength").player.stats.strength, spent.player.stats.strength, "no points left");
   // Beating a stronger foe teaches more than beating a weaker one.
   const win = (power) => {
     let c = startCombat(s, { name: "Foe", power });
@@ -1038,7 +1038,7 @@ test("titles: beat an Emperor to take their seat; Marines take Admiral seats; Wa
   const stripped = win({ ...rookieEra, location: "alabasta", player: { ...rookieEra.player, haki: { armament: 1, observation: 0, conqueror: 0 } } }, "Crocodile", 78); // he is a Logia
   assert.ok(!stripped.seats.warlord.includes("Crocodile"));
   // Reaching Laugh Tale makes you Pirate King.
-  const king = applyResult({ ...pirate, poneglyphs: { zou: true, wholecake: true, onigashima: true, fourth: true } }, { narration: "x", location: "laughtale" }, "a");
+  const king = applyResult({ ...pirate, location: "lodestar", poneglyphs: { zou: true, wholecake: true, onigashima: true, fourth: true } }, { narration: "x", location: "laughtale" }, "a");
   assert.ok(titlesOf(king).includes("pirateKing"));
 });
 
