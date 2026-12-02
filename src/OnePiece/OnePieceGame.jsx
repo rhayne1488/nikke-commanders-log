@@ -17,10 +17,12 @@ import { castIn, splitBeats } from "./story.js";
 import { LOOK, SHIP_H, SHIP_W, cleanLook, shipPaths } from "./sprites.js";
 import { KIT, KIT_OUTFITS, KIT_TO_SPRITE, kitBody, kitHairFor, kitOutfitFor } from "./portraitKit.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, SoundSettings, Territory, Training, berries, downloadPoster } from "./panels.jsx";
+import { Checkpoints, Epilogue, HallOfLegends, Medal, Recap } from "./legends.jsx";
+import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, recordRun } from "./legacy.js";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -190,7 +192,14 @@ function LookPicker({ person, onChange }) {
 }
 
 function Creator({ onStart, onBack }) {
-  const [form, setForm] = useState(() => ({ ...randomCharacter(), name: "" }));
+  const [hall] = useState(() => readHall());
+  // Randomize never lands on a background that isn't unlocked yet.
+  const fresh = () => { const c = randomCharacter(); return lockedBackground(c.affiliation, hall) ? { ...c, affiliation: AFFILIATIONS[0] } : c; };
+  const [form, setForm] = useState(() => ({ ...fresh(), name: "" }));
+  const toggle = (key, id) => (e) => setForm((f) => (key === "perks"
+    ? { ...f, perks: e.target.checked ? [...(f.perks || []), id] : (f.perks || []).filter((x) => x !== id) }
+    : { ...f, vows: { ...f.vows, [id]: e.target.checked } }));
+  const perks = perksFor(hall);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const stats = computeStats(form.race, form.style, form.base);
   const mode = fruitMode(form.fruit);
@@ -216,13 +225,16 @@ function Creator({ onStart, onBack }) {
           setForm((f) => ({ ...f, origin, start: isles[Math.floor(Math.random() * isles.length)] }));
         }}>{ORIGINS.map((o) => <option key={o} value={o}>{o === "fishman" ? "Fish-Man Island" : SEAS[o].name}</option>)}</select></label>
         <label>Starting Island<select value={form.start} onChange={set("start")}>{islandsFor(form.origin).map((id) => <option key={id} value={id}>{LOCATIONS[id].name}</option>)}</select></label>
-        <label>Background<select value={form.affiliation} onChange={set("affiliation")}>{AFFILIATIONS.map((a) => <option key={a}>{a}</option>)}</select>
+        <label>Background<select value={form.vows?.marine ? "Marine Recruit" : form.affiliation} disabled={!!form.vows?.marine} onChange={set("affiliation")}>{AFFILIATIONS.map((a) => {
+          const lock = lockedBackground(a, hall);
+          return <option key={a} value={a} disabled={lock}>{lock ? `🔒 ${a} — unlock: ${featName(BACKGROUNDS[a].unlock)}` : a}</option>;
+        })}</select>
           {BACKGROUNDS[form.affiliation] && <small className="op-muted">{BACKGROUNDS[form.affiliation].desc}{BACKGROUNDS[form.affiliation].loc ? ` You start at ${LOCATIONS[BACKGROUNDS[form.affiliation].loc].name}.` : ""}</small>}</label>
         <label>Fighting Style<select value={form.style} onChange={set("style")}>{STYLES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label className="op-wide">Dream<input name="op-dream" autoComplete="off" list="op-dreams" value={form.dream} onChange={set("dream")} /></label>
         <datalist id="op-dreams">{DREAMS.map((d) => <option key={d} value={d} />)}</datalist>
         <label>Devil Fruit
-          <select value={mode} onChange={setFruitMode}>
+          <select value={form.vows?.nofruit ? "none" : mode} disabled={!!form.vows?.nofruit} onChange={setFruitMode}>
             <option value="none">None (can swim)</option>
             <option value="random">Random original fruit</option>
             <option value="custom">Custom fruit…</option>
@@ -231,12 +243,22 @@ function Creator({ onStart, onBack }) {
             </optgroup>
           </select>
         </label>
-        {form.fruit && !canon && <label>Fruit Name<input name="op-fruit" autoComplete="off" value={form.fruit} onChange={set("fruit")} /></label>}
+        {form.fruit && !canon && !form.vows?.nofruit && <label>Fruit Name<input name="op-fruit" autoComplete="off" value={form.fruit} onChange={set("fruit")} /></label>}
         <label className="op-wide">Era<select value={form.era} onChange={set("era")}>{ERAS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select></label>
         <label className="op-wide">Difficulty<select value={form.difficulty || "normal"} onChange={set("difficulty")}>{DIFFICULTIES.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</select>
           <small className="op-muted">{DIFFICULTIES.find((d) => d.id === (form.difficulty || "normal")).desc}</small></label>
         <label className="op-check op-wide"><input type="checkbox" checked={!!form.bornConqueror} onChange={(e) => setForm((f) => ({ ...f, bornConqueror: e.target.checked }))} /> Born with Conqueror's Haki <small className="op-muted">(awakened from the start; otherwise a hidden 1-in-10 chance you find out by training or near death)</small></label>
         <label className="op-check op-wide"><input type="checkbox" checked={!!form.twoFruits} onChange={(e) => setForm((f) => ({ ...f, twoFruits: e.target.checked }))} /> A body that can hold two Devil Fruits <small className="op-muted">(like Blackbeard; otherwise a hidden 1-in-20 chance, and a second fruit kills a normal body)</small></label>
+        <fieldset className="op-wide op-vows">
+          <legend>Vows <small className="op-muted">(challenges: feats earned while you keep them turn gold in the Hall of Legends)</small></legend>
+          {VOWS.map((v) => <label key={v.id} className="op-check"><input type="checkbox" checked={!!form.vows?.[v.id]} onChange={toggle("vows", v.id)} /> {v.name} <small className="op-muted">{v.desc}</small></label>)}
+        </fieldset>
+        {perks.length > 0 && (
+          <fieldset className="op-wide op-vows">
+            <legend>Legacy head starts <small className="op-muted">(unlocked by feats in earlier games)</small></legend>
+            {perks.map((x) => <label key={x.id} className="op-check"><input type="checkbox" checked={!!form.perks?.includes(x.id)} onChange={toggle("perks", x.id)} /> {x.name} <small className="op-muted">{x.desc}</small></label>)}
+          </fieldset>
+        )}
       </div>
       {canon && <p className="op-muted"><Sym name="fruit" /> {canon[1]} — {canon[3]}. In your story, {canon[2]} never ate it.</p>}
       {RACES.find((r) => r.id === form.race)?.note && <p className="op-muted">{RACES.find((r) => r.id === form.race).note}</p>}
@@ -250,7 +272,7 @@ function Creator({ onStart, onBack }) {
       </div>
       <div className="op-row">
         <button onClick={onBack}>Back</button>
-        <button onClick={() => setForm((f) => ({ ...randomCharacter(), difficulty: f.difficulty }))}>Randomize</button>
+        <button onClick={() => setForm((f) => ({ ...fresh(), difficulty: f.difficulty, vows: f.vows, perks: f.perks }))}>Randomize</button>
         <button className="op-primary" onClick={() => onStart(newGame({ ...form, name: form.name || randomCharacter().name }))}>Set Sail!</button>
       </div>
     </div>
@@ -297,6 +319,15 @@ function exportSave(state) {
 // Story text, manga-style: a paragraph with spoken lines becomes a speech bubble.
 const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map(textOf).join("") : c?.props ? textOf(c.props.children) : "");
 const MD = { p: ({ children }) => <p className={/["“]/.test(textOf(children)) ? "op-say" : undefined}>{children}</p> };
+
+// A search hit: the words around the match, not the whole narration.
+function Snippet({ text, q }) {
+  const plain = text.replace(/[*_#>]/g, "");
+  const at = plain.toLowerCase().indexOf(q);
+  if (at < 0) return <span>{plain.slice(0, 160)}…</span>; // the match ran through markdown marks
+  const from = Math.max(0, at - 60);
+  return <span>{from > 0 && "…"}{plain.slice(from, at)}<mark>{plain.slice(at, at + q.length)}</mark>{plain.slice(at + q.length, at + q.length + 100)}{at + q.length + 100 < plain.length && "…"}</span>;
+}
 
 function GmEntry({ text, busy, onApply }) {
   const raw = rawReplyOf(text);
@@ -854,16 +885,14 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [tab, setTab] = useState(null); // the open screen, or null for just the story
-  useEffect(() => {
-    if (!tab) return undefined;
-    const onKey = (e) => { if (e.key === "Escape") setTab(null); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [tab]);
   const [selectedLoc, setSelectedLoc] = useState(state.location);
   const [chartBig, setChartBig] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [worldTab, setWorldTab] = useState("news");
+  const [query, setQuery] = useState("");
+  const [recap, setRecap] = useState(() => state.log.length > 0); // "Previously on…" when a save is opened
+  const [checkpoints, setCheckpoints] = useState(false);
+  const ironman = state.vows?.ironman;
   const logEnd = useRef(null);
   // The newest real narration (short system notes like "Bought: X" stay plain).
   const storyAt = state.log.findLastIndex((e) => e.role === "gm" && e.text.length > 300);
@@ -878,14 +907,31 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
   const [undoStack, setUndoStack] = useState([]);
   const undo = () => {
     const prev = undoStack.at(-1);
-    if (!prev || busy) return;
+    if (!prev || busy || ironman || state.combat) return;
     if (!window.confirm("Undo your last turn? Its story, and everything that changed since the turn before, will be gone.")) return;
     const lastAction = [...state.log].reverse().find((l) => l.role === "player")?.text || "";
     setUndoStack((u) => u.slice(0, -1));
-    turnStart.current = prev;
-    setState(prev);
+    const back = { ...prev, undos: state.undos + 1 }; // the epilogue counts them
+    turnStart.current = back;
+    setState(back);
     if (!lastAction.startsWith("[")) setInput(lastAction); // your own words come back to edit; game-made turns don't
   };
+  // Keys: 1-6 open the screens, M the map, Esc closes, Ctrl+Z undoes — never while typing or in a dialog.
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") { setTab(null); return; }
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.altKey || e.metaKey) return;
+      if (document.querySelector(".op-modal")) return;
+      if (e.ctrlKey) { if (e.key.toLowerCase() === "z") { e.preventDefault(); undoRef.current(); } return; }
+      const i = "123456".indexOf(e.key);
+      const next = i >= 0 ? TABS[i][0] : e.key.toLowerCase() === "m" ? "chart" : null;
+      if (next) setTab((t) => (t === next ? null : next));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const act = async (text, base = state) => {
     if (busy || base.gameOver) return;
     // Actions that need detail (e.g. "Give an order: ") go into the box instead of being sent.
@@ -943,6 +989,10 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
     setPrep(null);
   };
   const finishFight = () => act(combatSummary(state), { ...state, combat: null });
+  // The heir takes over at once; if the AI is unreachable, the farewell can be narrated on the next turn.
+  const inherit = (name) => { const r = inheritWill(state, name); setState(r.state); act(r.summary, r.state); };
+  const togglePin = (text) => setState({ ...state, pins: state.pins.some((x) => x.text === text) ? state.pins.filter((x) => x.text !== text) : [...state.pins, { day: state.day, text }].slice(-30) });
+  const isKing = titlesOf(state).includes("pirateKing");
   // Suggestions are queued into the input box; nothing runs until Enter/Act.
   const queue = (text) => {
     setInput((cur) => {
@@ -984,6 +1034,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
             <summary aria-label="Game menu">⋮</summary>
             <div className="op-menu-body">
               <button onClick={() => exportSave(state)}>Export Save</button>
+              {!ironman && <button onClick={() => setCheckpoints(true)}>Checkpoints</button>}
               <button onClick={onSettings}>AI Settings</button>
               <button onClick={onSound}>Sound</button>
               <button onClick={onMenu}>Save &amp; Exit</button>
@@ -1015,8 +1066,8 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
           <span title="Wallet" className="op-num">{berries(p.berries)}</span>
           <span title="Day" className="op-num">Day {state.day}</span>
         </div>
-        <nav className="op-nav" aria-label="Screens">{TABS.map(([t, label, icon]) => (
-          <button key={t} className={tab === t ? "op-active" : ""} aria-pressed={tab === t} onClick={() => setTab(tab === t ? null : t)}><Sym name={icon} /> {label}</button>
+        <nav className="op-nav" aria-label="Screens">{TABS.map(([t, label, icon], i) => (
+          <button key={t} title={`${label} (${i + 1}${t === "chart" ? " or M" : ""})`} aria-keyshortcuts={`${i + 1}`} className={tab === t ? "op-active" : ""} aria-pressed={tab === t} onClick={() => setTab(tab === t ? null : t)}><Sym name={icon} /> {label}</button>
         ))}</nav>
         <p className={saveError ? "op-error" : "op-muted"} aria-live="polite"><small>{saveError || `Autosaved · Day ${state.day}`}</small></p>
       </aside>
@@ -1038,15 +1089,21 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
           </div>
         )}
         <div className="op-log" aria-live="polite" aria-busy={busy}>
+          {recap && <Recap state={state} onClose={() => setRecap(false)} />}
           {state.log.map((e, i) => (e.role === "scene" ? <SceneCard key={i} entry={e} character={findCharacter(e.name, state.era)} /> : (
             <div key={i} className={`${e.role === "gm" ? "op-gm" : "op-you"}${i === state.log.length - 1 ? " op-new" : ""}`}>
               {e.role !== "gm" ? <p><span className="op-you-tag">{p.name.split(" ")[0]}</span>{e.text}</p>
                 : i === storyAt && !rawReplyOf(e.text) ? <StoryScene key={`${i}:${e.text.length}:${e.text.slice(0, 40)}`} text={e.text} state={state} setState={setState} />
                 : <GmEntry text={e.text} busy={busy} onApply={(parsed) => setState(applyMissedTurn(state, i, parsed))} />}
+              {e.role === "gm" && e.text.length > 300 && !rawReplyOf(e.text) && (() => {
+                const pinned = state.pins.some((x) => x.text === e.text);
+                return <button type="button" className="op-mini op-pin" aria-pressed={pinned} title={pinned ? "Unpin this moment" : "Pin this moment (find it in World › Journal)"} onClick={() => togglePin(e.text)}>{pinned ? "★ Pinned" : "☆ Pin"}</button>;
+              })()}
             </div>
           )))}
           {busy && <GmWriting />}
-          {state.gameOver && <p className="op-error">Your journey has ended. Start a new adventure from the main menu.</p>}
+          {state.gameOver && !busy && <Epilogue state={state} ending={endingOf(state)} onInherit={inherit} />}
+          {isKing && !state.legendShown && !state.gameOver && !busy && <Epilogue state={state} ending="King of the Pirates" onClose={() => setState({ ...state, legendShown: true })} />}
           <div ref={logEnd} />
         </div>
         {state.warlordOffer && (
@@ -1076,7 +1133,10 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
         })}
         {state.pendingCombat && !state.combat && (
           <div className="op-card op-alert" role="alert">
-            <b><Sym name="swords" /> {state.pendingCombat.name}{state.pendingCombat.others?.length ? ` and ${state.pendingCombat.others.length} more` : ""} attack{state.pendingCombat.others?.length ? "" : "s"}!</b> <span className="op-muted op-num">power {state.pendingCombat.others?.length ? groupPower([state.pendingCombat.power, ...state.pendingCombat.others.map((o) => o.power)]) : state.pendingCombat.power} vs your {powerOf(p)}</span>
+            <b><Sym name="swords" /> {state.pendingCombat.name}{state.pendingCombat.others?.length ? ` and ${state.pendingCombat.others.length} more` : ""} attack{state.pendingCombat.others?.length ? "" : "s"}!</b> {(() => {
+              const theirs = state.pendingCombat.others?.length ? groupPower([state.pendingCombat.power, ...state.pendingCombat.others.map((o) => o.power)]) : state.pendingCombat.power;
+              return <span className="op-muted op-num" title="A rough guess from power alone: tactics, allies, Haki, items and luck all move it">power {theirs} vs your {powerOf(p)} · ~{duelChance(powerOf(p), theirs)}% to win</span>;
+            })()}
             <div className="op-row op-wrap">
               <button className="op-primary" onClick={() => fight(state.pendingCombat)}>Fight</button>
               {canCoupDeBurst(state) && <button disabled={busy} title="฿500,000 of cola" onClick={() => stage("Coup de Burst", (s) => coupDeBurst(s))}>Coup de Burst</button>}
@@ -1113,7 +1173,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
           <span className="op-input-btns">
             <button className="op-primary" disabled={busy || (!input.trim() && !staged.length)}>{busy ? "Writing…" : "Act"}</button>
-            <button type="button" className="op-mini" disabled={busy || !undoStack.length || !!state.combat} title="Go back to before your last turn" onClick={undo}>Undo{undoStack.length > 1 ? ` (${undoStack.length})` : ""}</button>
+            <button type="button" className="op-mini" disabled={busy || !undoStack.length || !!state.combat || ironman} title={ironman ? "Ironman: no undo" : "Go back to before your last turn (Ctrl+Z)"} onClick={undo}>Undo{undoStack.length > 1 ? ` (${undoStack.length})` : ""}</button>
           </span>
         </form>
       </main>
@@ -1279,6 +1339,25 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
         {tab === "world" && worldTab === "codex" && <Codex state={state} act={stage} busy={busy} onFight={fight} />}
         {tab === "world" && worldTab === "journal" && (
           <>
+            <input type="search" className="op-search" aria-label="Search your story, journal and deeds" placeholder="Search your story, journal and deeds…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            {query.trim() ? (() => {
+              const q = query.trim().toLowerCase();
+              const hits = [
+                ...state.pins.map((x) => ({ where: `Pinned · Day ${x.day}`, text: x.text })),
+                ...state.journal.map((x) => ({ where: `Journal · Day ${x.day}`, text: x.text })),
+                ...state.deeds.map((x) => ({ where: `Deed · Day ${x.day}`, text: x.text })),
+                ...state.log.filter((x) => x.role !== "scene" && !rawReplyOf(x.text)).map((x) => ({ where: x.role === "gm" ? "Story" : "You", text: x.text })),
+              ].filter((x) => x.text.toLowerCase().includes(q));
+              return hits.length ? <ul className="op-journal">{hits.slice(-40).reverse().map((h, i) => <li key={i}><b>{h.where}</b> <Snippet text={h.text} q={q} /></li>)}</ul>
+                : <p className="op-muted">Nothing matches. Only the last {state.log.length} story entries are kept — pin moments you want to keep.</p>;
+            })() : state.pins.length > 0 && (
+              <>
+                <h3>Pinned Moments</h3>
+                <ul className="op-journal">{[...state.pins].reverse().map((x, i) => (
+                  <li key={i}><details><summary><b>Day {x.day}</b> {x.text.replace(/[*_#>]/g, "").slice(0, 90)}…</summary><ReactMarkdown components={MD}>{x.text}</ReactMarkdown></details></li>
+                ))}</ul>
+              </>
+            )}
             {state.arcs.length > 0 && (
               <>
                 <h3>Story Arcs</h3>
@@ -1351,6 +1430,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
           </div>
         </div>
       )}
+      {checkpoints && <Checkpoints state={state} setState={(s) => { setUndoStack([]); turnStart.current = s; setState(s); }} onClose={() => setCheckpoints(false)} />}
       {chatOpen && <SideChat state={state} onClose={() => setChatOpen(false)} />}
       {state.combat && <Combat state={state} setState={setState} onFinish={finishFight} busy={busy} />}
     </div>
@@ -1364,6 +1444,7 @@ export default function OnePieceGame() {
   const [showSound, setShowSound] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [menuMsg, setMenuMsg] = useState("");
+  const [toast, setToast] = useState(null); // feats just earned
   const [, bump] = useState(0);
   const fileRef = useRef(null);
   const activeId = activeSlotId();
@@ -1375,6 +1456,10 @@ export default function OnePieceGame() {
     try {
       writeSlot(state);
       setSaveError("");
+      // The Hall of Legends: new feats, and a captain's entry once their story ends.
+      const fresh = earnFeats(state);
+      if (fresh.length) { setToast(fresh); sfx("level"); }
+      if (state.gameOver || titlesOf(state).includes("pirateKing")) recordRun(state);
     } catch {
       setSaveError("Couldn't save — browser storage is full. Export your save, then delete old ones.");
     }
@@ -1386,6 +1471,11 @@ export default function OnePieceGame() {
     : fightNow ? (fightNow.phases || fightNow.oppPower - powerOf(state.player) >= 15 ? "boss" : "battle")
       : state.bigEvent?.phase === "active" ? "event" : dyingList(state).length ? "sad" : "explore";
   useEffect(() => { playMusic(situation); }, [situation]);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const open = (id) => {
     try {
@@ -1437,6 +1527,7 @@ export default function OnePieceGame() {
           <div className="op-col op-planks">
             <button onClick={() => setScreen("create")}><Sym name="roger" /> New Adventure</button>
             <button onClick={() => setScreen("load")}><Sym name="scroll" /> Load Game</button>
+            <button onClick={() => setScreen("hall")}><Sym name="crown" /> Hall of Legends</button>
             <button onClick={() => fileRef.current?.click()}><Sym name="anchor" /> Import Save File</button>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-hidden="true" onChange={onImport} />
             <button onClick={() => setShowSettings(true)}><Sym name="snail" /> AI Settings</button>
@@ -1452,6 +1543,7 @@ export default function OnePieceGame() {
           <SaveSlots onLoad={open} onChanged={() => bump((n) => n + 1)} />
         </div>
       )}
+      {screen === "hall" && <HallOfLegends onBack={() => setScreen("menu")} />}
       {screen === "create" && (
         <Creator onBack={() => setScreen("menu")} onStart={(s) => {
           // Claim the slot before the first AI turn so autosaves never fork into a second slot.
@@ -1465,6 +1557,11 @@ export default function OnePieceGame() {
       )}
       {showSettings && <AISettings onClose={() => setShowSettings(false)} />}
       {showSound && <SoundSettings onClose={() => setShowSound(false)} />}
+      {toast && (
+        <div className="op-toast" role="status" onClick={() => setToast(null)}>
+          {toast.map((f) => <div key={f.id}><Medal kind={f.gold ? "gold" : "bronze"} label="" /> <span><b>{f.gold ? "Gold feat" : "Feat earned"}: {f.name}</b><small>{f.desc}</small></span></div>)}
+        </div>
+      )}
     </div>
   );
 }

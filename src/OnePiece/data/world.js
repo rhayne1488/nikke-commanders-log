@@ -210,6 +210,10 @@ export const AFFILIATIONS = [
   "Germa 66 Soldier",
   "Galley-La Shipwright",
   "Wano Ronin",
+  "Marine Deserter",
+  "Shipwrecked Castaway",
+  "Impel Down Escapee",
+  "Heir of a Fallen Captain",
 ];
 
 // What a background changes at the start. `desc` is shown when choosing; `note` tells the Game Master.
@@ -238,7 +242,27 @@ export const BACKGROUNDS = {
   "Wano Ronin": { loc: "wano", gear: { weapon: "cutlass" },
     desc: "A masterless samurai from closed-off Wano, with a sword already at your hip.",
     note: "a ronin samurai from Wano, a country closed to the outside world" },
+  "Marine Deserter": { bounty: 15000000, items: ["Medical Kit"], factions: { marines: -50 },
+    desc: "You threw your Marine coat into the sea. Your old comrades call you a traitor, and you know how they hunt.",
+    note: "a Marine who deserted after seeing what 'Absolute Justice' really meant; old comrades hunt them and they know Marine tactics from the inside" },
+  "Shipwrecked Castaway": { berries: -5000, items: [],
+    desc: "A storm took your ship and everything on it. You wash ashore with your name, a battered rowboat and nothing else.",
+    note: "a castaway who just washed ashore after a storm sank their ship; only a battered rowboat came with them, and nobody here knows them" },
+  "Impel Down Escapee": { unlock: "bounty_100m", loc: "impeldown", bounty: 80000000, factions: { marines: -30, impeldown: -60, worldgov: -20 },
+    desc: "You are breaking out of the great underwater prison right now. Get out alive first.",
+    note: "a prisoner in the middle of breaking out of Impel Down; the jailers, Magellan's guards and the Marines are all after them, and fellow prisoners might help or betray them" },
+  "Heir of a Fallen Captain": { unlock: "inherited", ship: "sloop", items: ["Den Den Mushi"],
+    desc: "Your captain died in your arms. You carry their flag, their ship and a debt to whoever killed them.",
+    note: "the heir of a small pirate captain who was killed; they inherited the captain's ship and flag and want to find the killer" },
 };
+
+// Head starts a new character can take once a feat has unlocked them (see legacy.js).
+export const LEGACY_PERKS = [
+  { id: "snail", unlock: "crew_5", name: "A Den Den Mushi", desc: "Start with a snail phone.", items: ["Den Den Mushi"] },
+  { id: "purse", unlock: "island", name: "A Captain's Purse", desc: "Start with ฿1,000,000 more.", berries: 1000000 },
+  { id: "pose", unlock: "visit_20", name: "An Eternal Pose", desc: "Start with an Eternal Pose.", items: ["Eternal Pose"] },
+  { id: "blade", unlock: "level_10", name: "A Fine Cutlass", desc: "Start with a Fine Cutlass equipped.", gear: { weapon: "cutlass" } },
+];
 
 export const STYLES = [
   { id: "swordsman", name: "Swordsman", bonus: { strength: 2, speed: 1 } },

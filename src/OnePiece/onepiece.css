@@ -764,3 +764,30 @@ img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(c
 /* Next song: styled like the ⋮ menu button beside it. */
 .op-root .op-next-song { margin-left: auto; display: inline-grid; place-items: center; min-height: 0; padding: 0.1rem 0.45rem; background: transparent; color: inherit; border: 1px solid var(--op-line); border-radius: 8px; box-shadow: none; font-size: 1.1rem; line-height: 1.5; }
 .op-next-song .op-sym { margin: 0; width: 1em; height: 1em; vertical-align: 0; }
+
+/* ── Hall of Legends, epilogue, recap, pins, toast ── */
+.op-medal { image-rendering: pixelated; flex: none; }
+.op-feats { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.5rem; }
+.op-feat { display: flex; gap: 0.6rem; align-items: center; background: #31200f; border: 1px solid var(--op-line); border-radius: 10px; padding: 0.45rem 0.6rem; }
+.op-feat span, .op-toast span { display: flex; flex-direction: column; }
+.op-feat small, .op-toast small { font-size: 0.8rem; }
+.op-feat-locked { opacity: 0.6; }
+.op-feat-gold { border-color: var(--op-gold); }
+.op-epilogue { border-color: var(--op-gold); text-align: center; }
+.op-epilogue h2 { color: var(--op-gold); margin: 0.2rem 0; }
+.op-epilogue .op-journal, .op-epilogue .op-row { text-align: left; justify-content: center; }
+.op-epi-stats { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem 1rem; }
+.op-epi-stats b { display: block; font-size: 1.3rem; color: var(--op-gold); }
+.op-recap { border-color: var(--op-gold); }
+.op-recap p { margin: 0.25rem 0; }
+.op-root .op-pin { display: block; margin: 0.2rem 0 0 auto; opacity: 0.7; }
+.op-root .op-pin[aria-pressed="true"] { opacity: 1; color: var(--op-gold); }
+.op-search { width: 100%; margin-bottom: 0.5rem; }
+.op-journal mark { background: var(--op-gold); color: #2b1a0e; }
+.op-vows { border: 1px solid var(--op-line); border-radius: 10px; padding: 0.4rem 0.7rem; }
+.op-vows .op-check { display: block; margin: 0.2rem 0; }
+.op-toast { position: fixed; right: 16px; bottom: 16px; z-index: 10001; background: var(--op-panel); border: 2px solid var(--op-gold); border-radius: 12px; padding: 0.6rem 0.8rem; max-width: min(360px, calc(100vw - 32px)); cursor: pointer; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); animation: op-toast-in 0.3s ease-out; }
+.op-toast > div { display: flex; gap: 0.6rem; align-items: center; }
+.op-toast > div + div { margin-top: 0.4rem; }
+@keyframes op-toast-in { from { transform: translateY(20px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .op-toast { animation: none; } }

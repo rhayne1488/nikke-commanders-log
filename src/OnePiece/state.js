@@ -5,7 +5,7 @@ import { ERA_CHANGES } from "./data/eras.js";
 import { cleanLook } from "./sprites.js";
 import { castIn } from "./story.js";
 import {
-  AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
+  AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, LEGACY_PERKS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
   ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_MEMBERS, WG_SIDE, seaFoes, LOOT,
 } from "./data/world.js";
 
@@ -252,11 +252,21 @@ export function randomCharacter() {
 
 const EPITHETS = ["Iron Jaw", "the Blue Fang", "Thunder Fist", "the Laughing Blade", "Crimson Wake", "the Undertow"];
 
+export const VOWS = [
+  { id: "ironman", name: "Ironman", desc: "No Undo and no checkpoints. What happens, happens." },
+  { id: "nofruit", name: "Never Eat a Devil Fruit", desc: "Start without one and never eat one. Eating one breaks the vow." },
+  { id: "marine", name: "Marine's Oath", desc: "Start as a Marine recruit and stay on the Government's side. Leaving it breaks the vow." },
+];
+
 export function newGame(form) {
+  const vows = Object.fromEntries(VOWS.map((v) => [v.id, form.vows?.[v.id] === true]));
+  // A vow fixes the start it needs: no fruit, or a Marine recruit.
+  form = { ...form, ...(vows.nofruit ? { fruit: "" } : {}), ...(vows.marine ? { affiliation: "Marine Recruit" } : {}) };
   const bg = BACKGROUNDS[form.affiliation] || {};
   const start = bg.start || AFFILIATION_START[form.affiliation] || { faction: "independent", rank: "" };
   const s = migrate({
     allegiance: { faction: start.faction, rank: start.rank, captain: "", merit: 0 },
+    vows,
     rival: { name: `${pick(FIRST)} ${pick(LAST)}`, epithet: pick(EPITHETS), attitude: "rival", seen: false },
     version: SAVE_VERSION,
     era: form.era || "present",
@@ -296,6 +306,12 @@ export function newGame(form) {
   p.poneglyphReader = !!bg.reader;
   for (const [f, v] of Object.entries(bg.factions || {})) s.factions[f] = v;
   if (bg.ship) Object.assign(s.ship, { type: bg.ship, hull: SHIPS.find((x) => x.id === bg.ship).hull, maxHull: SHIPS.find((x) => x.id === bg.ship).hull });
+  // Head starts unlocked by feats in earlier games (the creator only offers the unlocked ones).
+  for (const perk of LEGACY_PERKS.filter((x) => form.perks?.includes(x.id))) {
+    p.items.push(...(perk.items || []));
+    p.berries += perk.berries || 0;
+    Object.assign(p.gear, perk.gear || {});
+  }
   return s;
 }
 
@@ -424,6 +440,12 @@ export function migrate(raw) {
   if (!Array.isArray(s.bountyLog)) s.bountyLog = [];
   for (const k of ["relations", "factions", "recruitTries", "fates", "enroute"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
+  s.vows = Object.fromEntries(VOWS.map((v) => [v.id, s.vows?.[v.id] === true]));
+  s.generation = Math.max(1, num(s.generation) || 1);
+  if (!Array.isArray(s.predecessors)) s.predecessors = [];
+  if (!Array.isArray(s.pins)) s.pins = [];
+  s.turns = num(s.turns);
+  s.undos = num(s.undos);
   s.slotId = typeof s.slotId === "string" ? s.slotId : "";
   tidyFruits(s.player);
   // A captive who later joined your crew isn't a prisoner any more.
@@ -468,8 +490,31 @@ export function writeSlot(state, store = ls()) {
 
 export function deleteSlot(id, store = ls()) {
   store.removeItem(slotKey(id));
+  store.removeItem(checkpointKey(id));
   store.setItem(INDEX_KEY, JSON.stringify(readJSON(store, INDEX_KEY, []).filter((e) => e.id !== id)));
   if (store.getItem(ACTIVE_KEY) === id) store.removeItem(ACTIVE_KEY);
+}
+
+// ── Named checkpoints: up to 3 full copies of a game, kept beside its slot ("before I fight Kaido"). ──
+const checkpointKey = (id) => `onepiece_cp_${id}`;
+export const MAX_CHECKPOINTS = 3;
+export const listCheckpoints = (slotId, store = ls()) => {
+  const list = readJSON(store, checkpointKey(slotId), []);
+  return Array.isArray(list) ? list : [];
+};
+// Throws on storage failure (quota), like writeSlot. The oldest checkpoint makes room for a new one.
+export function saveCheckpoint(state, name, store = ls()) {
+  if (state.vows?.ironman) throw new Error("Ironman games have no checkpoints.");
+  const list = [...listCheckpoints(state.slotId, store), { name: str(name, 40) || `Day ${state.day}`, day: state.day, savedAt: Date.now(), state }].slice(-MAX_CHECKPOINTS);
+  store.setItem(checkpointKey(state.slotId), JSON.stringify(list));
+  return list;
+}
+export function loadCheckpoint(slotId, savedAt, store = ls()) {
+  const cp = listCheckpoints(slotId, store).find((c) => c.savedAt === savedAt);
+  return cp ? { ...migrate(cp.state), slotId } : null;
+}
+export function deleteCheckpoint(slotId, savedAt, store = ls()) {
+  store.setItem(checkpointKey(slotId), JSON.stringify(listCheckpoints(slotId, store).filter((c) => c.savedAt !== savedAt)));
 }
 
 export const activeSlotId = (store = ls()) => store.getItem(ACTIVE_KEY) || "";
@@ -756,6 +801,8 @@ export function applyResult(state, result, actionText) {
   }
   s.options = strList(result.options).slice(0, 4);
   if (result.journal) s.journal = [...s.journal, { day: s.day, text: String(result.journal).slice(0, 240) }].slice(-MAX_JOURNAL);
+  notes.push(...keepVows(s));
+  s.turns += 1;
   s.gameOver = s.gameOver || result.game_over === true;
   if (s.pendingDeath) { s.gameOver = true; delete s.pendingDeath; }
   const cs = result.combat_start;
@@ -2250,4 +2297,61 @@ export function reincarnateFruit(s, d, notes = []) {
   s.deeds.push({ day: s.day, text: `Caught the ${fruit} as it was reborn after ${d.name}'s death`, kind: "other", targets: [d.name], notoriety: 2, location: s.location });
   notes.push(`_The ${was.toLowerCase()} you had ready twists and swirls with strange patterns — ${d.name}'s power was reborn in it. You have the **${fruit}**._`);
   return s;
+}
+
+// ── Vows (challenge runs): broken ones stay broken. Returns notes for the story. Mutates s. ──
+export function keepVows(s) {
+  const out = [];
+  if (s.vows?.nofruit && (s.player.fruit || s.player.extraFruits.length)) { s.vows.nofruit = false; out.push("_**Vow broken:** you ate a Devil Fruit._"); }
+  if (s.vows?.marine && !isWorldGov(s)) { s.vows.marine = false; out.push("_**Vow broken:** you left the World Government's side._"); }
+  return out;
+}
+
+// ── Inherited Will: when the captain dies, a loyal or bonded crewmate can take up their will. ──
+export const heirsOf = (s) => s.crew.filter((m) => (m.bonded || m.loyalty >= 50) && !["dead", "dying"].includes(s.fates[m.name]?.status));
+
+// The heir becomes the player: their own power (as a level), Haki and canon fruit; the ship, crew, money,
+// gear, territory and seats stay. Returns { state, summary } for the next turn.
+export function inheritWill(state, name) {
+  const m = heirsOf(state).find((x) => x.name === name);
+  if (!m) throw new Error(`${name} can't take up your will.`);
+  const s = structuredClone(state);
+  const old = s.player;
+  const c = findCharacter(name, s.era);
+  const style = STYLES.some((x) => x.id === m.style) ? m.style : old.style;
+  const stats = computeStats("human", style);
+  const owns = (owner) => owner.split(" / ").includes(name);
+  const fruit = CANON_FRUITS.find(([f, , owner]) => owns(owner) && fruitId(f) !== fruitId(old.fruit))?.[0] || "";
+  const haki = { armament: num(m.haki?.armament), observation: num(m.haki?.observation), conqueror: num(m.haki?.conqueror) };
+  // The level whose power is closest to what they had as a crewmate.
+  const powerAt = (level) => powerOf({ stats, haki, race: "human", fruit, extraFruits: [], level });
+  let level = 1;
+  for (let l = 2; l <= MAX_LEVEL; l++) if (Math.abs(powerAt(l) - m.power) < Math.abs(powerAt(level) - m.power)) level = l;
+  s.predecessors.push({ name: old.name, epithet: old.epithet, day: s.day, bounty: old.bounty, level: old.level });
+  s.generation += 1;
+  s.fates[old.name] = { status: "dead", day: s.day, by: "story", location: s.location, power: powerOf(old) };
+  const hp = 100 + (level - 1) * 10;
+  s.player = {
+    ...old, name, epithet: c?.epithet || "", gender: "", appearance: c ? `${name}'s canon look` : old.appearance, look: undefined,
+    race: "human", style, fruit, extraFruits: [], stats, level, xp: 0, statPoints: 0, haki, hp, maxHp: hp, bounty: m.bounty,
+    dream: `${old.dream} — carrying on ${old.name}'s will`, techniques: [], kingly: m.kingly, kingSeen: m.kingSeen || haki.conqueror >= 1,
+    multiFruit: rollMultiFruit(), bodyKnown: false, willOfD: /\bD\.\s/.test(name), voice: false, voiceKnown: false, poneglyphReader: PONEGLYPH_READERS.has(name),
+  };
+  s.training = { armament: num(m.training?.armament), observation: num(m.training?.observation), conqueror: 0, fruit: 0, awakened: false };
+  s.crew = s.crew.filter((x) => x.name !== name).map((x) => (x.bonded ? x : { ...x, morale: clamp(x.morale - 15, 0, 100) }));
+  s.missions = s.missions.map((x) => ({ ...x, crew: x.crew.filter((n) => n !== name) })).filter((x) => x.crew.length);
+  s.present = s.present.filter((n) => n !== name);
+  for (const k of ["relations", "whereabouts", "enroute", "fates"]) delete s[k][name];
+  // The crew's seats pass to its new captain; the Pirate King stays the one who reached Laugh Tale.
+  for (const seat of ["emperor", "warlord"]) if (s.seats[seat]) s.seats[seat] = s.seats[seat].map((n) => (n === old.name ? name : n));
+  if (s.allegiance.faction === "own") s.allegiance.rank = "Captain";
+  Object.assign(s, { gameOver: false, combat: null, hakiTrial: null, bountyJump: null, bountyNews: null, bountyLog: [], options: [] });
+  delete s.pendingDeath; delete s.pendingCombat;
+  s.deeds.push({ day: s.day, text: `Took up the will of ${old.name}`, kind: "other", targets: [old.name], notoriety: 2, location: s.location });
+  s.journal = [...s.journal, { day: s.day, text: `${old.name} fell. ${name} took up their will.` }].slice(-MAX_JOURNAL);
+  s.log = [...s.log, { role: "gm", text: `_**${old.name}'s will lives on.** ${name} takes the helm._` }].slice(-MAX_LOG);
+  return {
+    state: migrate(s),
+    summary: `[INHERITED WILL — resolved by the game] ${old.name}${old.epithet ? ` "${old.epithet}"` : ""} is dead. I am ${name}, and I take up their will and their dream as the new leader of the crew. From now on the player character is ${name}. Narrate the farewell to ${old.name}, how the crew takes it, and my vow (day_advance 0-1).`,
+  };
 }

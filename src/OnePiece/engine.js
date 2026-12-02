@@ -91,7 +91,7 @@ Combat power: ${powerOf(p)}/100 | HP ${p.hp}/${p.maxHp} | Bounty ${p.bounty.toLo
 Items: ${p.items.join(", ") || "none"} (items the game knows, use these exact names in items_gained/items_lost when they fit: ${[...SHOP.filter((x) => !x.instant), ...TREASURE].map((x) => x.name).join(", ")}; the game handles using, equipping and selling them)
 Gear: ${Object.values(p.gear || {}).map((id) => gearDef(id)?.name).filter(Boolean).join(", ") || "none"}${state.player.items.includes("Den Den Mushi") ? " | Has a Den Den Mushi (can phone allies)" : ""}
 Named techniques the player knows (use these names when they fight): ${knownTechniques(state).map((t) => t.name).join(", ") || "none yet"}
-Day ${state.day} of the journey.
+Day ${state.day} of the journey.${state.predecessors.length ? `\nINHERITED WILL: the player took over from fallen captain${state.predecessors.length > 1 ? "s" : ""} ${state.predecessors.map((x) => `${x.name}${x.epithet ? ` "${x.epithet}"` : ""} (died Day ${x.day})`).join(", then ")}. The crew and the world remember them.` : ""}
 
 ALLEGIANCE: ${allegianceText(state)}
 TERRITORY: ${territories(state).map((l) => `${LOCATIONS[l].name} (${RULE_STYLES[ruleOf(state, l)].label.toLowerCase()})`).join(", ") || "none"} — protected islands love the player and defend themselves; tribute islands accept the tax; tyrant islands fear and hate the player and plot revolt. An Emperor's seat and lands fall only when the Emperor AND their top commanders are beaten (the game decides it); never hand them over in the story.
