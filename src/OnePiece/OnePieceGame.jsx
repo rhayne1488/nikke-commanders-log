@@ -1381,7 +1381,9 @@ export default function OnePieceGame() {
 
   // Music for the situation: menus, exploring, a fight, or a boss (an Emperor, an arc villain, someone far stronger).
   const fightNow = screen === "play" ? state?.combat : null;
-  const situation = screen !== "play" || !state ? "menu" : !fightNow ? "explore" : fightNow.phases || fightNow.oppPower - powerOf(state.player) >= 15 ? "boss" : "battle";
+  const situation = screen !== "play" || !state ? "menu"
+    : fightNow ? (fightNow.phases || fightNow.oppPower - powerOf(state.player) >= 15 ? "boss" : "battle")
+      : state.bigEvent?.phase === "active" ? "event" : dyingList(state).length ? "sad" : "explore";
   useEffect(() => { playMusic(situation); }, [situation]);
 
   const open = (id) => {

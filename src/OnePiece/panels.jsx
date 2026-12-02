@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { sideChat } from "./engine.js";
-import { MUSIC_SLOTS, clearTrack, refreshMusic, saveSoundSettings, saveTrack, sfx, soundSettings, trackNames } from "./audio.js";
+import { MUSIC_SLOTS, addTracks, refreshMusic, removeTrack, saveSoundSettings, sfx, soundSettings, trackNames } from "./audio.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques } from "./combat.js";
@@ -924,11 +924,12 @@ export function SoundSettings({ onClose }) {
   const [err, setErr] = useState("");
   useEffect(() => { trackNames().then(setNames).catch(() => setErr("This browser can't store music files.")); }, []);
   const change = (k, v) => { const n = { ...set, [k]: Number(v) }; setSet(n); saveSoundSettings(n); };
-  const pick = async (id, file) => {
-    if (!file) return;
-    try { await saveTrack(id, file); setNames((x) => ({ ...x, [id]: file.name })); await refreshMusic(); setErr(""); } catch (e) { setErr(`Couldn't keep that file: ${e.message}`); }
+  const reload = () => trackNames().then(setNames).then(refreshMusic);
+  const pick = async (id, files) => {
+    if (!files.length) return;
+    try { await addTracks(id, files); await reload(); setErr(""); } catch (e) { setErr(`Couldn't keep those files: ${e.message}`); }
   };
-  const remove = async (id) => { await clearTrack(id).catch(() => {}); setNames((x) => ({ ...x, [id]: "" })); refreshMusic(); };
+  const remove = async (id, i) => { await removeTrack(id, i).catch(() => {}); reload(); };
   return (
     <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-sound-title" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="op-modal-body op-sound">
@@ -936,15 +937,15 @@ export function SoundSettings({ onClose }) {
         <label className="op-row">Music <input type="range" min="0" max="1" step="0.05" value={set.music} onChange={(e) => change("music", e.target.value)} /></label>
         <label className="op-row">Effects <input type="range" min="0" max="1" step="0.05" value={set.sfx} onChange={(e) => change("sfx", e.target.value)} onPointerUp={() => sfx("crit")} /></label>
         <h3>Music</h3>
-        <p className="op-muted"><small>One Piece's soundtrack is copyrighted, so the game can't include it. Pick your own audio file for each moment: it stays on this device and plays on a loop.</small></p>
+        <p className="op-muted"><small>One Piece's soundtrack is copyrighted, so the game can't include it. Add your own audio files for each moment (several at once is fine): they stay on this device and play one after another.</small></p>
         {MUSIC_SLOTS.map((m) => (
           <div key={m.id} className="op-card">
             <b>{m.label}</b>
-            <small className="op-muted">Suggested: {m.suggest}</small>
-            <div className="op-row op-wrap">
-              <label className="op-mini op-file">{names[m.id] ? `♪ ${names[m.id]}` : "Choose a file…"}<input type="file" accept="audio/*" className="op-sr" onChange={(e) => pick(m.id, e.target.files[0])} /></label>
-              {names[m.id] && <button className="op-mini" onClick={() => remove(m.id)}>Remove</button>}
-            </div>
+            <small className="op-muted">Suggested: {m.suggest.join(" · ")}</small>
+            {(names[m.id] || []).map((n, i) => (
+              <div key={`${n}-${i}`} className="op-row-between"><small>♪ {n}</small><button className="op-mini" aria-label={`Remove ${n}`} onClick={() => remove(m.id, i)}>✕</button></div>
+            ))}
+            <label className="op-mini op-file">Add songs…<input type="file" accept="audio/*" multiple className="op-sr" onChange={(e) => { pick(m.id, [...e.target.files]); e.target.value = ""; }} /></label>
           </div>
         ))}
         {err && <small className="op-error">{err}</small>}

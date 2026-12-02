@@ -2,11 +2,14 @@
 // for each situation, kept in this browser's IndexedDB: the game ships no songs, because One Piece's
 // soundtrack is copyrighted and the site is public.
 
+// Each situation holds several songs, played in turn. Suggestions are the series' songs that fit the mood.
 export const MUSIC_SLOTS = [
-  { id: "menu", label: "Title & menus", suggest: "We Are! (instrumental)" },
-  { id: "explore", label: "Exploring & sailing", suggest: "Binks' Sake" },
-  { id: "battle", label: "Fights", suggest: "The Very, Very, Very Strongest" },
-  { id: "boss", label: "Boss & Emperor fights", suggest: "Overtaken (or Drums of Liberation for an Emperor)" },
+  { id: "menu", label: "Title & menus", suggest: ["We Are!", "Believe", "Hikari e", "We Go!"] },
+  { id: "explore", label: "Exploring & sailing", suggest: ["Binks' Sake", "Kokoro no Chizu", "Share the World", "Wake up!"] },
+  { id: "battle", label: "Fights", suggest: ["The Very, Very, Very Strongest", "Fight Together", "Hope", "Jungle P"] },
+  { id: "boss", label: "Boss & Emperor fights", suggest: ["Overtaken", "Drums of Liberation", "Over the Top", "Us!"] },
+  { id: "event", label: "Wars & world events", suggest: ["Overtaken", "One Day", "Hard Knock Days"] },
+  { id: "sad", label: "Someone is dying", suggest: ["Memories", "Binks' Sake (Brook's slow version)"] },
 ];
 
 const KEY = "onepiece_sound";
@@ -34,29 +37,36 @@ const run = async (mode, fn) => {
     t.onerror = () => rej(t.error);
   });
 };
-export const saveTrack = (id, file) => run("readwrite", (st) => st.put(file, id));
-export const clearTrack = (id) => run("readwrite", (st) => st.delete(id));
-const loadTrack = (id) => run("readonly", (st) => st.get(id));
-export const trackNames = async () => Object.fromEntries(await Promise.all(MUSIC_SLOTS.map(async (m) => [m.id, (await loadTrack(m.id))?.name || ""])));
+// A slot holds a list of files (older saves stored a single file).
+const loadTracks = async (id) => [].concat((await run("readonly", (st) => st.get(id))) || []);
+export const addTracks = async (id, files) => { const list = [...(await loadTracks(id)), ...files]; await run("readwrite", (st) => st.put(list, id)); };
+export const removeTrack = async (id, i) => { const list = (await loadTracks(id)).filter((_, k) => k !== i); await run("readwrite", (st) => (list.length ? st.put(list, id) : st.delete(id))); };
+export const trackNames = async () => Object.fromEntries(await Promise.all(MUSIC_SLOTS.map(async (m) => [m.id, (await loadTracks(m.id)).map((f) => f.name)])));
 
-// ── Music player: one looping track for the current situation ──
-let audio = null, current = "", url = "";
-export async function playMusic(slot) {
-  if (slot === current) return;
-  current = slot;
-  const file = await loadTrack(slot).catch(() => null);
-  if (slot !== current) return; // the situation changed while loading
-  if (!audio) { audio = new Audio(); audio.loop = true; }
-  audio.pause();
+// ── Music player: the current situation's songs, one after another, starting at a random one ──
+let audio = null, current = "", url = "", list = [], at = 0;
+function startTrack() {
   if (url) URL.revokeObjectURL(url);
   url = "";
-  if (!file) return;
-  url = URL.createObjectURL(file);
+  if (!list.length) return;
+  url = URL.createObjectURL(list[at % list.length]);
+  audio.loop = list.length === 1;
   audio.src = url;
   audio.volume = soundSettings().music;
   const mine = url;
   // Browsers block sound until the player touches the page: start on the first tap.
   audio.play().catch(() => window.addEventListener("pointerdown", () => { if (url === mine) audio.play().catch(() => {}); }, { once: true }));
+}
+export async function playMusic(slot) {
+  if (slot === current) return;
+  current = slot;
+  const files = await loadTracks(slot).catch(() => []);
+  if (slot !== current) return; // the situation changed while loading
+  if (!audio) { audio = new Audio(); audio.onended = () => { at += 1; startTrack(); }; }
+  audio.pause();
+  list = files;
+  at = Math.floor(Math.random() * Math.max(1, files.length));
+  startTrack();
 }
 export const refreshMusic = () => { const s = current; current = ""; return playMusic(s); };
 
