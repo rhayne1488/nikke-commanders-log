@@ -438,6 +438,8 @@ export function migrate(raw) {
   if (!Array.isArray(s.met)) s.met = [...new Set([...Object.keys(s.relations || {}), ...(Array.isArray(s.present) ? s.present : [])])];
   if (!LOCATIONS[s.location]) s.location = "dawn";
   if (!LOCATIONS[s.voyage?.to] || s.voyage.to === s.location) s.voyage = null;
+  // Older saves let the narrator sign a Warlord up to the Government (and promote them): a Warlord captains their own crew.
+  if (isWarlord(s) && WG_SIDE.has(s.allegiance.faction)) s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain", captain: "", merit: 0 };
   s.day = Math.max(1, num(s.day) || 1);
   s.era = s.era || "present";
   for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "fruitsForSale", "govVault", "majorEvents", "missions"]) if (!Array.isArray(s[k])) s[k] = [];
@@ -675,8 +677,10 @@ export function applyResult(state, result, actionText) {
   const al = result.allegiance_change;
   if (al && typeof al === "object") {
     const next = factionId(s, al.faction);
-    if (next && next !== s.allegiance.faction) switchSide(s, next, al.betrayal === true);
-    if (str(al.rank, 40)) s.allegiance.rank = str(al.rank, 40);
+    // A Warlord is a licensed pirate, not a Government member: the seat never puts them on the Government's side.
+    const signUp = isWarlord(s) && WG_SIDE.has(next);
+    if (next && next !== s.allegiance.faction && !signUp) switchSide(s, next, al.betrayal === true);
+    if (str(al.rank, 40) && !signUp) s.allegiance.rank = str(al.rank, 40);
     if (typeof al.captain === "string") s.allegiance.captain = str(al.captain, 60);
   }
   s.allegiance.merit = Math.max(0, s.allegiance.merit + clamp(Math.round(num(result.merit_change)), -50, 50));

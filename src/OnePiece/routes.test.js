@@ -90,3 +90,16 @@ test("a set course sails even if the narrator keeps you put, and no arcs start a
   const home = applyResult(setCourse(s, "dawn"), { narration: "x" }, "stay");
   assert.equal(home.voyage, null);
 });
+
+test("a Warlord stays a pirate captain: the narrator can't sign them up to the Government, and old saves are repaired", async () => {
+  const { answerWarlordOffer, isWorldGov, migrate } = await import("./state.js");
+  let s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  s = answerWarlordOffer({ ...s, era: "romance", allegiance: { ...s.allegiance, faction: "own", rank: "Captain" } }, true);
+  const r = applyResult(s, { narration: "x", allegiance_change: { faction: "worldgov", rank: "Director" }, merit_change: 50 }, "I accept");
+  assert.equal(r.allegiance.faction, "own");
+  assert.notEqual(r.allegiance.rank, "Director");
+  assert.ok(!isWorldGov(r));
+  const old = migrate({ ...s, allegiance: { faction: "worldgov", rank: "Director", captain: "", merit: 200 } });
+  assert.equal(old.allegiance.faction, "own");
+  assert.equal(old.allegiance.rank, "Captain");
+});
