@@ -4,7 +4,8 @@ import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSION
 import { sideChat } from "./engine.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
-import { FATES, MOVES, armamentCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
+import { FATES, MOVES, armamentCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques } from "./combat.js";
+import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
 import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
@@ -14,6 +15,33 @@ function Bar({ value, max, label, color = "#2a9d8f" }) {
     <div className="op-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
       <div style={{ width: `${max ? (value / max) * 100 : 0}%`, background: color }} /><span>{label} {value}/{max}</span>
     </div>
+  );
+}
+
+// A Devil Fruit's own effect: its style (beam, burst, rise, rings, rain, aura, stretch, crack), its two
+// colours and its particle shape (data/fruitPassives.js). Particles get start/end offsets per style.
+function FruitFx({ fx, at, late = false }) {
+  if (!fx) return null;
+  const [style, c1, c2, shape] = fx;
+  const n = style === "rings" ? 3 : style === "beam" ? 1 : 12;
+  const parts = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2, r = 30 + (i % 3) * 10, j = ((i * 37) % 13) - 6;
+    const pos = {
+      burst: [0, 0, Math.cos(a) * r, Math.sin(a) * r * 0.8],
+      rise: [j * 3, 24, j * 4, -40 - (i % 4) * 8],
+      rain: [j * 4, -60 - (i % 3) * 10, j * 4, 10],
+      aura: [Math.cos(a) * 24, Math.sin(a) * 30, Math.cos(a + 1) * 30, Math.sin(a + 1) * 36 - 10],
+      stretch: [-40, 0, Math.cos(a) * 20, Math.sin(a) * 16],
+      crack: [0, 30, Math.cos(a) * 46, 30 + Math.abs(Math.sin(a)) * 6],
+      rings: [0, 0, 0, 0],
+      beam: [0, 0, 0, 0],
+    }[style] || [0, 0, 0, 0];
+    return { i, x0: pos[0], y0: pos[1], x1: pos[2], y1: pos[3], c: i % 2 ? c2 : c1 };
+  });
+  return (
+    <span className={`op-ffx op-ffx-${style} op-ffx-at-${at}${late ? " op-ffx-late" : ""}`} style={{ "--c1": c1, "--c2": c2 }}>
+      {parts.map((q) => <i key={q.i} className={`op-ffx-p op-ffx-${shape}`} style={{ "--x0": `${q.x0}px`, "--y0": `${q.y0}px`, "--x1": `${q.x1}px`, "--y1": `${q.y1}px`, "--d": `${(q.i % 4) * 40}ms`, background: shape === "ring" ? "none" : q.c, borderColor: q.c }} />)}
+    </span>
   );
 }
 
@@ -38,7 +66,10 @@ function FightStage({ state }) {
       crit: !!hit?.[1], move: move && !/^(Strike|Attack)$/i.test(move) ? move : "", conq: /conqueror/i.test(move), haki: (p.haki?.armament || 0) >= 2,
       slash: /sword|blade|slash|cut|giri|zan|oni|tatsu|shishi/i.test(`${move} ${p.style || ""}`),
       foeCrit: /CRITICAL! [^!]*(hits you|unleashes)/.test(said),
-      signature: c.signature && said.includes(`unleashes ${c.signature}`) ? c.signature : "", heal: heal ? Number(heal[1]) : 0 });
+      signature: c.signature && said.includes(`unleashes ${c.signature}`) ? c.signature : "", heal: heal ? Number(heal[1]) : 0,
+      // A fruit technique plays its fruit's effect on the foe; a passive that kicks in plays on you.
+      fruitFx: (() => { const t = knownTechniques(state).find((x) => x.name === move && x.fruit); return t ? FRUIT_PASSIVES[fruitKey(t.fruit)]?.fx || null : null; })(),
+      passiveFx: /passes straight through your body|barrier blocks|you're immune|mends you|rise again|send \d+ back|is burning|is poisoned|frozen solid|pinned in place|turned to stone|weakened|You drain/.test(said) ? fruitPassive(p).fx : null });
   }
   const [skyTop, skyBottom, sea, land] = sceneColors(state.location);
   const boss = c.phases || c.oppPower - powerOf(p) >= 15;
@@ -53,10 +84,11 @@ function FightStage({ state }) {
         {(c.squad || []).slice(0, 3).map((m) => (
           <PixelSprite key={m.name} name={m.name} className={`op-squad${m.hp ? "" : " op-down"}`} />
         ))}
-        <div key={`you-${fx?.id}`} className={`op-fighter ${you}`}>
+        <div key={`you-${fx?.id}`} className={`op-fighter ${you}${fx?.fruitFx?.[0] === "stretch" ? " op-stretch" : ""}`}>
           <span className="op-shadow" />
           <div className={fx?.taken ? "op-hit op-late" : ""}><PixelSprite person={p} /></div>
           {fx?.move && <span className={`op-callout${fx.conq ? " op-callout-conq" : ""}`}>{fx.move}!</span>}
+          {fx?.passiveFx && <FruitFx fx={fx.passiveFx} at="you" late />}
           {fx?.taken > 0 && <span className={`op-burst op-late${fx.foeCrit || fx.signature ? " op-burst-big" : ""}`} />}
           {fx?.heal > 0 && <span className="op-dmg op-heal">+{fx.heal}</span>}
           {fx?.taken > 0 ? <span className={`op-dmg op-late${fx.foeCrit ? " op-crit" : ""}`}>-{fx.taken}</span> : fx?.dodge && <span className="op-dmg op-late op-miss">DODGE</span>}
@@ -71,6 +103,7 @@ function FightStage({ state }) {
           {fx?.signature && <span className="op-callout op-callout-foe">{fx.signature}!</span>}
           {fx?.dealt > 0 && <span className={`op-burst${fx.crit ? " op-burst-big" : ""}${fx.haki ? " op-burst-haki" : ""}${fx.conq ? " op-burst-conq" : ""}`} />}
           {fx?.dealt > 0 && fx.slash && <span className="op-slash" />}
+          {fx?.fruitFx && <FruitFx fx={fx.fruitFx} at="foe" />}
           {fx?.dealt > 0 ? <span className={`op-dmg${fx.crit ? " op-crit" : ""}`}>{fx.crit ? "CRIT " : ""}-{fx.dealt}</span> : fx?.miss && <span className="op-dmg op-miss">MISS</span>}
           {c.over === "won" && <span className="op-dust" />}
         </div>

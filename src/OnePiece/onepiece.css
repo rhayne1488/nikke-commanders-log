@@ -685,3 +685,33 @@ img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(c
   animation: op-dust .7s ease-out .3s both; }
 @keyframes op-dust { 0% { opacity: 0; transform: scale(.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.6) translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .op-burst, .op-slash, .op-conq, .op-dust { display: none; } .op-callout { animation: none; } .op-shake { animation: none; } }
+
+/* ── Devil Fruit effects (FruitFx): each fruit's style, colours and particle shape ── */
+.op-ffx { position: absolute; left: 50%; top: 45%; width: 0; height: 0; z-index: 4; pointer-events: none; }
+.op-ffx-p { position: absolute; width: 6px; height: 6px; margin: -3px; opacity: 0; animation: op-ffx .65s ease-out var(--d) both; }
+.op-ffx-late .op-ffx-p { animation-delay: calc(var(--d) + .55s); }
+.op-ffx-dot { border-radius: 50%; }
+.op-ffx-shard { width: 4px; height: 10px; margin: -5px -2px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.op-ffx-petal { width: 8px; height: 8px; margin: -4px; border-radius: 60% 0 60% 0; }
+.op-ffx-line { width: 14px; height: 3px; margin: -1px -7px; }
+.op-ffx-ring { width: 10px; height: 10px; margin: -5px; border: 2px solid; border-radius: 50%; }
+@keyframes op-ffx { 0% { opacity: 0; transform: translate(var(--x0), var(--y0)) scale(.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x1), var(--y1)) scale(1.15); } }
+/* Rings: expanding shockwaves (quakes, sound, ROOM, paws, mirrors). */
+.op-ffx-rings .op-ffx-p { width: 22px; height: 22px; margin: -11px; border: 3px solid; border-radius: 50%; background: none !important; animation: op-ffx-ring .75s ease-out calc(var(--d) * 3) both; }
+.op-ffx-late.op-ffx-rings .op-ffx-p { animation-delay: calc(var(--d) * 3 + .55s); }
+@keyframes op-ffx-ring { 0% { opacity: 1; transform: scale(.2); } 100% { opacity: 0; transform: scale(3.2); } }
+/* Beam: a streak from the attacker straight into the foe (light, lightning, strings, love beam). */
+.op-ffx-beam .op-ffx-p { width: 230px; height: 8px; margin: -4px 0 0 -230px; border-radius: 4px; background: linear-gradient(90deg, transparent, var(--c2), var(--c1)) !important; transform-origin: right center;
+  box-shadow: 0 0 8px var(--c1); animation: op-ffx-beam .5s ease-out both; }
+.op-ffx-at-you.op-ffx-beam .op-ffx-p { width: 70px; margin-left: -35px; transform-origin: center; }
+@keyframes op-ffx-beam { 0% { opacity: 0; transform: scaleX(0); } 30% { opacity: 1; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(1) scaleY(.2); } }
+/* Aura: a glow around the fighter with particles circling it (Zoans, hormones, invisibility). */
+.op-ffx-aura::before { content: ""; position: absolute; width: 84px; height: 100px; margin: -50px -42px; border-radius: 50%; box-shadow: 0 0 18px 6px var(--c1), inset 0 0 14px var(--c2); opacity: 0; animation: op-ffx-glow .9s ease-out both; }
+.op-ffx-late.op-ffx-aura::before { animation-delay: .55s; }
+@keyframes op-ffx-glow { 0% { opacity: 0; transform: scale(.7); } 30% { opacity: .9; } 100% { opacity: 0; transform: scale(1.15); } }
+/* Crack: lines racing out along the ground. */
+.op-ffx-crack .op-ffx-p { width: 18px; height: 3px; }
+/* Stretch: the attacker's body reaches across the stage (rubber, mochi, giraffe). */
+.op-stretch > div { transform-origin: left center; animation: op-stretch .45s ease-out; }
+@keyframes op-stretch { 40% { transform: scaleX(1.9); } }
+@media (prefers-reduced-motion: reduce) { .op-ffx, .op-stretch > div { display: none; animation: none; } .op-stretch > div { display: block; } }

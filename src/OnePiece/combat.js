@@ -2,6 +2,7 @@
 // The AI only narrates the aftermath. rng is injectable for tests.
 import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
+import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
 import { CANON_FRUITS, FACTIONS, LOOT } from "./data/world.js";
 import { HAKI_KEYS, addHakiXp, isAway, awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
 
@@ -35,8 +36,8 @@ export function knownTechniques(state) {
   for (const fruit of [p.fruit, ...(p.extraFruits || [])].filter(Boolean)) {
     const short = fruit.split(" (")[0].replace(/ no Mi.*$/, "");
     const list = FRUIT_TECHNIQUES[fruit] || [[`${short} Strike`, 1], [`${short} Burst`, 5], [`${short}: Full Power`, 10]];
-    list.forEach(([n, lvl], i) => { if (p.level >= lvl) out.push(tier(n, i, "fruit")); });
-    if (state.training?.awakened && fruit === p.fruit) out.push(tier(`Awakened ${short}`, 3, "fruit"));
+    list.forEach(([n, lvl], i) => { if (p.level >= lvl) out.push({ ...tier(n, i, "fruit"), fruit }); });
+    if (state.training?.awakened && fruit === p.fruit) out.push({ ...tier(`Awakened ${short}`, 3, "fruit"), fruit });
   }
   for (const [n, ok, desc] of SPECIAL_TECHNIQUES) if (ok(p)) out.push(tier(n, SPECIAL_TIER[n] ?? 1, "haki", desc));
   (RACE_TECHNIQUES[p.race] || []).forEach(([n, lvl, desc], i) => { if (p.level >= lvl) out.push(tier(n, i, "race", desc)); });
@@ -57,7 +58,38 @@ export function enemyProfile(state, name) {
   const lostFruit = [state.player.fruit, ...(state.player.extraFruits || [])].some((f) => f && head.startsWith(f));
   const signature = moves ? moves.at(-1)[0] : head && !lostFruit ? `${head} — full power` : "Heavy Blow";
   const logia = row ? /Logia/.test(row[1]) : !lostFruit && /Logia/.test(c?.abilities || "");
-  return { signature, logia };
+  // What their attacks are made of: their fruit's element, else blades or guns from their abilities, else fists.
+  const ab = c?.abilities || "";
+  const dmgType = (row && FRUIT_ELEMENT[row[0]]) || (/sword|blade|katana|cutlass|iai|slash/i.test(ab) ? "slash" : /gun|rifle|pistol|sniper|cannon|bazooka|musket/i.test(ab) ? "guns" : "blunt");
+  return { signature, logia, dmgType };
+}
+const FRUIT_ELEMENT = { "Mera Mera no Mi": "fire", "Magu Magu no Mi": "fire", "Hie Hie no Mi": "ice", "Pika Pika no Mi": "light", "Goro Goro no Mi": "lightning", "Yami Yami no Mi": "dark",
+  "Kage Kage no Mi": "dark", "Gura Gura no Mi": "quake", "Zushi Zushi no Mi": "quake", "Hito Hito no Mi, Model: Daibutsu": "quake", "Doku Doku no Mi": "poison", "Ope Ope no Mi": "slash",
+  "Ito Ito no Mi": "slash", "Tori Tori no Mi, Model: Phoenix": "fire", "Uo Uo no Mi, Model: Seiryu": "fire", "Inu Inu no Mi, Model: Okuchi no Makami": "ice", "Shiro Shiro no Mi": "guns" };
+
+// ── Devil Fruit passives (data/fruitPassives.js), combined across every fruit the player has eaten. ──
+export const fruitKey = (fruit) => String(fruit || "").split(" (")[0].trim();
+export function fruitPassive(player) {
+  const out = { resist: {}, dodge: 0, regen: 0, dmg: 1, reflect: 0, barrier: 0, revive: false, intangible: false, hitsLogia: null, onHit: [], fx: null, desc: [] };
+  for (const f of [player.fruit, ...(player.extraFruits || [])].filter(Boolean)) {
+    const p = FRUIT_PASSIVES[fruitKey(f)];
+    if (!p) continue;
+    for (const [k, v] of Object.entries(p.resist || {})) out.resist[k] = k in out.resist ? Math.min(out.resist[k], v) : v;
+    out.dodge += p.dodge || 0; out.regen += p.regen || 0; out.dmg *= p.dmg || 1;
+    out.reflect = Math.max(out.reflect, p.reflect || 0); out.barrier = Math.max(out.barrier, p.barrier || 0);
+    out.revive ||= !!p.revive; out.intangible ||= !!p.intangible;
+    if (p.hitsLogia) out.hitsLogia = out.hitsLogia === "all" ? "all" : p.hitsLogia;
+    if (p.onHit) out.onHit.push(p.onHit);
+    out.fx ||= p.fx; out.desc.push(p.desc);
+  }
+  return out;
+}
+// What a fruit's on-hit effect does to the foe.
+function applyStatus(c, kind, dmg, pl, pPow, log) {
+  if (kind === "burn" || kind === "poison") { c.dot = { kind, rounds: 3, dmg: Math.round(3 + pPow / 8) }; log.push(`${c.opponent} is ${kind === "burn" ? "burning" : "poisoned"}!`); }
+  else if (kind === "drain") { const h = Math.max(1, Math.round(dmg * 0.3)); pl.hp = Math.min(pl.maxHp, pl.hp + h); log.push(`You drain ${c.opponent}: +${h} HP.`); }
+  else if (kind === "weaken") { c.weak = 3; log.push(`${c.opponent} is weakened — their hits will land softer.`); }
+  else { c.skip = 1; log.push(`${c.opponent} is ${{ freeze: "frozen solid", stun: "pinned in place", petrify: "turned to stone" }[kind] || "stopped"}!`); }
 }
 
 const INTENT_TEXT = {
@@ -102,8 +134,8 @@ export function startCombat(state, { name, power, others = [], duels = {} }, tac
   const pPow = powerOf(pl);
   const profile = enemyProfile(s, name);
   const c = { opponent: name, oppPower: pw, startPower: pPow, oppHp: oppMaxHp(pw), oppMaxHp: oppMaxHp(pw), round: 1, foresight: 0, used: {}, oppHit: 0, oppHitRounds: 0, ally: null,
-    signature: profile.signature, logia: profile.logia, intent: "attack",
-    log: [`${name} (power ${pw}) squares off against you!`, ...(profile.logia && pl.haki.armament < 1 ? [`${name} has a Logia body — your attacks will pass right through without Armament Haki.`] : [])], over: null };
+    signature: profile.signature, logia: profile.logia, dmgType: profile.dmgType, intent: "attack",
+    log: [`${name} (power ${pw}) squares off against you!`, ...(profile.logia && pl.haki.armament < 1 && !((h) => h === "all" || h === profile.dmgType)(fruitPassive(pl).hitsLogia) ? [`${name} has a Logia body — your attacks will pass right through without Armament Haki.`] : [])], over: null };
   // Several foes: crewmates you sent duel theirs first (dice on the power gap); everyone else waits
   // their turn in your fight and gets hits in meanwhile.
   const dueling = new Set();
@@ -174,6 +206,7 @@ export function combatRound(state, moveId, rng = Math.random) {
   const s = structuredClone(state);
   const c = s.combat;
   const pl = s.player;
+  const pv = fruitPassive(pl);
   if (!c || c.over) return s;
   c.used ??= {};
   const pPow = powerOf(pl);
@@ -211,7 +244,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0) + gear.hit + sm.hit + (will ? 2 : 0);
     const crit = roll >= sm.critOn;
     const def = d20(rng) + c.oppPower / 5;
-    const hakiHit = pl.haki.armament >= 1 || tech?.source === "haki" || moveId === "conqueror";
+    const hakiHit = pl.haki.armament >= 1 || tech?.source === "haki" || moveId === "conqueror" || pv.hitsLogia === "all" || (pv.hitsLogia && pv.hitsLogia === c.dmgType);
     if (roll === 1) {
       log.push(`Fumble! ${move.label} goes wide.`);
     } else if (c.logia && !hakiHit) {
@@ -222,13 +255,22 @@ export function combatRound(state, moveId, rng = Math.random) {
       if (crit) dmg *= 2;
       const shock = rc.electro && c.round % 3 === 0 ? Math.round(4 + pPow / 10) : 0;
       dmg += shock;
+      dmg *= pv.dmg;
       if (c.intent === "guard") dmg /= 2;
       dmg = Math.round(dmg);
       c.oppHp = Math.max(0, c.oppHp - dmg);
       log.push(`${crit ? "CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!${shock ? ` Electro crackles through it (+${shock}).` : ""}${will ? " Your will refuses to break." : ""}`);
+      for (const [kind, chance] of pv.onHit) if (c.oppHp > 0 && rng() < chance) applyStatus(c, kind, dmg, pl, pPow, log);
     } else {
       log.push(`${move.label} misses — ${c.opponent} is too quick.`);
     }
+  }
+
+  // Burns and poison eat at the foe every round.
+  if (!c.over && c.dot?.rounds > 0 && c.oppHp > 0) {
+    c.oppHp = Math.max(0, c.oppHp - c.dot.dmg);
+    c.dot.rounds -= 1;
+    log.push(`${c.opponent} takes ${c.dot.dmg} from the ${c.dot.kind === "burn" ? "flames" : "poison"}.`);
   }
 
   // A flanking ally strikes too.
@@ -297,16 +339,19 @@ export function combatRound(state, moveId, rng = Math.random) {
     const dodge = c.foresight > 0 ? 6 : 0;
     const guard = moveId === "defend";
     const diff = difficultyOf(s);
-    const intent = c.intent || "attack";
+    const intent = c.skip > 0 ? "skip" : c.intent || "attack";
     const heavy = intent === "unleash";
     const roll = d20(rng);
     const rage = c.enraged || 0;
     const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0) + rage * 2;
     const squadUp = (c.squad || []).filter((m) => m.hp > 0);
-    const target = intent !== "charge" && intent !== "guard" && squadUp.length && rng() < 0.3 ? squadUp[Math.floor(rng() * squadUp.length)] : null;
+    const target = intent !== "charge" && intent !== "guard" && intent !== "skip" && squadUp.length && rng() < 0.3 ? squadUp[Math.floor(rng() * squadUp.length)] : null;
     const race = RACE_COMBAT[pl.race] || {};
     const def = d20(rng) + pPow / 5 + dodge + obs + (futureSight ? 1 : 0) + (guard ? 3 : 0) + statEffects(pl).dodge + (race.dodge || 0);
-    if (intent === "charge") {
+    if (intent === "skip") {
+      c.skip -= 1;
+      log.push(`${c.opponent} can't move this turn!`);
+    } else if (intent === "charge") {
       log.push(`${c.opponent} gathers power for ${c.signature}…`);
     } else if (intent === "guard") {
       log.push(`${c.opponent} keeps their guard up.`);
@@ -325,10 +370,19 @@ export function combatRound(state, moveId, rng = Math.random) {
       dmg *= statEffects(pl).taken * (race.taken || 1);
       const burning = race.flames && pl.hp > pl.maxHp / 2;
       if (burning) dmg *= 0.7;
+      // Fruit passives: a Logia body lets weaker foes' hits pass through (stronger ones use Haki).
+      let note = "";
+      const r = pv.resist[c.dmgType] ?? 1;
+      if (pv.intangible && c.oppPower < 60 && rng() < 0.75) { dmg = 0; note = `${c.opponent}'s attack passes straight through your body!`; }
+      else if (pv.barrier && rng() < pv.barrier) { dmg = 0; note = "Your barrier blocks it completely!"; }
+      else if (r === 0) { dmg = 0; note = `It can't hurt you — you're immune to ${c.dmgType}!`; }
+      else dmg *= r * (c.weak > 0 ? 0.7 : 1);
       dmg = Math.round(dmg);
       pl.hp = Math.max(0, pl.hp - dmg);
+      if (dmg > 0 && pv.reflect) { const back = Math.max(1, Math.round(dmg * pv.reflect)); c.oppHp = Math.max(1, c.oppHp - back); note = `You send ${back} back at ${c.opponent}!`; }
       if (race.flames && !burning && !c.flamesOut) { c.flamesOut = true; log.push("Your back-flames gutter out — you're no longer shielded by them."); }
-      log.push(`${roll === 20 ? "CRITICAL! " : ""}${heavy ? `${c.opponent} unleashes ${c.signature}` : `${c.opponent} hits you`} for ${dmg}${guard && heavy ? " (you braced for it)" : ""}!`);
+      if (dmg > 0) log.push(`${roll === 20 ? "CRITICAL! " : ""}${heavy ? `${c.opponent} unleashes ${c.signature}` : `${c.opponent} hits you`} for ${dmg}${guard && heavy ? " (you braced for it)" : ""}!${r < 1 && r > 0 ? " Your body takes the edge off it." : r > 1 ? " It hits your weak spot!" : ""}`);
+      if (note) log.push(note);
     } else {
       log.push(heavy ? `${c.signature} misses you by a hair!` : dodge || obs ? `You see it coming and slip past ${c.opponent}'s attack.` : `You dodge ${c.opponent}'s attack.`);
     }
@@ -342,9 +396,15 @@ export function combatRound(state, moveId, rng = Math.random) {
         log.push(`${q.name} gets a hit in for ${d}!`);
       }
     }
+    if (c.weak > 0) c.weak -= 1;
     c.intent = nextIntent(c, rng);
     if (c.foresight > 0) c.foresight -= 1;
     if (c.oppHitRounds > 0) c.oppHitRounds -= 1;
+    if (pl.hp <= 0 && pv.revive && !c.revived && !c.trial) {
+      c.revived = true;
+      pl.hp = Math.round(pl.maxHp * 0.4);
+      log.push("Your soul refuses to leave — you rise again!");
+    }
     if (pl.hp <= 0) {
       c.over = "lost";
       if (c.trial) {
@@ -359,6 +419,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     }
   }
 
+  if (!c.over && pv.regen && pl.hp > 0 && pl.hp < pl.maxHp) { const h = Math.max(1, Math.round(pl.maxHp * pv.regen)); pl.hp = Math.min(pl.maxHp, pl.hp + h); log.push(`Your fruit mends you: +${h} HP.`); }
   awakenOnTheBrink(s, log);
   c.round += 1;
   c.log = [...c.log, ...log].slice(-40);

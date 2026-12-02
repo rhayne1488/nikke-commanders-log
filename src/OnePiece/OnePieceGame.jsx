@@ -6,7 +6,8 @@ import {
   AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, ORGS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS, WG_SIDE,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
-import { alliesHere, combatSummary, duelChance, groupPower, startCombat, startTrial } from "./combat.js";
+import { alliesHere, combatSummary, duelChance, fruitKey, fruitPassive, groupPower, startCombat, startTrial } from "./combat.js";
+import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { JollyRoger, PixelSprite, PlayerPortrait, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
@@ -702,6 +703,7 @@ function FruitCodex({ player: p }) {
             <div className={`op-book-right ${dir > 0 ? "op-turn-next" : "op-fade-in"}`}>
               <p className="op-book-label">Power</p>
               <p>{f.power}</p>
+              {FRUIT_PASSIVES[fruitKey(f.id)] && <><p className="op-book-label">In battle</p><p>{FRUIT_PASSIVES[fruitKey(f.id)].desc}</p></>}
               {f.owner && <><p className="op-book-label">Known user</p><p>{f.owner}</p></>}
               <p className={`op-book-stamp ${hasFruit(p, f.id) ? "op-got" : ""}`}>{eaten ? "Eaten" : hasFruit(p, f.id) ? "Collected" : "Not collected"}</p>
               <p className="op-book-folio op-num">{i * 2 + 2}</p>
@@ -993,6 +995,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           <Training state={state} />
           <HakiDrill state={state} act={stage} busy={busy} />
           <p><small>Fruit: {[p.fruit, ...p.extraFruits].filter(Boolean).join(" + ") || "none"}{p.bodyKnown && ` · ${p.multiFruit ? "body can hold many fruits" : "one fruit only"}`}</small></p>
+          {fruitPassive(p).desc.map((d) => <p key={d} className="op-good"><small>In battle: {d}</small></p>)}
         </details>
         <details>
           <summary>Bounty &amp; Profile</summary>

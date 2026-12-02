@@ -854,7 +854,7 @@ test("combat: crits, fumbles, enemy intents, Logia bodies, signature moves", asy
   const { startCombat, combatRound, enemyProfile, intentText } = await import("./combat.js");
   const s = newGame({ ...randomCharacter(), fruit: "" });
   // Signature moves and Logia from canon data.
-  assert.deepEqual(enemyProfile(s, "Monkey D. Luffy"), { signature: "Gear Fourth: Kong Gun", logia: false });
+  assert.deepEqual(enemyProfile(s, "Monkey D. Luffy"), { signature: "Gear Fourth: Kong Gun", logia: false, dmgType: "blunt" });
   assert.equal(enemyProfile(s, "Smoker").logia, true);
   assert.equal(enemyProfile({ ...s, player: { ...s.player, fruit: "Moku Moku no Mi" } }, "Smoker").logia, false, "you ate his fruit");
   // Logia: attacks pass through without Armament Haki.
@@ -2204,4 +2204,42 @@ test("allies on the island fight beside you and can take duels", async () => {
   assert.ok(!duel.squad.some((m) => m.name === "Monkey D. Luffy"), "busy with the duel");
   const away = { ...s, present: [], whereabouts: { "Monkey D. Luffy": "wano" } };
   assert.deepEqual(alliesHere(away, []), [], "allies elsewhere can't help");
+});
+
+test("devil fruit passives: every fruit has one; rubber shrugs off lightning, fire burns, Logia bodies let weak hits through", async () => {
+  const { CANON_FRUITS, RANDOM_FRUITS } = await import("./data/world.js");
+  const { FRUIT_PASSIVES } = await import("./data/fruitPassives.js");
+  const { fruitPassive, fruitKey, startCombat, combatRound, enemyProfile } = await import("./combat.js");
+  const { fruitId } = await import("./state.js");
+  for (const [f] of CANON_FRUITS) assert.ok(FRUIT_PASSIVES[f]?.desc && FRUIT_PASSIVES[f].fx, `canon ${f}`);
+  for (const f of RANDOM_FRUITS) { const id = fruitKey(fruitId(f)); assert.ok(FRUIT_PASSIVES[id] || CANON_FRUITS.some(([c]) => c === id), `made-up ${f}`); }
+  const base = newGame({ ...randomCharacter(), fruit: "" });
+  assert.equal(enemyProfile(base, "Enel").dmgType, "lightning");
+  assert.equal(enemyProfile(base, "Roronoa Zoro").dmgType, "slash");
+  // Rubber vs Enel: his hits can't hurt you.
+  const rubber = { ...base, player: { ...base.player, fruit: "Gomu Gomu no Mi", hp: 100, maxHp: 100 } };
+  let f = startCombat(rubber, { name: "Enel", power: 70 });
+  f = combatRound({ ...f, combat: { ...f.combat, intent: "attack" } }, "defend", () => 0.97);
+  assert.equal(f.player.hp >= 100 || /immune to lightning/.test(f.combat.log.join(" ")), true, f.combat.log.join(" | "));
+  assert.equal(fruitPassive(rubber.player).resist.lightning, 0);
+  // Fire: a burn ticks on the foe.
+  const fire = { ...base, player: { ...base.player, fruit: "Mera Mera no Mi" } };
+  let g = startCombat(fire, { name: "Some Thug", power: 10 });
+  let i = 0;
+  g = combatRound(g, "strike", () => (i++ === 0 ? 0.97 : 0.1)); // a natural 20 lands, then the burn's chance comes up
+  assert.match(g.combat.log.join(" "), /is burning!/);
+  // Two fruits combine (immunities win).
+  const both = fruitPassive({ fruit: "Doru Doru no Mi", extraFruits: ["Mera Mera no Mi"] });
+  assert.equal(both.resist.fire, 0);
+  assert.equal(both.intangible, true);
+});
+
+test("rubber can hit Enel's lightning body without Haki; magma hits fire; darkness hits any Logia", async () => {
+  const { startCombat, combatRound } = await import("./combat.js");
+  const base = newGame({ ...randomCharacter(), fruit: "" });
+  const hits = (fruit, foe) => { const s = { ...base, player: { ...base.player, fruit, haki: { armament: 0, observation: 0, conqueror: 0 } } }; let i = 0; const r = combatRound(startCombat(s, { name: foe, power: 40 }), "strike", () => (i++ === 0 ? 0.97 : 0.5)); return !/passes straight through .*Logia body!/.test(r.combat.log.join(" ")); };
+  assert.ok(hits("Gomu Gomu no Mi", "Enel"));
+  assert.ok(!hits("", "Enel"), "no Haki, no rubber: passes through");
+  assert.ok(hits("Magu Magu no Mi", "Portgas D. Ace"));
+  assert.ok(hits("Yami Yami no Mi", "Smoker"));
 });
