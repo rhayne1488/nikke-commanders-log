@@ -752,8 +752,18 @@ img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(c
 @media (max-width: 700px) {
   .op-screen-back { padding: 0; }
   .op-tabscreen { width: 100%; height: 100%; border-radius: 0; }
-  .op-nav { grid-template-columns: repeat(3, 1fr); }
   .op-root .op-screen-head > .op-tabs button span { display: none; }
+}
+
+/* Phones and tablets (one column): the screens are a tab bar pinned to the bottom, in thumb reach however
+   long the story gets. Open screens cover it with their own tabs and close button. */
+@media (max-width: 1000px) {
+  .op-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 800; grid-template-columns: repeat(6, 1fr); gap: 2px; margin: 0;
+    padding: 4px max(4px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+    background: var(--op-panel); border-top: 2px solid var(--op-line); box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.4); }
+  .op-root .op-nav button { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 2px; font-size: 0.72rem; }
+  .op-play { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .op-toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 
 /* Sound settings */
