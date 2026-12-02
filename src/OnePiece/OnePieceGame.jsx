@@ -21,7 +21,7 @@ import { Checkpoints, Epilogue, HallOfLegends, Medal, Recap } from "./legends.js
 import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, recordRun } from "./legacy.js";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
-  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath, sailOrder,
+  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath, sailOrder, sailLeg, legDays,
   answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
@@ -414,6 +414,57 @@ function GmWriting() {
 
 // Island coordinates are static, so labels are placed once.
 const LABELS = placeLabels(Object.values(LOCATIONS));
+
+// The voyage under way, as a strip: pixel waves, the islands as dots on a line (sailed legs gold, legs ahead
+// dashed, each labelled with its days), and the ship sailing from dot to dot as you go.
+const STRIP_STEP = 76, STRIP_H = 112, LINE_Y = 66;
+function VoyageStrip({ state }) {
+  const v = voyagePath(state);
+  const box = useRef(null);
+  const w = 100 + (v.path.length - 1) * STRIP_STEP;
+  const x = (i) => 50 + i * STRIP_STEP; // room for the end names
+  // Keep the ship in view on long voyages.
+  useEffect(() => { box.current?.scrollTo({ left: x(v.at) - 120, behavior: "smooth" }); }, [v.at]);
+  const days = v.path.slice(1).map((id, i) => { const leg = sailLeg(state, v.path[i], id); return leg.ok ? leg.days : legDays(v.path[i], id); });
+  return (<>
+    <div className="op-strip" ref={box}>
+      <svg width={w} height={STRIP_H} viewBox={`0 0 ${w} ${STRIP_H}`} shapeRendering="crispEdges" role="img"
+        aria-label={`Voyage: ${v.path.map((id) => shortName(LOCATIONS[id].name)).join(", ")}; you are at ${shortName(LOCATIONS[state.location].name)}`}>
+        <defs>
+          <pattern id="op-strip-wave" width="16" height="6" patternUnits="userSpaceOnUse">
+            <rect x="0" y="2" width="4" height="2" fill="#5fb3cf" /><rect x="4" y="0" width="4" height="2" fill="#8fd3e6" /><rect x="8" y="2" width="4" height="2" fill="#5fb3cf" />
+          </pattern>
+        </defs>
+        <rect width={w} height={STRIP_H} fill="#1f6f8b" />
+        <rect y={LINE_Y + 8} width={w} height={STRIP_H - LINE_Y - 8} fill="#185a72" />
+        {[14, 46, 104].map((y, i) => (
+          <g key={y} className={`op-strip-waves${i % 2 ? " op-strip-waves-back" : ""}`}><rect x="-16" y={y} width={w + 32} height="6" fill="url(#op-strip-wave)" opacity="0.7" /></g>
+        ))}
+        {v.path.slice(1).map((id, i) => (
+          <g key={id}>
+            <line x1={x(i)} y1={LINE_Y} x2={x(i + 1)} y2={LINE_Y} {...(i < v.at ? { stroke: "#ffd166", strokeWidth: 3 } : { stroke: "#f4ead2", strokeWidth: 2, strokeDasharray: "5 4" })} />
+            <text x={(x(i) + x(i + 1)) / 2} y={LINE_Y - 6} className="op-strip-days">{days[i]}d</text>
+          </g>
+        ))}
+        {v.path.map((id, i) => (
+          <g key={id}>
+            <circle cx={x(i)} cy={LINE_Y} r={i === v.at ? 6 : 4.5} fill={i <= v.at ? "#ffd166" : "#1f6f8b"} stroke={i === v.at ? "#fff" : i < v.at ? "#ffd166" : "#f4ead2"} strokeWidth="2" shapeRendering="auto" />
+            {i === v.path.length - 1 && <path d={`M${x(i)} ${LINE_Y - 7} v-16 l10 4 l-10 4`} fill="#e63946" stroke="#f4ead2" strokeWidth="1" />}
+            <text x={x(i)} y={i % 2 ? LINE_Y + 34 : LINE_Y + 21} className={`op-strip-name${i === v.at ? " op-strip-here" : i < v.at ? " op-strip-done" : ""}`}>{shortName(LOCATIONS[id].name)}</text>
+          </g>
+        ))}
+        <g className="op-ship" style={{ transform: `translate(${x(v.at) - 18}px, ${LINE_Y - 44}px)` }} aria-hidden="true">
+          <g className="op-ship-bob">
+            <svg width="36" height="39" viewBox={`0 0 ${SHIP_W} ${SHIP_H}`}>
+              {shipPaths().map((p) => <path key={p.color} d={p.d} fill={p.color} />)}
+            </svg>
+          </g>
+        </g>
+      </svg>
+    </div>
+    <small className="op-muted op-num">Leg {v.at} of {v.path.length - 1} · about {days.slice(v.at).reduce((a, b) => a + b, 0)} days to go</small>
+  </>);
+}
 
 function SeaChart({ state, selected, onSelect, labels = false }) {
   // Which way the ship faces: toward where it last sailed (east by default).
@@ -1091,19 +1142,12 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
           <span title="Wallet" className="op-num">{berries(p.berries)}</span>
           <span title="Day" className="op-num">Day {state.day}</span>
         </div>
-        {voyagePath(state) && (() => {
-          const v = voyagePath(state);
-          return (
-            <div className="op-voyage">
-              <h3><Sym name="wheel" /> Bound for {LOCATIONS[state.voyage.to].name.split(" (")[0]}</h3>
-              <SeaChart state={state} selected={state.voyage.to} onSelect={() => setTab("chart")} />
-              <ol className="op-voyage-stops">{v.path.map((id, i) => (
-                <li key={id} className={i < v.at ? "op-done" : i === v.at ? "op-here" : ""}>{i < v.at ? "✓ " : ""}{LOCATIONS[id].name.split(" (")[0]}</li>
-              ))}</ol>
-              <small className="op-muted op-num">Leg {v.at} of {v.path.length - 1} · about {travelDays(state.location, state.voyage.to)} days to go</small>
-            </div>
-          );
-        })()}
+        {voyagePath(state) && (
+          <div className="op-voyage">
+            <h3><Sym name="wheel" /> Bound for {LOCATIONS[state.voyage.to].name.split(" (")[0]}</h3>
+            <VoyageStrip state={state} />
+          </div>
+        )}
         <nav className="op-nav" aria-label="Screens">{TABS.map(([t, label, icon], i) => (
           <button key={t} title={`${label} (${i + 1}${t === "chart" ? " or M" : ""})`} aria-keyshortcuts={`${i + 1}`} className={tab === t ? "op-active" : ""} aria-pressed={tab === t} onClick={() => setTab(tab === t ? null : t)}><Sym name={icon} /> {label}</button>
         ))}</nav>

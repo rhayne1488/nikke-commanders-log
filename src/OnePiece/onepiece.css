@@ -392,10 +392,16 @@ svg.op-zoom-fill { height: auto; }
 .op-chart-mark { color: #ffd166; pointer-events: none; }
 .op-voyage { margin: 0.6rem 0; }
 .op-voyage h3 { margin: 0 0 0.4rem; }
-.op-voyage-stops { display: flex; flex-wrap: wrap; gap: 0.2rem 0; margin: 0.4rem 0; padding: 0; list-style: none; font-size: 0.85rem; }
-.op-voyage-stops li:not(:last-child)::after { content: "→"; margin: 0 0.35rem; color: var(--op-muted); }
-.op-voyage-stops .op-done { color: var(--op-muted); }
-.op-voyage-stops .op-here { color: var(--op-gold); font-weight: bold; }
+.op-strip { overflow-x: auto; border-radius: 8px; border: 2px solid #9a4a2a; margin-bottom: 0.3rem; }
+.op-strip svg { display: block; }
+.op-strip-name, .op-strip-days { text-anchor: middle; font: 9px Georgia, serif; fill: #f4ead2; paint-order: stroke; stroke: #123f50; stroke-width: 2px; }
+.op-strip-days { fill: #ffd166; font-size: 8px; }
+.op-strip-done { fill: #b9c7cc; }
+.op-strip-here { fill: #ffd166; font-weight: bold; }
+.op-strip-waves rect { animation: op-wave 1.6s steps(4) infinite; }
+.op-strip-waves-back rect { animation-duration: 2.4s; animation-direction: reverse; }
+@keyframes op-wave { to { transform: translateX(16px); } }
+@media (prefers-reduced-motion: reduce) { .op-strip-waves rect { animation: none; } }
 .op-chart-mark circle { fill: #3b2414; stroke: #ffd166; stroke-width: 1.5; }
 .op-chart-mark .op-sym { stroke-width: 1.8; }
 .op-chart-mark .op-sym { margin: 0; }
