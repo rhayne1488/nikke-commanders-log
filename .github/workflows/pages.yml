@@ -30,6 +30,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx vite build --base "/${{ github.event.repository.name }}/"
+        env:
+          STAMP_WEB_BUILD: "1" # version.json + the "new version" banner
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

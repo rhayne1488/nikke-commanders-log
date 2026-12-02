@@ -65,6 +65,9 @@ const dropMapBinaries = (isWeb) => {
 // always agree. A plain timestamp is enough — it only ever has to differ from the last
 // deploy and compare as "newer".
 const WEB_BUILD_ID = String(Date.now())
+// The GitHub Pages deploy builds the desktop runtime (not --mode web) but is still a website
+// that phones keep open, so it sets STAMP_WEB_BUILD=1 to get the same update banner.
+const STAMP = process.env.STAMP_WEB_BUILD === '1'
 
 // Emits version.json into the web build output. Deployed as /play/version.json (the
 // assemble step copies dist-web wholesale), which is what the update banner polls.
@@ -92,7 +95,7 @@ const emitWebVersion = (isWeb: boolean) => {
 export default defineConfig(({ mode }) => ({
   define: {
     // Empty off the web, which is what keeps the banner inert on desktop/dev.
-    'import.meta.env.VITE_WEB_BUILD': JSON.stringify(mode === 'web' ? WEB_BUILD_ID : ''),
+    'import.meta.env.VITE_WEB_BUILD': JSON.stringify(mode === 'web' || STAMP ? WEB_BUILD_ID : ''),
     // Make the web flag a COMPILE-TIME literal so Rollup dead-code-eliminates
     // every `if (import.meta.env.VITE_OH_WEB)` branch — and the web backend they
     // dynamically import (src/runtime/web/*) — from the desktop build. Without
@@ -110,7 +113,7 @@ export default defineConfig(({ mode }) => ({
       },
     }),
     dropMapBinaries(mode === 'web'),
-    emitWebVersion(mode === 'web'),
+    emitWebVersion(mode === 'web' || STAMP),
   ],
   // Proxy API calls to the Express server during `npm run dev` so the map editor's
   // save/load (and the game's runtime endpoints) work with hot-reload too.

@@ -210,6 +210,7 @@ function App() {
   if (!params.has("classic")) {
     return (
       <ErrorBoundary>
+        <AppUpdateBanner />
         <Suspense fallback={<div style={{ position: "fixed", inset: 0, background: "#07192e" }} />}>
           <OnePieceGame />
         </Suspense>
