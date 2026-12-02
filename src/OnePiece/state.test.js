@@ -162,7 +162,7 @@ test("training XP levels Haki; conqueror needs awakening", () => {
   let t = s;
   for (let i = 0; i < 4; i++) t = applyResult(t, { narration: "x", training: { armament: 40, conqueror: 40 } }, "a");
   assert.equal(t.player.haki.armament, 0, "100 XP opens a trial instead of levelling");
-  assert.equal(t.hakiTrial, "armament");
+  assert.deepEqual(t.hakiTrial, ["armament"]);
   assert.equal(t.training.armament, 100);
   assert.equal(t.player.haki.conqueror, 0);
   assert.equal(t.training.conqueror, 0);
@@ -465,7 +465,7 @@ test("growth per turn is capped: +2 stats, Haki only via training, one level-up"
   let t = { ...s, training: { ...s.training, armament: 90, observation: 90 } };
   t = applyResult(t, { narration: "x", training: { armament: 20, observation: 20 } }, "a");
   assert.equal(t.player.haki.armament + t.player.haki.observation, 0, "levels come from trials");
-  assert.ok(["armament", "observation"].includes(t.hakiTrial), "one trial at a time");
+  assert.ok(t.hakiTrial?.length, "a trial opens instead");
 });
 
 test("fame follows bounty and rank, not just headlines", async () => {
@@ -488,7 +488,7 @@ test("levels: XP only from achievements, stat points on level-up, Haki capped by
   let t = s;
   for (let i = 0; i < 20; i++) t = applyResult(t, { narration: "x", training: { armament: 40 } }, "train");
   assert.equal(t.player.haki.armament, 0);
-  assert.equal(t.hakiTrial, "armament", "a trial opens at the cap, not a free level");
+  assert.deepEqual(t.hakiTrial, ["armament"], "a trial opens at the cap, not a free level");
   assert.equal(t.player.level, 1);
   // A quest pays XP; enough XP levels you up and grants a stat point to spend.
   const lv = structuredClone(s);
@@ -909,9 +909,9 @@ test("difficulty changes XP, enemy damage, odds and can be lethal", async () => 
 
 test("Haki trials: win to level up, lose to drop back; never deadly", async () => {
   const { startTrial, combatRound } = await import("./combat.js");
-  const base = { ...newGame({ ...randomCharacter(), fruit: "", difficulty: "legendary" }), hakiTrial: "armament", training: { armament: 100, observation: 0, conqueror: 0, fruit: 0, awakened: false } };
+  const base = { ...newGame({ ...randomCharacter(), fruit: "", difficulty: "legendary" }), hakiTrial: ["armament"], training: { armament: 100, observation: 0, conqueror: 0, fruit: 0, awakened: false } };
   const t = startTrial(base);
-  assert.equal(t.combat.trial, "armament");
+  assert.deepEqual(t.combat.trial, ["armament"]);
   assert.ok(t.combat.oppPower > powerOf(base.player));
   const won = combatRound({ ...t, combat: { ...t.combat, oppHp: 1 } }, "strike", () => 0.99);
   assert.equal(won.player.haki.armament, 1);
@@ -1262,7 +1262,7 @@ test("winning fights against strong foes trains every awakened Haki and gives bi
   assert.equal(won.combat.over, "won");
   assert.ok(won.training.conqueror > 0, "Conqueror's trains in fights");
   assert.ok(won.training.armament > 0);
-  assert.equal(won.hakiTrial, "observation", "a lifted cap opens the trial");
+  assert.deepEqual(won.hakiTrial, ["observation"], "a lifted cap opens the trial");
   assert.ok(won.combat.xp >= 150, `big XP for a stronger foe (${won.combat.xp})`);
   // At the level cap Haki holds at 99.
   const capped = { ...won, player: { ...won.player, level: 8 }, hakiTrial: null, training: { ...won.training, observation: 50 } };
@@ -2372,4 +2372,21 @@ test("fights: guards block heavy moves but break under light ones, heavy hits in
   // Balance: against a foe 15 power stronger, reading their intent wins far more often than spamming.
   const rate = (p) => { let w = 0; for (let i = 1; i <= 150; i++) w += fight(p, 15, i).won; return w / 150; };
   assert.ok(rate("react") - rate("spamDefend") >= 0.15, `${rate("react")} vs ${rate("spamDefend")}`);
+});
+
+test("every Haki at 100 is ready: a missed trial comes back on load, and two are one combined, slightly harder trial", async () => {
+  const { startTrial, combatRound } = await import("./combat.js");
+  const { migrate } = await import("./state.js");
+  const g = newGame({ ...randomCharacter(), fruit: "", difficulty: "legendary" });
+  const base = { ...g, player: { ...g.player, level: 8, haki: { armament: 1, observation: 1, conqueror: 0 } }, training: { ...g.training, armament: 100, observation: 100 }, hakiTrial: null };
+  const loaded = migrate(structuredClone(base));
+  assert.deepEqual(loaded.hakiTrial, ["armament", "observation"], "stuck at 100 with no trial: it comes back");
+  const one = startTrial({ ...loaded, hakiTrial: ["armament"] });
+  const both = startTrial(loaded);
+  assert.deepEqual(both.combat.trial, ["armament", "observation"]);
+  assert.equal(both.combat.oppPower - one.combat.oppPower, 4, "a bit harder, not much");
+  const won = combatRound({ ...both, combat: { ...both.combat, oppHp: 1 } }, "strike", () => 0.99);
+  assert.equal(won.player.haki.armament, 2);
+  assert.equal(won.player.haki.observation, 2);
+  assert.equal(won.hakiTrial, null);
 });

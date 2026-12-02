@@ -1143,7 +1143,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
         </div>
         {state.hakiTrial && (
           <div className="op-levelup" role="status">
-            <Sym name="haki" /> Your {state.hakiTrial} Haki is ready for its trial.
+            <Sym name="haki" /> Your {state.hakiTrial.join(" and ")} Haki {state.hakiTrial.length > 1 ? "are ready for a combined trial" : "is ready for its trial"}.
             <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(startTrial(state))}>Take the Trial</button>
           </div>
         )}

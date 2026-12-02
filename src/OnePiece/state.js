@@ -165,13 +165,18 @@ export const xpToNext = (level) => 100 * level;
 // A level-1 rookie can only reach Haki 1; Haki 5 needs level 16.
 export const hakiCap = (level) => Math.min(5, 1 + Math.floor((level || 1) / 4));
 
+// Every Haki at 100 XP that can still rise is ready; they're all taken together in one trial.
+// s.hakiTrial is that list (or null), worked out from XP so a Haki at 100 is never left without its trial.
+export const readyTrials = (s) => HAKI_KEYS.filter((k) => s.training?.[k] >= 100 && s.player.haki[k] < hakiCap(s.player.level) && (k !== "conqueror" || s.player.haki.conqueror >= 1));
+export function syncTrial(s) { const r = readyTrials(s); s.hakiTrial = r.length ? r : null; }
+
 // Adds Haki training XP; 100 opens a trial. At the level cap it holds at 99 until you level up. Mutates s.
 export function addHakiXp(s, k, xp) {
   const p = s.player;
   if (p.haki[k] >= 5 || (k === "conqueror" && p.haki.conqueror < 1)) return;
   const open = p.haki[k] < hakiCap(p.level);
   s.training[k] = Math.min(open ? 100 : 99, s.training[k] + xp);
-  if (open && s.training[k] >= 100 && !s.hakiTrial) s.hakiTrial = k;
+  syncTrial(s);
 }
 
 // Adds XP and levels up as needed (+10 max HP and one stat point per level). Mutates s.
@@ -420,7 +425,6 @@ export function migrate(raw) {
   if (!DIFFICULTIES.some((d) => d.id === s.difficulty)) s.difficulty = "normal";
   p.gear = p.gear && typeof p.gear === "object" ? p.gear : {};
   if (!s.calls || typeof s.calls !== "object") s.calls = {};
-  s.hakiTrial = typeof s.hakiTrial === "string" ? s.hakiTrial : null;
   if (!Array.isArray(s.fleet)) s.fleet = [];
   for (const u of s.fleet) if (ORGS[u.from]) Object.assign(u, { org: true, name: ORGS[u.from][0] }); // Baroque Works taken before organizations existed
   if (typeof p.willOfD !== "boolean") p.willOfD = /\bD\.\s/.test(p.name);
@@ -468,6 +472,7 @@ export function migrate(raw) {
   if (!Array.isArray(s.tiesDone)) s.tiesDone = TIES.filter((t) => tieHappened(s, t)).map(tieKey);
   s.slotId = typeof s.slotId === "string" ? s.slotId : "";
   tidyFruits(s.player);
+  syncTrial(s); // a Haki already sitting at 100 gets its trial back
   // A captive who later joined your crew isn't a prisoner any more.
   for (const m of s.crew) if (s.fates[m.name]?.status === "captured") s.fates[m.name] = { ...s.fates[m.name], status: "released" };
   s.version = SAVE_VERSION;
@@ -690,16 +695,15 @@ export function applyResult(state, result, actionText) {
   // Training XP: every 100 points is one Haki level. Conqueror's can't be trained until it has awakened.
   // 25 XP per turn across all Haki (a trial about every 4 turns of training).
   let xpBudget = 25;
-  let levelled = false;
   for (const [k, v] of Object.entries(result.training || {})) {
     if (!HAKI_KEYS.includes(k) || (k === "conqueror" && p.haki.conqueror < 1)) continue;
     const xp = Math.min(clamp(Math.round(num(v)), 0, 40), xpBudget);
     xpBudget -= xp;
     s.training[k] += xp;
     // 100 XP doesn't level you: it opens a trial fight you have to win (see combat.js).
-    if (s.training[k] >= 100 && p.haki[k] < hakiCap(p.level) && !levelled && !s.hakiTrial) { s.hakiTrial = k; levelled = true; }
     s.training[k] = p.haki[k] >= 5 ? 0 : Math.min(s.training[k], p.haki[k] < hakiCap(p.level) ? 100 : 99);
   }
+  syncTrial(s);
   if (p.fruit) {
     s.training.fruit = clamp(s.training.fruit + clamp(Math.round(num(result.fruit_mastery)), 0, 20), 0, 100);
     if (!s.training.awakened && s.training.fruit >= 100 && powerOf(p) >= 55) {
@@ -2425,11 +2429,11 @@ export function trainHakiDays(state, keys, days) {
   const gains = ks.map((k) => {
     const xp = Math.round(n * hakiDailyXp(state, k, ks.length));
     s.training[k] = Math.min(100, s.training[k] + xp);
-    if (s.training[k] >= 100 && !s.hakiTrial) s.hakiTrial = k;
     const mentor = bestMentor(state, k);
     return `${k} +${xp} XP (${s.training[k]}/100)${mentor && (mentor.haki?.[k] || 0) > p.haki[k] ? ` under ${mentor.name}'s guidance` : ""}`;
   });
-  return { state: s, summary: `[HAKI TRAINING — resolved by the game] I trained ${ks.length > 1 ? `my ${ks.join(" and ")} Haki together` : `my ${ks[0]} Haki`} for ${n} days: ${gains.join("; ")}${s.hakiTrial ? `; I'm ready for my ${s.hakiTrial} trial` : ""}. Narrate the training montage briefly; don't advance days (the game already did).` };
+  syncTrial(s);
+  return { state: s, summary: `[HAKI TRAINING — resolved by the game] I trained ${ks.length > 1 ? `my ${ks.join(" and ")} Haki together` : `my ${ks[0]} Haki`} for ${n} days: ${gains.join("; ")}${s.hakiTrial ? `; I'm ready for my ${s.hakiTrial.join(" and ")} trial` : ""}. Narrate the training montage briefly; don't advance days (the game already did).` };
 }
 // Days until the first of these Haki reaches 100 when trained together (capped at 60).
 export function daysToTrial(state, keys) {
@@ -2476,7 +2480,7 @@ export function trainAllCrew(state, focus) {
   const k = focus === "strength" ? null : focus;
   if (k && !s.hakiTrial && s.player.haki[k] < hakiCap(s.player.level)) {
     s.training[k] = Math.min(100, s.training[k] + 10);
-    if (s.training[k] >= 100) s.hakiTrial = k;
+    syncTrial(s);
   }
   return { state: s, summary: `[CREW TRAINING DAY — resolved by the game] The whole crew trained ${focus === "strength" ? "their bodies" : `${focus} Haki`} together. ${results.join(" ") || "Nobody could gain anything from a group session."}${focused.length ? ` ${focused.join(", ")} ${focused.length > 1 ? "are" : "is"} too close to their teacher's level for group drills — they need focused training.` : ""}${k ? ` I sharpened my own ${k} Haki too.` : ""} Narrate a lively group training scene, each crewmate true to their personality (day_advance at most 1).` };
 }

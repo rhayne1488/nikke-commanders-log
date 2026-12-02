@@ -426,11 +426,10 @@ export function combatRound(state, moveId, rng = Math.random) {
     c.over = "won";
     log.push(`${c.opponent} goes down!`);
     if (c.trial) {
-      pl.haki[c.trial] += 1;
-      s.training[c.trial] = 0;
+      for (const k of c.trial) { pl.haki[k] += 1; s.training[k] = 0; }
       s.hakiTrial = null;
       c.fate = { choice: "trial", status: "passed", chance: 100 };
-      log.push(`Trial passed! Your ${c.trial} Haki reaches level ${pl.haki[c.trial]}.`);
+      log.push(`Trial passed! ${c.trial.map((k) => `${k} Haki reaches level ${pl.haki[k]}`).join(", ")}.`);
     }
     c.xp = 20;
     const levels = gainXp(s, c.xp);
@@ -523,9 +522,9 @@ export function combatRound(state, moveId, rng = Math.random) {
       c.over = "lost";
       if (c.trial) {
         pl.hp = Math.max(1, Math.round(pl.maxHp * 0.3));
-        s.training[c.trial] = 50;
+        for (const k of c.trial) s.training[k] = 50;
         s.hakiTrial = null;
-        log.push(`You fail the ${c.trial} Haki trial. Back to training (50/100).`);
+        log.push(`You fail the ${c.trial.join(" and ")} Haki trial. Back to training (50/100).`);
       } else {
         log.push("Everything goes black…");
         if (rng() < difficultyOf(s).deathOnLoss) { c.died = true; s.pendingDeath = true; }
@@ -685,7 +684,7 @@ function rewardWin(s, c, pPow, log) {
 // Text handed to the Game Master after the fight so it narrates consequences.
 export function combatSummary(state) {
   const c = state.combat;
-  if (c.trial) return `[HAKI TRIAL — resolved by the game] I ${c.over === "won" ? `passed my ${c.trial} Haki trial against ${c.opponent}; my ${c.trial} Haki is now level ${state.player.haki[c.trial]}` : `failed my ${c.trial} Haki trial against ${c.opponent} and must train more`}. Narrate it briefly (hp_change 0).`;
+  if (c.trial) return `[HAKI TRIAL — resolved by the game] I ${c.over === "won" ? `passed my ${c.trial.join(" and ")} Haki trial against ${c.opponent}; ${c.trial.map((k) => `my ${k} Haki is now level ${state.player.haki[k]}`).join(", ")}` : `failed my ${c.trial.join(" and ")} Haki trial against ${c.opponent} and must train more`}. Narrate it briefly (hp_change 0).`;
   const outcome = c.died ? `I was KILLED by ${c.opponent} — narrate my death and set game_over true`
     : { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
   const used = Object.keys(c.used || {});
@@ -698,13 +697,15 @@ const TRIALS = {
   observation: "Trial of Observation — a blindfolded duel",
   conqueror: "Trial of Conqueror — a clash of wills",
 };
+// Several ready at once are one combined trial, a little harder: +4 power for each extra Haki.
 export function startTrial(state) {
-  const k = state.hakiTrial;
-  if (!k) return state;
-  const s = startCombat(state, { name: TRIALS[k], power: powerOf(state.player) + 8 }, "headon");
-  s.combat.trial = k;
+  const ks = state.hakiTrial;
+  if (!ks?.length) return state;
+  const name = ks.length > 1 ? `Combined Trial — ${ks.map((k) => k[0].toUpperCase() + k.slice(1)).join(" & ")}` : TRIALS[ks[0]];
+  const s = startCombat(state, { name, power: powerOf(state.player) + 8 + 4 * (ks.length - 1) }, "headon");
+  s.combat.trial = ks;
   s.combat.squad = []; // you face a trial alone
-  s.combat.log.push(`Pass this trial to reach ${k} Haki level ${state.player.haki[k] + 1}. Losing sends you back to training.`);
+  s.combat.log.push(`Pass this trial to reach ${ks.map((k) => `${k} Haki level ${state.player.haki[k] + 1}`).join(" and ")}. Losing sends you back to training.`);
   return s;
 }
 
