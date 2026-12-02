@@ -437,6 +437,7 @@ export function migrate(raw) {
   if (!Array.isArray(s.visited)) s.visited = (raw.log?.length ? [s.location] : []);
   if (!Array.isArray(s.met)) s.met = [...new Set([...Object.keys(s.relations || {}), ...(Array.isArray(s.present) ? s.present : [])])];
   if (!LOCATIONS[s.location]) s.location = "dawn";
+  if (!LOCATIONS[s.voyage?.to] || s.voyage.to === s.location) s.voyage = null;
   s.day = Math.max(1, num(s.day) || 1);
   s.era = s.era || "present";
   for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "fruitsForSale", "govVault", "majorEvents", "missions"]) if (!Array.isArray(s[k])) s[k] = [];
@@ -562,6 +563,8 @@ export function applyResult(state, result, actionText) {
       leg = sail.days;
       if (way.length > 1) farther = way;
       s.location = way[0];
+      // Remember where you're bound, so you can just sail on next time; arriving ends the voyage.
+      s.voyage = way.length > 1 ? { to: way.at(-1) } : null;
       // Long voyages wear on the crew without a proper galley.
       if (leg >= 5 && !s.ship.upgrades.includes("kitchen")) for (const m of s.crew) m.morale = clamp(m.morale - 3, 0, 100);
     }
@@ -593,7 +596,7 @@ export function applyResult(state, result, actionText) {
   if (str(result.epithet, 60)) p.epithet = str(result.epithet, 60);
   const notes = []; // game-decided outcomes, shown right after this turn's narration
   if (sailNote) notes.push(sailNote);
-  if (farther) notes.push(`_⛵ ${LOCATIONS[farther.at(-1)].name} is farther than one voyage. The route: ${farther.map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")}. You've made it to **${LOCATIONS[s.location].name.split(" (")[0]}**; set sail again to go on._`);
+  if (farther) notes.push(`_⛵ ${LOCATIONS[farther.at(-1)].name} is farther than one voyage. The route: ${farther.map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")}. You've made it to **${LOCATIONS[s.location].name.split(" (")[0]}**; press **Sail On** to keep going._`);
   const ate = str(result.devil_fruit, 80);
   if (ate && ate !== p.fruit && !p.extraFruits.includes(ate)) {
     const outcome = eatInto(s, ate);

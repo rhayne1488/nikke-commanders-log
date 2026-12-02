@@ -1175,6 +1175,14 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
           </div>
         )}
         <div className="op-suggest">
+          {state.voyage && !state.combat && (() => {
+            const dest = LOCATIONS[state.voyage.to].name.split(" (")[0];
+            const hop = LOCATIONS[route(state.location, state.voyage.to)[0]].name.split(" (")[0];
+            return <>
+              <button className="op-chip op-primary" disabled={busy} onClick={() => act(`I sail on toward ${dest}: next stop, ${hop}.`)}><Sym name="wheel" /> Sail On to {hop}{hop !== dest && ` (bound for ${dest})`}</button>
+              <button className="op-chip" aria-label="Drop the course" disabled={busy} onClick={() => setState({ ...state, voyage: null })}>✕ Drop course</button>
+            </>;
+          })()}
           {state.options.length > 0 && <button className="op-chip op-chip-clear" aria-label="Clear suggestions" onClick={() => setState({ ...state, options: [] })}>✕ Clear</button>}
           {state.options.map((o) => <button key={o} className="op-chip" aria-label={`Add to action: ${o}`} onClick={() => queue(o)}>+ {o}</button>)}
           <select aria-label="Add a quick action" value="" onChange={(e) => e.target.value && queue(e.target.value)}>

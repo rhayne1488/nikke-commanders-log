@@ -43,3 +43,14 @@ test("the Calm Belt's Sea Kings go for any ship without a seastone keel; Governm
   const marine = { ...s, allegiance: { ...s.allegiance, faction: "marines", rank: "Captain" } };
   assert.ok(!applyVoyage(marine, "shells", () => 0.5).pendingCombat, "Government ships have keels");
 });
+
+test("a far destination is remembered until you arrive", () => {
+  let s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  s = applyResult(s, { narration: "x", location: "alabasta" }, "I sail to Alabasta");
+  assert.deepEqual(s.voyage, { to: "alabasta" });
+  for (let i = 0; i < 5 && s.location !== "alabasta"; i++) s = applyResult(s, { narration: "x", location: "alabasta" }, "I sail on");
+  assert.equal(s.location, "alabasta");
+  assert.equal(s.voyage, null, "arriving ends the voyage");
+  const off = applyResult({ ...s, voyage: { to: "wano" } }, { narration: "x", location: "drum" }, "detour");
+  assert.equal(off.voyage, null, "sailing somewhere else drops the course");
+});
