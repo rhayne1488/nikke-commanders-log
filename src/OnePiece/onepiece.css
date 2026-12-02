@@ -641,3 +641,47 @@ svg.op-zoom-fill { height: auto; }
 /* Player portrait kit: a 120x132 pixel image, scaled up crisp */
 img.op-kit { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(circle at 50% 35%, #3a7fc0, #12325a); }
+
+/* ── Fight effects (40x44 sprites): a bit bigger on stage, ground shadows, sparks, slashes, callouts ── */
+.op-stage { height: 176px; }
+.op-stage .op-fighter .op-pixel { width: 88px; }
+.op-stage .op-boss .op-pixel { width: 112px; }
+.op-stage .op-squad { width: 54px; }
+@media (max-width: 420px) { .op-stage .op-fighter .op-pixel { width: 70px; } .op-stage .op-boss .op-pixel { width: 90px; } .op-stage .op-squad { width: 40px; } }
+.op-shadow { position: absolute; left: 12%; right: 12%; bottom: -3px; height: 6px; border-radius: 50%; background: rgba(0, 0, 0, .35); z-index: -1; }
+.op-fighter { z-index: 1; }
+/* Impact spark: an eight-point pixel star that pops and fades on whoever was hit. */
+.op-burst { position: absolute; left: 50%; top: 42%; width: 46px; height: 46px; margin: -23px 0 0 -23px; pointer-events: none; z-index: 3;
+  background: radial-gradient(circle, #fff 0 22%, #ffe36e 23% 46%, transparent 47%);
+  clip-path: polygon(50% 0, 60% 34%, 96% 18%, 70% 46%, 100% 56%, 66% 62%, 82% 96%, 52% 70%, 30% 100%, 36% 64%, 0 70%, 30% 48%, 4% 22%, 40% 34%);
+  animation: op-burst .38s steps(4) .12s both; }
+.op-burst.op-late { animation-delay: .58s; }
+.op-burst-big { width: 74px; height: 74px; margin: -37px 0 0 -37px; }
+.op-burst-haki { background: radial-gradient(circle, #fff 0 14%, #6a3d9a 15% 34%, #141018 35% 50%, transparent 51%); }
+.op-burst-conq { background: radial-gradient(circle, #fff 0 12%, #e63946 13% 32%, #141018 33% 50%, transparent 51%); width: 90px; height: 90px; margin: -45px 0 0 -45px; }
+@keyframes op-burst { 0% { transform: scale(.2) rotate(0); opacity: 1; } 60% { transform: scale(1.1) rotate(20deg); opacity: 1; } 100% { transform: scale(1.3) rotate(30deg); opacity: 0; } }
+/* Sword slash: a white arc swept across the foe. */
+.op-slash { position: absolute; left: 50%; top: 40%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; border-top: 5px solid #fff; border-right: 3px solid #cfe8ff; transform: rotate(-35deg); opacity: 0; z-index: 4; pointer-events: none;
+  animation: op-slash .32s ease-out .1s both; filter: drop-shadow(0 0 3px #9fd3ff); }
+@keyframes op-slash { 0% { opacity: 0; transform: rotate(-120deg) scale(.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: rotate(40deg) scale(1.05); } }
+/* Move callouts: technique names shouted above the attacker, the foe's signature above them. */
+.op-callout { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; font: bold .8rem Georgia, serif; color: #1a0f08; background: #ffe36e; border: 2px solid #1a0f08; border-radius: 4px; padding: 1px 6px; z-index: 5;
+  animation: op-callout 1.1s ease-out both; box-shadow: 2px 2px 0 #1a0f08; }
+.op-callout-foe { background: #ef476f; color: #fff; }
+.op-callout-conq { background: #141018; color: #ff6b6b; }
+@keyframes op-callout { 0% { opacity: 0; transform: translate(-50%, 6px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.08); } 25% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+/* Conqueror's Haki: a red-black shockwave rolling across the stage. */
+.op-conq { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(circle at 25% 70%, transparent 0 10%, rgba(230, 57, 70, .55) 11% 16%, rgba(20, 16, 24, .55) 17% 22%, transparent 23%);
+  background-size: 100% 100%; animation: op-conq .7s ease-out both; }
+@keyframes op-conq { 0% { opacity: 1; transform: scale(.3); } 100% { opacity: 0; transform: scale(2.6); } }
+/* Big hits shake the whole stage. */
+.op-shake { animation: op-shake .35s steps(6) .14s; }
+@keyframes op-shake { 0%, 100% { transform: none; } 20% { transform: translate(-4px, 2px); } 40% { transform: translate(4px, -2px); } 60% { transform: translate(-3px, 1px); } 80% { transform: translate(2px, -1px); } }
+.op-dmg.op-crit { font-size: 1.45rem; color: #ffe36e; text-shadow: 2px 2px 0 #c0392b, -1px -1px 0 #000; }
+.op-dmg.op-heal { color: #b8f5c4; text-shadow: 2px 2px 0 #2a7a3a, -1px -1px 0 #000; }
+/* KO: a puff of dust where the loser hits the ground. */
+.op-dust { position: absolute; bottom: -4px; left: 50%; width: 60px; height: 16px; margin-left: -30px; z-index: 2; pointer-events: none;
+  background: radial-gradient(circle at 20% 60%, #d8c8a0 0 18%, transparent 19%), radial-gradient(circle at 50% 40%, #e8dcc0 0 22%, transparent 23%), radial-gradient(circle at 80% 60%, #d8c8a0 0 18%, transparent 19%);
+  animation: op-dust .7s ease-out .3s both; }
+@keyframes op-dust { 0% { opacity: 0; transform: scale(.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.6) translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .op-burst, .op-slash, .op-conq, .op-dust { display: none; } .op-callout { animation: none; } .op-shake { animation: none; } }

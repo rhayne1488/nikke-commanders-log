@@ -29,29 +29,50 @@ function FightStage({ state }) {
   if (last.round !== now.round || last.p !== now.p || last.o !== now.o || last.phase !== now.phase) {
     setLast(now);
     const said = c.log.slice(last.log).join(" ");
-    setFx({ id: `${c.round}-${c.phase}-${now.o}-${now.p}`, dealt: Math.max(0, last.o - now.o), taken: Math.max(0, last.p - now.p), miss: /miss/i.test(said), dodge: /you dodge/i.test(said) });
+    // What this round looked like, read from its log lines: the move that landed, crits, the foe's signature, heals.
+    const hit = said.match(/(CRITICAL! )?([^!.]+?) lands for \d+ damage/);
+    const move = hit?.[2]?.trim() || "";
+    const heal = said.match(/: \+(\d+) HP/);
+    setFx({ id: `${c.round}-${c.phase}-${now.o}-${now.p}`, dealt: Math.max(0, last.o - now.o), taken: Math.max(0, last.p - now.p),
+      miss: /\bmiss/i.test(said), dodge: /you dodge|slip past|can't touch you/i.test(said),
+      crit: !!hit?.[1], move: move && !/^(Strike|Attack)$/i.test(move) ? move : "", conq: /conqueror/i.test(move), haki: (p.haki?.armament || 0) >= 2,
+      slash: /sword|blade|slash|cut|giri|zan|oni|tatsu|shishi/i.test(`${move} ${p.style || ""}`),
+      foeCrit: /CRITICAL! [^!]*(hits you|unleashes)/.test(said),
+      signature: c.signature && said.includes(`unleashes ${c.signature}`) ? c.signature : "", heal: heal ? Number(heal[1]) : 0 });
   }
   const [skyTop, skyBottom, sea, land] = sceneColors(state.location);
   const boss = c.phases || c.oppPower - powerOf(p) >= 15;
   // Outer element moves (lunge, knockout, flight); inner element reacts (flash and shake).
   const you = c.over === "lost" ? "op-ko" : c.over === "fled" ? "op-flee" : fx?.dealt ? "op-lunge-r" : "";
   const them = c.over === "won" ? "op-ko" : fx?.taken ? "op-lunge-l" : "";
+  const shake = fx && (fx.crit || fx.conq || fx.foeCrit) ? " op-shake" : "";
   return (
-    <div className="op-stage" style={{ background: `linear-gradient(${skyTop}, ${skyBottom} 62%, ${sea} 62%, ${sea} 74%, ${land} 74%)` }} aria-hidden="true">
+    <div key={`stage-${fx?.id}`} className={`op-stage${shake}`} style={{ background: `linear-gradient(${skyTop}, ${skyBottom} 62%, ${sea} 62%, ${sea} 74%, ${land} 74%)` }} aria-hidden="true">
+      {fx?.conq && <span className="op-conq" />}
       <div className="op-stage-side">
         {(c.squad || []).slice(0, 3).map((m) => (
           <PixelSprite key={m.name} name={m.name} className={`op-squad${m.hp ? "" : " op-down"}`} />
         ))}
         <div key={`you-${fx?.id}`} className={`op-fighter ${you}`}>
+          <span className="op-shadow" />
           <div className={fx?.taken ? "op-hit op-late" : ""}><PixelSprite person={p} /></div>
-          {fx?.taken > 0 ? <span className="op-dmg op-late">-{fx.taken}</span> : fx?.dodge && <span className="op-dmg op-late op-miss">DODGE</span>}
+          {fx?.move && <span className={`op-callout${fx.conq ? " op-callout-conq" : ""}`}>{fx.move}!</span>}
+          {fx?.taken > 0 && <span className={`op-burst op-late${fx.foeCrit || fx.signature ? " op-burst-big" : ""}`} />}
+          {fx?.heal > 0 && <span className="op-dmg op-heal">+{fx.heal}</span>}
+          {fx?.taken > 0 ? <span className={`op-dmg op-late${fx.foeCrit ? " op-crit" : ""}`}>-{fx.taken}</span> : fx?.dodge && <span className="op-dmg op-late op-miss">DODGE</span>}
+          {c.over === "lost" && <span className="op-dust" />}
         </div>
       </div>
       <span className="op-vs">VS</span>
       <div className="op-stage-side op-stage-foe">
         <div key={`foe-${fx?.id}`} className={`op-fighter ${boss ? "op-boss" : ""} ${them}`}>
+          <span className="op-shadow" />
           <div className={fx?.dealt ? "op-hit" : ""}><PixelSprite name={c.opponent} /></div>
-          {fx?.dealt > 0 ? <span className="op-dmg">-{fx.dealt}</span> : fx?.miss && <span className="op-dmg op-miss">MISS</span>}
+          {fx?.signature && <span className="op-callout op-callout-foe">{fx.signature}!</span>}
+          {fx?.dealt > 0 && <span className={`op-burst${fx.crit ? " op-burst-big" : ""}${fx.haki ? " op-burst-haki" : ""}${fx.conq ? " op-burst-conq" : ""}`} />}
+          {fx?.dealt > 0 && fx.slash && <span className="op-slash" />}
+          {fx?.dealt > 0 ? <span className={`op-dmg${fx.crit ? " op-crit" : ""}`}>{fx.crit ? "CRIT " : ""}-{fx.dealt}</span> : fx?.miss && <span className="op-dmg op-miss">MISS</span>}
+          {c.over === "won" && <span className="op-dust" />}
         </div>
       </div>
     </div>

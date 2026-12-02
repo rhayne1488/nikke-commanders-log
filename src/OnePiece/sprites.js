@@ -2,15 +2,18 @@ import { KIT, KIT_OUTFITS } from "./portraitKit.js";
 // Original, code-drawn chibi pixel sprites (no copied art). Every sprite shares one 20×22 body;
 // a recipe only picks colors, hair, hat and a few extras. Outlines are added automatically around
 // whatever was drawn, so shapes are plain fills. Minor characters have no recipe (spriteFor → null).
-export const SPRITE_W = 20;
-export const SPRITE_H = 22;
+// Recipes draw on a 20x22 base grid; finished character sprites are 40x44 (Scale2x + a hi-res face).
+const BASE_W = 20, BASE_H = 22;
+export const SHIP_W = BASE_W, SHIP_H = BASE_H;
+export const SPRITE_W = BASE_W * 2;
+export const SPRITE_H = BASE_H * 2;
 const INK = "#1a1a1a";
 const SKIN = "#f6c9a0";
 
-const blank = () => Array.from({ length: SPRITE_H }, () => Array(SPRITE_W).fill(null));
-const put = (g, x, y, c) => { if (x >= 0 && x < SPRITE_W && y >= 0 && y < SPRITE_H) g[y][x] = c; };
+const blank = () => Array.from({ length: BASE_H }, () => Array(BASE_W).fill(null));
+const put = (g, x, y, c) => { if (x >= 0 && x < BASE_W && y >= 0 && y < BASE_H) g[y][x] = c; };
 const fill = (g, x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(g, x, y, c); };
-const mirror = (g, x, y, c) => { put(g, x, y, c); put(g, SPRITE_W - 1 - x, y, c); };
+const mirror = (g, x, y, c) => { put(g, x, y, c); put(g, BASE_W - 1 - x, y, c); };
 // Lighten (f > 0) or darken (f < 0) a #rrggbb color.
 export const tint = (hex, f) => "#" + [16, 8, 0].map((b) => (parseInt(hex.slice(1), 16) >> b) & 255)
   .map((v) => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f).toString(16).padStart(2, "0")).join("");
@@ -172,7 +175,7 @@ function coat(g, c, inner) {
 // Auto-outline: every empty pixel touching a filled one becomes ink.
 function outline(g) {
   const out = g.map((row) => row.slice());
-  for (let y = 0; y < SPRITE_H; y++) for (let x = 0; x < SPRITE_W; x++) {
+  for (let y = 0; y < g.length; y++) for (let x = 0; x < g[0].length; x++) {
     if (g[y][x]) continue;
     if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => g[y + dy]?.[x + dx])) out[y][x] = INK;
   }
@@ -293,15 +296,48 @@ export function drawSprite(r) {
   if (r.coat) coat(g, r.coat, r.coatInner);
   if (r.cravat) EXTRA.cravat(g);
   for (const e of r.extras || []) { const [name, ...a] = [].concat(e); EXTRA[name](g, ...a); }
-  return outline(shade(g));
+  const hi = scale2x(g);
+  hiFace(hi, g, r);
+  return outline(shade(hi));
+}
+
+// Scale2x (EPX): doubles the grid, rounding diagonal steps instead of making 2x2 blocks.
+function scale2x(g) {
+  const H = g.length, W = g[0].length, at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? null : g[y][x]);
+  const out = Array.from({ length: H * 2 }, () => Array(W * 2).fill(null));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = g[y][x], a = at(x, y - 1), b = at(x + 1, y), c = at(x - 1, y), d = at(x, y + 1);
+    out[2 * y][2 * x] = c === a && c !== d && a !== b ? a : p;
+    out[2 * y][2 * x + 1] = a === b && a !== c && b !== d ? b : p;
+    out[2 * y + 1][2 * x] = d === c && d !== b && c !== a ? c : p;
+    out[2 * y + 1][2 * x + 1] = b === d && b !== a && d !== c ? d : p;
+  }
+  return out;
+}
+
+// The face at 40x44: anime eyes (white, a two-tone iris, a highlight, a lash line) and a small mouth,
+// only where the recipe left the plain eyes and skin showing (not behind masks, shades or hair).
+function hiFace(hi, g, r) {
+  const skin = r.skin || SKIN, eye = r.eyes || INK, set = (x, y, c) => { if (hi[y]?.[x] !== undefined) hi[y][x] = c; };
+  for (const bx of [7, 12]) {
+    if (g[8][bx] !== eye || g[9][bx] !== eye) continue; // covered, closed or not drawn
+    const x = bx * 2;
+    for (let y = 16; y <= 19; y++) { set(x - 1, y, "#fbfaf6"); set(x, y, eye); set(x + 1, y, eye); set(x + 2, y, "#fbfaf6"); }
+    set(x, 19, tint(eye === INK ? "#3a2a20" : eye, 0.25)); set(x + 1, 19, tint(eye === INK ? "#3a2a20" : eye, 0.25));
+    set(x + 1, 16, "#ffffff"); // highlight
+    for (let xx = x - 1; xx <= x + 2; xx++) set(xx, 15, INK); // lash line
+    set(bx === 7 ? x - 1 : x + 2, 16, INK);
+  }
+  if (g[10][9] === skin && g[10][10] === skin && !r.noMouth) { const m = tint(skin, -0.38); set(18, 21, m); set(19, 21, m); set(20, 21, m); set(21, 21, m); set(17, 20, m); set(22, 20, m); }
 }
 
 // Silhouette shading: the right edge of every shape a shade darker, the left edge a touch lighter.
 function shade(g) {
   return g.map((row, y) => row.map((c, x) => {
-    if (!c || c === INK || c.length !== 7) return c;
-    if (!row[x + 1]) return tint(c, -0.22);
-    if (!row[x - 1]) return tint(c, 0.12);
+    if (!c || c === INK || c.length !== 7 || c === "#fbfaf6" || c === "#ffffff") return c;
+    if (!row[x + 1] || !row[x + 2]) return tint(c, row[x + 1] ? -0.12 : -0.24); // two-step shadow on the right
+    if (!row[x - 1]) return tint(c, 0.14);
+    if (!g[y - 1]?.[x]) return tint(c, 0.08); // top edges catch the light
     return c;
   }));
 }

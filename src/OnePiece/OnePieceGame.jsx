@@ -12,7 +12,7 @@ import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { JollyRoger, PixelSprite, PlayerPortrait, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
 import { Sym } from "./symbols.jsx";
 import { castIn, splitBeats } from "./story.js";
-import { LOOK, SPRITE_H, SPRITE_W, cleanLook, shipPaths } from "./sprites.js";
+import { LOOK, SHIP_H, SHIP_W, cleanLook, shipPaths } from "./sprites.js";
 import { KIT, KIT_OUTFITS, KIT_TO_SPRITE, kitBody, kitHairFor, kitOutfitFor } from "./portraitKit.js";
 import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
 import {
@@ -369,7 +369,7 @@ function GmWriting() {
   return (
     <div className="op-writing" role="status">
       <div className="op-writing-sea" aria-hidden="true">
-        <svg className="op-writing-ship" viewBox={`0 0 ${SPRITE_W} ${SPRITE_H}`} shapeRendering="crispEdges">
+        <svg className="op-writing-ship" viewBox={`0 0 ${SHIP_W} ${SHIP_H}`} shapeRendering="crispEdges">
           {shipPaths().map((p) => <path key={p.color} d={p.d} fill={p.color} />)}
         </svg>
       </div>
@@ -423,8 +423,8 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
       {at && (
         <g className="op-ship" style={{ transform: `translate(${at.x - 27}px, ${at.y - 58}px)` }} aria-hidden="true">
           <g className="op-ship-bob">
-            <svg width="54" height="59" viewBox={`0 0 ${SPRITE_W} ${SPRITE_H}`} shapeRendering="crispEdges">
-              <g transform={trip.east ? undefined : `translate(${SPRITE_W} 0) scale(-1 1)`}>
+            <svg width="54" height="59" viewBox={`0 0 ${SHIP_W} ${SHIP_H}`} shapeRendering="crispEdges">
+              <g transform={trip.east ? undefined : `translate(${SHIP_W} 0) scale(-1 1)`}>
                 {shipPaths().map((p) => <path key={p.color} d={p.d} fill={p.color} />)}
               </g>
             </svg>
