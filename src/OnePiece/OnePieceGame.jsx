@@ -425,6 +425,11 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
     for (const c of rosterFor(state.era)) { const l = whereOf(state, c); m[l] = (m[l] || 0) + 1; }
     return m;
   }, [state]);
+  // What's worth sailing for: fruit rumors, and quests (marked where their giver is now).
+  const marks = {};
+  const mark = (loc, icon, text) => LOCATIONS[loc] && (marks[loc] = [...(marks[loc] || []), { icon, text }]);
+  for (const r of state.fruitRumors) mark(r.location, "fruit", `Devil Fruit rumor: ${r.fruit}`);
+  for (const q of state.quests.filter((x) => x.status === "active")) mark(whereOf(state, findCharacter(q.giver, state.era) || { name: q.giver }), "scroll", `Quest: ${q.title} (${q.giver})`);
   return (
     <svg className="op-chart" viewBox="0 0 1000 600" role="group" aria-label="World sea chart">
       <rect width="1000" height="600" fill="#1f6f8b" />
@@ -448,7 +453,12 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
             <circle cx={l.x} cy={l.y} r={here ? 9 : 5 + Math.min(4, (counts[l.id] || 0) / 4)}
               fill={here ? "#ffd166" : selected === l.id ? "#ef476f" : "#f1faee"}
               stroke={CONTROL_COLOR[controlOf(state, l.id)] || "#000"} strokeWidth={controlOf(state, l.id) ? 3 : 1} />
-            <title>{l.name}</title>
+            <title>{[l.name, ...(marks[l.id] || []).map((m) => m.text)].join(" · ")}</title>
+            {[...new Set((marks[l.id] || []).map((m) => m.icon))].map((icon, i) => (
+              <g key={icon} className="op-chart-mark" transform={`translate(${l.x + 2 + i * 24} ${l.y - 32})`}>
+                <circle cx="11" cy="11" r="12" /><svg x="2" y="2" width="18" height="18">{/* sizes the icon: CSS width is ignored on nested SVGs */}<Sym name={icon} /></svg>
+              </g>
+            ))}
             {labels && <text x={LABELS[l.id].x} y={LABELS[l.id].y} className="op-chart-name" aria-hidden="true" style={{ textAnchor: LABELS[l.id].anchor }}>{shortName(l.name)}</text>}
           </g>
         );
