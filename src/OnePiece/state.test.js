@@ -1016,9 +1016,11 @@ test("titles: beat an Emperor to take their seat; Marines take Admiral seats; Wa
   assert.ok(isWarlord(warlord) && warlord.seats.warlord.length === 7);
   assert.equal(applyResult(warlord, { narration: "x", bounty: 900e6 }, "a").player.bounty, 150e6, "bounty frozen");
   assert.equal(isWarlord(applyResult(warlord, { narration: "x", warlord_revoked: true }, "I ignore the Navy's order")), true, "everyday orders can be ignored");
-  const { warlordCallDue } = await import("./state.js");
-  assert.equal(warlordCallDue(warlord, () => 0), false, "no summons in the first months");
-  assert.equal(warlordCallDue({ ...warlord, day: warlord.day + 120 }, () => 0), true, "a rare summons months later");
+  const { BIG_EVENTS } = await import("./events.js");
+  const war = BIG_EVENTS.find((e) => e.id === "war");
+  assert.equal(war.when({ ...warlord, day: 100 }), false, "no war in the first half-year");
+  assert.equal(war.when({ ...warlord, day: 400 }), true);
+  assert.equal(war.when({ ...warlord, day: 400, warDone: true }), false, "only one war a game");
   const called = { ...warlord, warlordCall: { day: warlord.day } };
   assert.equal(isWarlord(applyResult(called, { narration: "x", warlord_revoked: true }, "I refuse the summons")), false, "refusing a summons costs the seat");
   assert.equal(isWarlord(applyResult(warlord, { narration: "x", warlord_revoked: true, deeds: [{ text: "Overthrew the king of Alabasta, a World Government member", kind: "attacked", notoriety: 3 }] }, "coup")), false, "a world-shaking crime against the Government too");

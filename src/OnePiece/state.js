@@ -775,7 +775,7 @@ export function applyResult(state, result, actionText) {
 
   // Scene cards: a postcard on the first arrival at an island, a portrait on first meeting a famous name.
   // Warlords are legal pirates who ignore the Government's everyday orders. They only lose the seat for
-  // defying a rare summons (a Marineford-level war call, while it's open) or for a world-shaking crime
+  // defying the summons to the War of the Best (once a game, while it's open) or for a world-shaking crime
   // against the Government itself (like Crocodile in Alabasta).
   if (s.warlordCall && s.day - s.warlordCall.day > WARLORD_CALL_DAYS) s.warlordCall = null;
   if (result.warlord_revoked === true && isWarlord(s) && (s.warlordCall || crime.big)) {
@@ -1330,9 +1330,8 @@ export function callForHelp(state, name) {
 // ── Titles & seats ──
 export const titlesOf = (s) => Object.entries(s.seats || {}).filter(([, list]) => list.includes(s.player.name)).map(([seat]) => seat);
 export const isWarlord = (s) => (s.seats?.warlord || []).includes(s.player.name);
-// The Government summons its Warlords only in a real crisis: at most once every 4 months, ~1 week in 12.
+// The Government summons its Warlords only for the War of the Best (once a game); the call lasts this long.
 export const WARLORD_CALL_DAYS = 14;
-export const warlordCallDue = (s, rng = Math.random) => isWarlord(s) && !s.warlordCall && s.day - (s.warlordCalled ?? s.warlordSince ?? 0) >= 120 && rng() < 0.08;
 export const isEmperor = (s) => (s.seats?.emperor || []).includes(s.player.name);
 // War with the World Government: the player beat one of its people in the last 30 days
 // (since the last peace deal).
@@ -1431,7 +1430,6 @@ function answerOffer(s, accept) {
   }
   s.seats.warlord = liveWarlords(s).slice(0, 6); // you take an empty seat
   s.seats.warlord.push(s.player.name);
-  s.warlordSince = s.day;
   s.news.push({ day: s.day, text: `${s.player.name.toUpperCase()} JOINS THE SEVEN WARLORDS OF THE SEA! Bounty frozen.` });
   s.deeds.push({ day: s.day, text: "Accepted a seat among the Seven Warlords of the Sea", kind: "allied", targets: [], notoriety: 3, location: s.location });
 }

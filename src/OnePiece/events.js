@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
-import { applyResult, canonName, warlordCallDue, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
+import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -16,7 +16,8 @@ export const BIG_EVENTS = [
     omen: "Marine battleships are massing on the horizon; News Coos whisper of an order from the Five Elders.",
     when: (s) => fameOf(s).score >= 45 && !isWorldGov(s) && !wgTruce(s) && !["marines", "celestial", "worldgov"].includes(ruler(s)) },
   { id: "war", title: "War of the Best", desc: "The Marines and an Emperor's fleet clash in an all-out war. Everyone must choose a side.",
-    omen: "Marine fleets and an Emperor's armada are gathering; the papers talk of nothing else.", when: () => true },
+    omen: "Marine fleets and an Emperor's armada are gathering; the papers talk of nothing else.",
+    when: (s) => s.day >= 180 && !s.warDone }, // world-changing: once a game, like Marineford
   { id: "emperors", title: "Clash of Emperors", desc: "Two Emperors' crews collide. The seas shake and territories change hands.",
     omen: "Two Emperors' crews have been spotted on a collision course in the New World.", when: (s) => LOCATIONS[s.location]?.sea === "newworld" },
   { id: "reverie", title: "The Reverie", desc: "The world's kings gather at Mary Geoise. Plots, assassinations and revelations spread across the seas.",
@@ -162,11 +163,6 @@ export function rollEvents(state, rng = Math.random) {
       for (const line of report) s.news.push({ day: s.day, text: `Fleet: ${line}` });
       hints.push(`FLEET REPORT (mention briefly): ${report.join(" ")}`);
     }
-    if (warlordCallDue(s, rng)) {
-      s.warlordCall = { day: s.day };
-      s.warlordCalled = s.day;
-      hints.push("WARLORD SUMMONS: the World Government calls every Warlord to a war it can't win alone (a Marineford-level crisis against an Emperor or the Revolutionaries) and makes clear that any Warlord who refuses loses their seat. Present the summons; the player decides. If they refuse or stay away, set warlord_revoked true.");
-    }
     if (warlordOfferDue(s, rng)) {
       s.warlordOffer = s.day;
       hints.push("WARLORD OFFER: a World Government envoy (CP agent or Vice Admiral) arrives offering the player a seat among the Seven Warlords of the Sea — a frozen bounty and immunity from the Marines, free to sail and plunder as a licensed pirate, in exchange for answering the Government's rare summons in a true crisis. Present the offer; the player answers with the game's Accept/Refuse buttons.");
@@ -209,6 +205,14 @@ export function rollEvents(state, rng = Math.random) {
       s.bigEvent = { id: e.id, title: e.title, desc: e.desc, omen: e.omen, day: s.day, location: s.location, phase: "brewing", startsDay: s.day + 3 + Math.floor(rng() * 4) };
       s.news.push({ day: s.day, text: e.omen });
       hints.push(`OMEN: ${e.omen} Foreshadow it — it begins in a few days.`);
+      if (e.id === "war") {
+        s.warDone = true;
+        // The one time the Government summons its Warlords, under threat of losing their seats.
+        if (isWarlord(s)) {
+          s.warlordCall = { day: s.day };
+          hints.push("WARLORD SUMMONS: for this war the World Government calls every Warlord to fight beside the Marines and makes clear that any Warlord who refuses loses their seat. Present the summons; the player decides. If they refuse or stay away, set warlord_revoked true.");
+        }
+      }
     }
   }
 
