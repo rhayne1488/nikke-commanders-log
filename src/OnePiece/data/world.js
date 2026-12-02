@@ -655,3 +655,38 @@ export const LOOT = {
   "Hatchan": { id: "sixswords", icon: "swords", name: "Hatchan's Six Swords", slot: "weapon", dmg: 0.15, hit: 0, value: 15000000, desc: "A blade for each of the octopus's arms: +15% damage." },
   "Sabo": { id: "sabopipe", icon: "swords", name: "Sabo's Pipe", slot: "weapon", dmg: 0.15, hit: 1, value: 50000000, desc: "The Revolutionary chief of staff's lead pipe: +15% damage, +1 to hit." },
 };
+
+// ── Canon characters who keep moving in the series, and the islands they sail between. ──
+// `with`: who travels with them (only those at the same island go along). Each week of play some of them
+// move on, but only to haunts in the same part of the world (one sea, Paradise, or the New World), so an
+// era where they're elsewhere stays canon.
+export const ROAMERS = [
+  { lead: "Shanks", with: ["Benn Beckman"], haunts: ["elbaf", "egghead", "lodestar", "wano", "sphinx"] },
+  { lead: "Marshall D. Teach", with: ["Jesus Burgess", "Van Augur", "Laffitte", "Doc Q"], haunts: ["hachinosu", "egghead", "elbaf", "punkhazard"] },
+  { lead: "Kuzan", haunts: ["hachinosu", "egghead", "punkhazard", "elbaf", "zou"] },
+  { lead: "Catarina Devon", haunts: ["hachinosu", "wano", "dressrosa", "karaibari"] },
+  { lead: "Monkey D. Luffy", with: ["Roronoa Zoro", "Nami", "Usopp", "Vinsmoke Sanji", "Tony Tony Chopper", "Nico Robin", "Franky", "Brook", "Jinbe"], haunts: ["elbaf", "egghead", "wano", "zou", "dressrosa"] },
+  { lead: "Eustass Kid", with: ["Killer"], haunts: ["elbaf", "wano", "egghead", "punkhazard"] },
+  { lead: "Smoker", with: ["Tashigi"], haunts: ["punkhazard", "dressrosa", "newmarineford", "zou", "loguetown", "shells", "alabasta", "water7", "sabaody"] },
+  { lead: "Koby", with: ["Helmeppo"], haunts: ["newmarineford", "egghead", "hachinosu", "punkhazard", "shells", "loguetown", "water7", "sabaody", "marineford"] },
+  { lead: "Issho", haunts: ["newmarineford", "dressrosa", "wano", "egghead"] },
+  { lead: "Borsalino", haunts: ["newmarineford", "egghead", "punkhazard", "sabaody", "marineford"] },
+  { lead: "Aramaki", haunts: ["newmarineford", "wano", "elbaf"] },
+  { lead: "Hina", haunts: ["newmarineford", "punkhazard", "alabasta", "water7", "sabaody"] },
+  { lead: "Bartolomeo", haunts: ["dressrosa", "zou", "wano", "elbaf"] },
+  { lead: "Cavendish", haunts: ["dressrosa", "zou", "wano"] },
+  { lead: "Rob Lucci", with: ["Kaku"], haunts: ["egghead", "maryGeoise", "punkhazard", "enieslobby", "water7"] },
+  { lead: "Jewelry Bonney", haunts: ["egghead", "elbaf", "sabaody"] },
+];
+
+// Why a hunter goes after a Devil Fruit. Only these people hunt fruits: someone like Law has no reason to.
+// By name first, then by crew.
+export const FRUIT_MOTIVES = {
+  "Caesar Clown": "to study it for his weapons research",
+  "Vinsmoke Judge": "to study it for Germa's science",
+  blackbeard: "for Blackbeard, who collects the strongest fruits for himself and his crew",
+  bigmom: "for Big Mom's family, which hoards fruits to strengthen her children",
+  donquixote: "to sell on the underworld market, where the Donquixote Family brokers fruits",
+  cp: "for the World Government, which secures dangerous fruits before pirates get them",
+  beasts: "for Kaido's army of Devil Fruit users",
+};

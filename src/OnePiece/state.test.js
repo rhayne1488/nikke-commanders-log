@@ -581,13 +581,14 @@ test("events respect who rules the island", async () => {
   assert.equal(buster.when({ ...famous, location: "marineford" }), false, "no Buster Call on Marine HQ");
 });
 
-test("fruit rumors: a different hunter each, and they expire", async () => {
+test("fruit rumors: a different hunter each (if anyone has reason to hunt it), and they expire", async () => {
   const { rollEvents } = await import("./events.js");
   let s = { ...newGame(randomCharacter()), rival: null, day: 20, lastWorldTick: 1 };
   for (let i = 0; i < 3; i++) { s = rollEvents(s, () => 0.3).state; s = { ...s, lastWorldTick: s.day - 7 }; }
-  const seekers = s.fruitRumors.map((r) => r.seeker);
+  const seekers = s.fruitRumors.map((r) => r.seeker).filter(Boolean);
   assert.equal(s.fruitRumors.length, 3);
-  assert.equal(new Set(seekers).size, 3, `unique hunters: ${seekers}`);
+  assert.equal(new Set(seekers).size, seekers.length, `unique hunters: ${seekers}`);
+  for (const r of s.fruitRumors.filter((x) => x.seeker)) assert.ok(r.why, `${r.seeker} has a reason`);
   const later = rollEvents({ ...s, day: s.day + 30, lastWorldTick: s.day + 30 }, () => 0.99).state;
   assert.equal(later.fruitRumors.length, 0, "old rumors go away");
   assert.ok(later.news.some((n) => /claimed|gone cold/.test(n.text)));
@@ -1678,13 +1679,13 @@ test("loose names: 'Buggy the Clown' is Buggy, not a new person (Caesar Clown on
   assert.deepEqual(s.present, ["Buggy"], "old saves merge the duplicate on load");
 });
 
-test("consistency: fruit hunters are at the fruit, rivals stay finished, sea sets nameless foes, canon power wins", async () => {
+test("consistency: fruit hunters sail to the fruit, rivals stay finished, sea sets nameless foes, canon power wins", async () => {
   const { rollEvents } = await import("./events.js");
   const { pursuitEvent, rivalEnd, awardVictory, findCharacter } = await import("./state.js");
   const s = migrate(newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }));
-  s.fruitRumors = [{ fruit: "Hie Hie no Mi", location: "dressrosa", seeker: "Basil Hawkins", day: 1, expires: 30 }];
+  s.fruitRumors = [{ fruit: "Hie Hie no Mi", location: "dressrosa", seeker: "Jesus Burgess", day: 1, expires: 30 }];
   const e = rollEvents(s, () => 0.99).state;
-  assert.equal(e.whereabouts["Basil Hawkins"], "dressrosa", "the hunter is at the fruit's island");
+  assert.equal(e.enroute["Jesus Burgess"]?.to, "dressrosa", "the hunter is sailing to the fruit's island");
   // Rival: beaten twice, or dead, and they're gone.
   const r = structuredClone(s);
   assert.equal(rivalEnd(r), "");
@@ -2084,12 +2085,14 @@ test("a GM reply cut off mid-JSON still yields its fields instead of raw text", 
   assert.equal(salvageCutJson("just prose", parse), null);
 });
 
-test("a captive the story moves (ransomed, freed) is no longer held and can fight again", async () => {
+test("a captive the story releases is no longer held and can fight again; a move alone doesn't free them", async () => {
   const { captives } = await import("./state.js");
   const s = { ...newGame(randomCharacter()), fates: { Borsalino: { status: "captured", day: 3 } }, whereabouts: { Borsalino: "captured" } };
   assert.deepEqual(captives(s), ["Borsalino"]);
   assert.equal(applyResult(s, { narration: "x", combat_start: { name: "Borsalino", power: 89 } }, "a").pendingCombat, undefined, "held: can't attack");
-  const r = applyResult(s, { narration: "x", character_moves: [{ name: "Borsalino", location: s.location }], combat_start: { name: "Borsalino", power: 89 } }, "a");
+  const kept = applyResult(s, { narration: "x", character_moves: [{ name: "Borsalino", location: "egghead" }] }, "a");
+  assert.deepEqual(captives(kept), ["Borsalino"]);
+  const r = applyResult(s, { narration: "x", captives_released: ["Borsalino"], combat_start: { name: "Borsalino", power: 89 } }, "a");
   assert.deepEqual(captives(r), []);
   assert.equal(r.fates.Borsalino.status, "released");
   assert.equal(r.pendingCombat?.name, "Borsalino");

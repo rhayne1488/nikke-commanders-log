@@ -3,10 +3,10 @@
 import { CHARACTERS } from "./data/characters.js";
 import { ERA_CHANGES } from "./data/eras.js";
 import { cleanLook } from "./sprites.js";
-import { castIn } from "./story.js";
+import { castIn, speakersIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, LEGACY_PERKS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_MEMBERS, WG_SIDE, seaFoes, LOOT,
+  ROAMERS, FRUIT_MOTIVES, ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_MEMBERS, WG_SIDE, seaFoes, LOOT,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -427,6 +427,8 @@ export function migrate(raw) {
   s.day = Math.max(1, num(s.day) || 1);
   s.era = s.era || "present";
   for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "majorEvents", "missions"]) if (!Array.isArray(s[k])) s[k] = [];
+  // Hunters with no reason to want a fruit (an old roll could pick Law) drop out of their rumor.
+  for (const r of s.fruitRumors) { const c = r.seeker && findCharacter(r.seeker, s.era); if (r.seeker && !(c && (FRUIT_MOTIVES[c.name] || FRUIT_MOTIVES[c.faction]))) r.seeker = ""; }
   s.missions = s.missions.filter((x) => MISSIONS.some((d) => d.id === x?.kind) && Array.isArray(x.crew) && Number.isFinite(x.until));
   s.crew = s.crew.filter((m) => m && typeof m.name === "string").map((m) => ({
     name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
@@ -668,24 +670,25 @@ export function applyResult(state, result, actionText) {
   if (s.crew.some((m) => m.name === "Shirahoshi")) advanceWeapon(s, "poseidon", "claimed");
   // People who were on the way and have now arrived.
   for (const [name, r] of Object.entries(s.enroute)) if (s.day >= r.arrive) { s.whereabouts[name] = r.to; delete s.enroute[name]; }
-  // Moves between known islands take real travel time.
+  // Captives the story lets go, and any captive the player's own words ransom, free or hand over.
+  // A captive who just refused to be won over stays in the hold whatever the GM writes.
+  const said = String(actionText || "");
+  const held = /\[WIN OVER/.test(said) && !/SUCCESS\]/.test(said) ? captives(s).filter((n) => said.includes(n)) : [];
+  for (const raw of strList(result.captives_released)) { const n = canonName(raw, s.era); if (captives(s).includes(n) && !held.includes(n)) release(s, n); }
+  if (!held.length && /\b(ransom|releas|free|let .{0,30}\bgo\b|hand(ed|ing)? .{0,30}\bover|trade|exchang)/i.test(said)) {
+    const named = new Set(castIn(said, rosterFor(s.era)));
+    for (const n of captives(s)) if (named.has(n) || said.includes(n)) release(s, n);
+  }
+  // Moves between known islands take real travel time. Captives only leave through a release above.
   for (const mv of Array.isArray(result.character_moves) ? result.character_moves : []) {
     const name = canonName(str(mv?.name, 60), s.era);
     const loc = str(mv?.location, 40);
     const c = findCharacter(name, s.era);
     const from = c ? whereOf(s, c) : null;
     if (!name || !(LOCATIONS[loc] || loc === "unknown" || loc === "deceased")) continue;
-    // A captive the story moves (ransomed, released, handed over, escaped) is out of your hands.
-    if (captives(s).includes(name)) release(s, name);
+    if (captives(s).includes(name)) continue;
     if (LOCATIONS[loc] && LOCATIONS[from] && from !== loc) sendOnTheWay(s, name, from, loc);
     else s.whereabouts[name] = loc;
-  }
-  // Captives the story lets go, and any captive the player's own words ransom, free or hand over.
-  for (const raw of strList(result.captives_released)) { const n = canonName(raw, s.era); if (captives(s).includes(n)) release(s, n); }
-  const said = String(actionText || "");
-  if (/\b(ransom|releas|free|let .{0,30}\bgo\b|hand(ed|ing)? .{0,30}\bover|trade|exchang)/i.test(said)) {
-    const named = new Set(castIn(said, rosterFor(s.era)));
-    for (const n of captives(s)) if (named.has(n) || said.includes(n)) release(s, n);
   }
   for (const raw of strList(result.character_deaths)) {
     const name = canonName(raw, s.era);
@@ -762,6 +765,10 @@ export function applyResult(state, result, actionText) {
   for (const n of strList(result.news)) s.news.push({ day: s.day, text: n.slice(0, 240) });
   s.news = s.news.slice(-MAX_NEWS);
 
+  // Whoever speaks in person in the narration is here (a Den Den Mushi call doesn't count): if the game had
+  // them elsewhere, the story has brought them.
+  const speaking = new Set(speakersIn(narration, rosterFor(s.era)));
+  const arrive = (name) => { s.whereabouts[name] = s.location; delete s.enroute[name]; };
   if (Array.isArray(result.present_characters)) {
     const wanted = [...new Set(strList(result.present_characters).map((n) => canonName(n, s.era)))];
     s.present = wanted.filter((name) => {
@@ -772,18 +779,23 @@ export function applyResult(state, result, actionText) {
       if (!c) return true;
       if (state.present.includes(name) && state.location !== s.location) { s.whereabouts[name] = s.location; return true; } // travelling with you
       const where = whereOf(s, c);
-      if (where === "deceased" || where === "captured") return false;
+      if (where === "captured") return true; // your prisoner, in the hold
+      if (where === "deceased") return false;
       if (where === s.location || !LOCATIONS[where]) return true; // here already, or whereabouts unknown
+      if (speaking.has(name)) { arrive(name); return true; }
       if (!s.enroute[name]) notes.push(`_${name} is far away at ${LOCATIONS[where].name} — about ${sendOnTheWay(s, name, where, s.location)} days out if they come here._`);
       return false;
     }).slice(0, 12);
   }
   // The GM sometimes names people in the narration but forgets to list them. Anyone named who is
   // really on this island (or a crewmate who isn't away) is in the scene too.
+  // Speakers count too, wherever the game had them (they're here now); captives are always aboard.
   for (const name of castIn(narration, rosterFor(s.era))) {
     if (s.present.includes(name) || ["dead", "dying"].includes(s.fates[name]?.status)) continue;
     const inCrew = s.crew.some((m) => m.name === name);
-    if (inCrew ? !isAway(s, name) : whereOf(s, findCharacter(name, s.era)) === s.location) s.present.push(name);
+    const where = whereOf(s, findCharacter(name, s.era));
+    if (inCrew ? !isAway(s, name) : where === s.location || where === "captured") s.present.push(name);
+    else if (!inCrew && where !== "deceased" && speaking.has(name)) { arrive(name); s.present.push(name); }
   }
   s.present = s.present.slice(0, 12);
   pardonWorldGov(s); // joining the Marines (or the Cipher Pol) this turn wipes the slate
@@ -877,7 +889,14 @@ export function memoryOf(state, name) {
 export const allPoneglyphs = (state) => Object.values(state.poneglyphs).every(Boolean);
 
 // Where a canon character is now: moves recorded during play override the roster.
-export const whereOf = (state, c) => (state.fates?.[c.name]?.status === "dead" ? "deceased" : state.crew?.some((m) => m.name === c.name) ? state.location : state.whereabouts[c.name] || c.loc);
+// Your captives are "captured" (held in your hold, wherever you sail), not back at their canon home.
+export const whereOf = (state, c) => {
+  const fate = state.fates?.[c.name]?.status;
+  if (fate === "dead") return "deceased";
+  if (state.crew?.some((m) => m.name === c.name)) return state.location;
+  if (fate === "captured" || (state.whereabouts[c.name] === "captured" && fate !== "released")) return "captured";
+  return state.whereabouts[c.name] === "captured" ? c.loc : state.whereabouts[c.name] || c.loc;
+};
 
 // Everyone you hold prisoner: captured in a fight, or saved by your doctor after you struck them down.
 export const captives = (state) => [...new Set([
@@ -898,7 +917,7 @@ export const executeCaptive = (state, name) => reincarnateFruit({
 // Let a captive go (ransomed, freed, handed over): no longer held, back where the story puts them. Mutates s.
 function release(s, name) {
   s.fates[name] = { ...s.fates[name], status: "released", day: s.day };
-  if (s.whereabouts[name] === "captured") delete s.whereabouts[name];
+  s.whereabouts[name] = s.location; // let go where you are; from here they make their own way
 }
 // What a captive fetches: half their bounty, or by strength for those with none (Marines, nobles).
 export const ransomFor = (state, name) => { const c = findCharacter(name, state.era); return Math.max(Math.round((c?.bounty || 0) / 2), (c?.power ?? 20) * 1000000); };
@@ -1214,6 +1233,20 @@ export function recruitSummary({ outcome, chance, from }, name) {
     : `[RECRUIT — decided by the game, ${chance}% chance: REFUSED] I asked ${name} to join my crew and they said no — for now. Narrate their refusal in character with their real reason (loyalty to their crew, doubts about my strength or dream…) and hint at what might change their mind.`;
 }
 
+// Winning a captive over is rolled like recruiting. Refusing changes nothing: they stay in the hold.
+// The tags in the summary ([WIN OVER … REFUSED]) keep applyResult from freeing them.
+export function winOverCaptive(state, name, rng = Math.random) {
+  const r = attemptRecruit(state, name, rng);
+  if (r.outcome === "joined") release(r.state, name);
+  const stays = `${name} stays my prisoner in the hold — don't list them in captives_released or character_moves.`;
+  const summary = r.outcome === "joined"
+    ? `[WIN OVER — decided by the game, ${r.chance}% chance: SUCCESS] My captive ${name} agrees to join my crew. They are no longer a prisoner and already in my crew (don't add crew_join). Narrate what changed their mind.`
+    : r.outcome === "wait"
+      ? `[WIN OVER — decided by the game: TOO SOON] I tried again to win over my captive ${name}, but they won't hear it yet (${recruitWait(state, name)} more days). ${stays} Narrate it briefly.`
+      : `[WIN OVER — decided by the game, ${r.chance}% chance: REFUSED] I tried to win my captive ${name} over to my side and they refused. ${stays} Narrate the refusal in character.`;
+  return { state: r.state, summary };
+}
+
 // ── Travel time between islands (chart distance; crossing the Red Line adds days). ──
 export function travelDays(from, to) {
   const a = LOCATIONS[from];
@@ -1224,7 +1257,7 @@ export function travelDays(from, to) {
 }
 
 // Puts a character on the way to an island; they arrive after the travel days. Mutates s.
-function sendOnTheWay(s, name, from, to) {
+export function sendOnTheWay(s, name, from, to) {
   const days = travelDays(from, to);
   s.enroute[name] = { to, arrive: s.day + days };
   return days;
@@ -2354,4 +2387,39 @@ export function inheritWill(state, name) {
     state: migrate(s),
     summary: `[INHERITED WILL — resolved by the game] ${old.name}${old.epithet ? ` "${old.epithet}"` : ""} is dead. I am ${name}, and I take up their will and their dream as the new leader of the crew. From now on the player character is ${name}. Narrate the farewell to ${old.name}, how the crew takes it, and my vow (day_advance 0-1).`,
   };
+}
+
+// ── Roaming: canon characters who keep moving in the series move between their haunts week by week. ──
+// Parts of the world a character sails within: one Blue, Paradise (with the Calm Belt, Red Line and sky
+// islands), or the New World.
+const REGIONS = { calmbelt: "paradise", redline: "paradise", sky: "paradise" };
+export const regionOf = (loc) => { const sea = LOCATIONS[loc]?.sea; return REGIONS[sea] || sea; };
+
+// Where someone free to sail is, or null: not in your crew or scene, not a captive, the hurt or a prisoner,
+// not already travelling, and not someone the story needs where they are (an arc villain, a fruit hunter, a foe).
+function freeToRoam(s, name) {
+  const c = findCharacter(name, s.era);
+  if (!c || s.enroute[name] || s.present.includes(name) || s.crew.some((m) => m.name === name)) return null;
+  if (name === s.arc?.villain || name === s.pendingCombat?.name || s.fruitRumors.some((r) => r.seeker === name)) return null;
+  if (["dying", "knocked out", "captured"].includes(s.fates[name]?.status)) return null;
+  const where = whereOf(s, c);
+  if (!LOCATIONS[where] || (where === "impeldown" && c.faction !== "impeldown")) return null;
+  return where;
+}
+
+// Each roamer has a 35% chance a week to set out for another haunt in their part of the world, taking
+// whoever sails with them along. Returns [{ name, to }]. Mutates s.
+export function roamWeek(s, rng = Math.random) {
+  const moved = [];
+  for (const r of ROAMERS) {
+    const from = freeToRoam(s, r.lead);
+    if (!from || rng() >= 0.35) continue;
+    const options = r.haunts.filter((l) => l !== from && regionOf(l) === regionOf(from));
+    if (!options.length) continue;
+    const to = options[Math.floor(rng() * options.length)];
+    const party = [r.lead, ...(r.with || []).filter((n) => freeToRoam(s, n) === from)];
+    for (const n of party) sendOnTheWay(s, n, from, to);
+    moved.push({ name: r.lead, to });
+  }
+  return moved;
 }

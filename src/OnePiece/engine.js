@@ -130,7 +130,7 @@ ${quests.map((q) => `- "${q.title}" for ${q.giver}: ${q.goal} (reward: ${q.rewar
 ISLAND ARC: ${state.arc ? `"${state.arc.title}" — stage ${state.arc.stage + 1}/4 (${ARC_STAGES[state.arc.stage]}). Villain: ${state.arc.villain} (power ${state.arc.villainPower}). ${state.arc.hook}` : "none active"}
 Arcs finished: ${state.arcs.slice(-6).map((a) => `"${a.title}" at ${LOCATIONS[a.location]?.name} (${a.outcome})`).join("; ") || "none"}
 ${state.bigEvent ? `BIG EVENT IN PROGRESS: ${state.bigEvent.title} — ${state.bigEvent.desc}` : ""}
-DEVIL FRUIT RUMORS: ${state.fruitRumors.map((r) => `${r.fruit}${fruitTier(r.fruit) ? ` [${fruitTier(r.fruit)} tier]` : ""} at ${LOCATIONS[r.location]?.name}${r.seeker ? ` (${r.seeker} is hunting it too)` : ""}`).join("; ") || "none"}
+DEVIL FRUIT RUMORS: ${state.fruitRumors.map((r) => `${r.fruit}${fruitTier(r.fruit) ? ` [${fruitTier(r.fruit)} tier]` : ""} at ${LOCATIONS[r.location]?.name}${r.seeker ? ` (${r.seeker} is hunting it too${r.why ? `, ${r.why}` : ""})` : ""}`).join("; ") || "none"}
 Crew who haven't shared their backstory yet: ${state.crew.filter((m) => m.story !== "told").map((m) => m.name).join(", ") || "none"}
 
 MAIN QUEST — Road Poneglyphs (all four reveal Laugh Tale): ${ROAD_PONEGLYPHS.map((r) => `${r.name}: ${state.poneglyphs[r.id] ? "OBTAINED & READ" : state.poneglyphRubbings[r.id] ? "RUBBING (nobody can read it yet)" : r.note}`).join(" | ")}

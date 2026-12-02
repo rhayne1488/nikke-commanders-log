@@ -1,8 +1,9 @@
 // Game-side events the AI Game Master must weave in: island story arcs, Devil Fruit rumors,
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
-import { LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
-import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
+import { FRUIT_MOTIVES, LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
+import { fruitTier } from "./data/fruitPassives.js";
+import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue, captives, regionOf, roamWeek, sendOnTheWay } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -34,18 +35,35 @@ export const BIG_EVENTS = [
 
 const pickWith = (arr, rng) => arr[Math.floor(rng() * arr.length)];
 
+// Why someone would hunt a fruit (blank: they wouldn't). See FRUIT_MOTIVES.
+export const motiveOf = (c) => FRUIT_MOTIVES[c.name] || FRUIT_MOTIVES[c.faction] || "";
+// Who would go after a fruit at an island: people with a reason to hunt fruits, free to sail, and close by —
+// in the same part of the world, unless the fruit is A tier or better and worth the voyage.
+export function fruitHunters(s, location, fruit) {
+  const worthIt = ["S+", "S", "A"].includes(fruitTier(fruit));
+  const busy = new Set(s.fruitRumors.map((r) => r.seeker));
+  const held = new Set(captives(s));
+  return rosterFor(s.era).filter((c) => {
+    if (!motiveOf(c) || c.power < 40 || c.power > 85 || busy.has(c.name) || held.has(c.name) || s.crew.some((m) => m.name === c.name)) return false;
+    const where = whereOf(s, c);
+    if (!LOCATIONS[where] || (where === "impeldown" && c.faction !== "impeldown")) return false; // dead, unknown, or a prisoner
+    return worthIt || regionOf(where) === regionOf(location);
+  });
+}
+
 function spawnRumor(s, rng) {
   if (s.fruitRumors.length >= MAX_RUMORS) return "";
   const taken = new Set([s.player.fruit, ...s.fruitRumors.map((r) => r.fruit), ...s.player.items]);
   const fruits = RANDOM_FRUITS.filter((f) => !taken.has(f) && !taken.has(`Devil Fruit: ${f}`));
   if (!fruits.length) return "";
   const places = Object.keys(LOCATIONS).filter((id) => id !== "laughtale" && id !== s.location);
-  const busy = new Set(s.fruitRumors.map((r) => r.seeker));
-  const seekers = rosterFor(s.era).filter((c) => c.power >= 40 && c.power <= 85 && whereOf(s, c) !== "deceased" && !busy.has(c.name)
-    && ["blackbeard", "bigmom", "donquixote", "worstgen", "kid", "beasts", "crossguild", "heart", "cp"].includes(c.faction));
-  const rumor = { fruit: pickWith(fruits, rng), location: pickWith(places, rng), seeker: pickWith(seekers, rng)?.name || "", day: s.day, expires: s.day + 21 };
+  const fruit = pickWith(fruits, rng);
+  const location = pickWith(places, rng);
+  const seeker = pickWith(fruitHunters(s, location, fruit), rng);
+  const rumor = { fruit, location, seeker: seeker?.name || "", why: seeker ? motiveOf(seeker) : "", day: s.day, expires: s.day + 21 };
   s.fruitRumors.push(rumor);
-  return `DEVIL FRUIT RUMOR: word spreads that the ${rumor.fruit} is hidden at ${LOCATIONS[rumor.location].name}${rumor.seeker ? `, and ${rumor.seeker} is already hunting for it` : ""}. Let the player hear it (news or gossip).`;
+  if (seeker) sendOnTheWay(s, seeker.name, whereOf(s, seeker), location);
+  return `DEVIL FRUIT RUMOR: word spreads that the ${rumor.fruit} is hidden at ${LOCATIONS[rumor.location].name}${rumor.seeker ? `, and ${rumor.seeker} is already hunting for it ${rumor.why}` : ""}. Let the player hear it (news or gossip).`;
 }
 
 // Crew missions whose day has come: roll success from the base odds plus the team's power, apply the
@@ -97,12 +115,12 @@ export function rollEvents(state, rng = Math.random) {
     s.news.push({ day: s.day, text: r.seeker ? `${r.seeker} has claimed the ${r.fruit}!` : `The trail of the ${r.fruit} has gone cold.` });
   }
   s.fruitRumors = s.fruitRumors.filter((x) => s.day < (x.expires ?? x.day + 21));
-  // A hunter is where the fruit is, not at home (unless dead, captured or in your crew).
+  // A hunter sails to where the fruit is (taking the real travel time), unless dead, captured or in your crew.
   for (const r of s.fruitRumors) {
     const c = r.seeker && findCharacter(r.seeker, s.era);
-    if (!c || s.crew.some((m) => m.name === c.name) || ["deceased", "captured"].includes(whereOf(s, c))) continue;
-    s.whereabouts[c.name] = r.location;
-    delete s.enroute[c.name];
+    const where = c && whereOf(s, c);
+    if (!c || s.crew.some((m) => m.name === c.name) || !LOCATIONS[where] || where === r.location || s.enroute[c.name]?.to === r.location) continue;
+    sendOnTheWay(s, c.name, where, r.location);
   }
   hints.push(...resolveMissions(s, rng));
 
@@ -154,6 +172,9 @@ export function rollEvents(state, rng = Math.random) {
   const tick = worldTickDue(s);
   if (tick) {
     hints.push("WORLD TICK: a week or more has passed. Add 1-2 news headlines about canon world events and move 1-3 canon characters (character_moves) as fits the story.");
+    const roamed = roamWeek(s, rng);
+    for (const m of roamed) s.news.push({ day: s.day, text: `Sighted: ${m.name} is sailing for ${LOCATIONS[m.to].name}.` });
+    if (roamed.length) hints.push(`ON THE MOVE (decided by the game; they're travelling, not there yet): ${roamed.map((m) => `${m.name} → ${LOCATIONS[m.to].name}`).join("; ")}. Mention it if news reaches the player.`);
     if (rng() < 0.6) { const r = spawnRumor(s, rng); if (r) hints.push(r); }
     const report = runFleetWeek(s, rng);
     const emp = runEmperorWeek(s, rng);

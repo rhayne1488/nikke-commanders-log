@@ -67,3 +67,21 @@ export function castIn(text, roster) {
   return found.sort((a, b) => a.at - b.at).map((f) => f.name);
 }
 
+// Who speaks in person: named in the sentence just before or just after a spoken line ("Tashigi glares.
+// “Never.”" / "“Never,” Tashigi says."). Names inside the quotes are only talked about, and a paragraph
+// about a Den Den Mushi call doesn't count.
+const CALL = /den[ -]?den|mushi|snail|transponder|puru|gotcha|over the line|on the line/i;
+export function speakersIn(text, roster) {
+  const out = new Set();
+  const sentences = (t) => t.split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter((x) => x && !/^[.!?…*_]+$/.test(x));
+  for (const para of String(text || "").split(/\n\s*\n/)) {
+    if (CALL.test(para)) continue;
+    const parts = para.split(/("[^"]*"|“[^”]*”)/); // odd entries are the spoken lines
+    for (let i = 1; i < parts.length; i += 2) {
+      const near = `${sentences(parts[i - 1]).at(-1) || ""} ${sentences(parts[i + 1] || "")[0] || ""}`;
+      for (const n of castIn(near, roster)) out.add(n);
+    }
+  }
+  return [...out];
+}
+
