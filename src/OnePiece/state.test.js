@@ -1209,6 +1209,15 @@ test("trained Armament Haki coats every attack passively", async () => {
   const one = dmg(at(1));
   const three = dmg({ ...at(3), player: { ...at(3).player, level: at(1).player.level } });
   assert.ok(three > one, `${three} > ${one}`);
+  const { conquerorCoat } = await import("./combat.js");
+  const h = (a, c) => ({ haki: { armament: a, observation: 0, conqueror: c } });
+  assert.equal(conquerorCoat(h(5, 3)), 1, "Conqueror's 3 isn't enough");
+  assert.equal(conquerorCoat(h(3, 5)), 1, "needs strong Armament too");
+  assert.ok(Math.abs(conquerorCoat(h(4, 4)) - 1.25) < 1e-9 && Math.abs(conquerorCoat(h(4, 5)) - 1.35) < 1e-9);
+  const lvl = at(4).player.level;
+  const coated = dmg({ ...at(4), player: { ...at(4).player, level: lvl, haki: { armament: 4, observation: 0, conqueror: 4 } } });
+  const plain = dmg({ ...at(4), player: { ...at(4).player, level: lvl } });
+  assert.ok(coated > plain, `Conqueror's-coated ${coated} > ${plain}`);
 });
 
 test("big events end on their own and killed foes never come back", async () => {

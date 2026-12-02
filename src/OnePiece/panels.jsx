@@ -4,7 +4,7 @@ import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSION
 import { sideChat } from "./engine.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
-import { FATES, MOVES, armamentCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques } from "./combat.js";
+import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
 import { HAKI_KEYS, MAX_LEVEL, assignRole, bodyDailyXp, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
@@ -63,7 +63,7 @@ function FightStage({ state }) {
     const heal = said.match(/: \+(\d+) HP/);
     setFx({ id: `${c.round}-${c.phase}-${now.o}-${now.p}`, dealt: Math.max(0, last.o - now.o), taken: Math.max(0, last.p - now.p),
       miss: /\bmiss/i.test(said), dodge: /you dodge|slip past|can't touch you/i.test(said),
-      crit: !!hit?.[1], move: move && !/^(Strike|Attack)$/i.test(move) ? move : "", conq: /conqueror/i.test(move), haki: (p.haki?.armament || 0) >= 2,
+      crit: !!hit?.[1], move: move && !/^(Strike|Attack)$/i.test(move) ? move : "", conq: /conqueror/i.test(move) || (!!hit && conquerorCoat(p) > 1), haki: (p.haki?.armament || 0) >= 2,
       slash: /sword|blade|slash|cut|giri|zan|oni|tatsu|shishi/i.test(`${move} ${p.style || ""}`),
       foeCrit: /CRITICAL! [^!]*(hits you|unleashes)/.test(said),
       signature: c.signature && said.includes(`unleashes ${c.signature}`) ? c.signature : "", heal: heal ? Number(heal[1]) : 0,
@@ -587,7 +587,7 @@ export function Training({ state }) {
       {HAKI_KEYS.map((k) => (
         <Bar key={k} label={`${k[0].toUpperCase()}${k.slice(1)} Lv${p.haki[k]}${p.haki[k] < 5 && p.haki[k] >= hakiCap(p.level) && (k !== "conqueror" || p.haki[k] >= 1) ? ` · needs player level ${4 * p.haki[k]}` : ""}`} value={p.haki[k] >= 5 ? 100 : state.training[k]} max={100} color="#7b2cbf" />
       ))}
-      {(p.haki.armament >= 2 || p.haki.observation >= 4 || p.haki.conqueror >= 3) && <p className="op-muted"><small>{[p.haki.armament >= 2 && `Armament coats all attacks (+${Math.round((armamentCoat(p) - 1) * 100)}%)`, p.haki.observation >= 4 && "Future Sight", p.haki.conqueror >= 3 && "Overwhelming Conqueror's"].filter(Boolean).join(" · ")}</small></p>}
+      {(p.haki.armament >= 2 || p.haki.observation >= 4 || p.haki.conqueror >= 3) && <p className="op-muted"><small>{[p.haki.armament >= 2 && `Armament coats all attacks (+${Math.round((armamentCoat(p) - 1) * 100)}%)`, p.haki.observation >= 4 && "Future Sight", p.haki.conqueror >= 3 && "Overwhelming Conqueror's", conquerorCoat(p) > 1 && `Conqueror's coats every attack (+${Math.round((conquerorCoat(p) - 1) * 100)}%)`].filter(Boolean).join(" · ")}</small></p>}
       {p.fruit && <Bar label={state.training.awakened ? "Fruit AWAKENED" : "Fruit mastery"} value={state.training.fruit} max={100} color="#f77f00" />}
     </>
   );

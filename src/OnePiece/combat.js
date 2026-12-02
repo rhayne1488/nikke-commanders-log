@@ -251,7 +251,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
     } else if (crit || atk >= def) {
       let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1)) * (1 + gear.dmg);
-      dmg *= sm.dmg * armamentCoat(pl) * (rc.dealt || 1) * (will ? 1.15 : 1) * gapScale(pPow - c.oppPower);
+      dmg *= sm.dmg * armamentCoat(pl) * conquerorCoat(pl) * (rc.dealt || 1) * (will ? 1.15 : 1) * gapScale(pPow - c.oppPower);
       if (crit) dmg *= 2;
       const shock = rc.electro && c.round % 3 === 0 ? Math.round(4 + pPow / 10) : 0;
       dmg += shock;
@@ -259,7 +259,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       if (c.intent === "guard") dmg /= 2;
       dmg = Math.round(dmg);
       c.oppHp = Math.max(0, c.oppHp - dmg);
-      log.push(`${crit ? "CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!${shock ? ` Electro crackles through it (+${shock}).` : ""}${will ? " Your will refuses to break." : ""}`);
+      log.push(`${crit ? "CRITICAL! " : ""}${move.label} lands for ${dmg} damage${c.intent === "guard" ? " (they guarded)" : ""}!${conquerorCoat(pl) > 1 ? " Black lightning crackles around the blow — it's coated in Conqueror's Haki." : ""}${shock ? ` Electro crackles through it (+${shock}).` : ""}${will ? " Your will refuses to break." : ""}`);
       for (const [kind, chance] of pv.onHit) if (c.oppHp > 0 && rng() < chance) applyStatus(c, kind, dmg, pl, pPow, log);
     } else {
       log.push(`${move.label} misses — ${c.opponent} is too quick.`);
@@ -600,3 +600,6 @@ export function statEffects(player) {
 
 // Trained Armament Haki coats every attack on its own: +10% damage per level above 1.
 export const armamentCoat = (player) => 1 + 0.1 * Math.max(0, (player.haki?.armament || 0) - 1);
+// Conqueror's 4+ with Armament 4+: every attack is coated in Conqueror's too, like Luffy, Kaido and Shanks:
+// +25% damage at 4, +35% at 5, on top of the Armament coating.
+export const conquerorCoat = (player) => ((player.haki?.conqueror || 0) >= 4 && (player.haki?.armament || 0) >= 4 ? 1.15 + 0.1 * (player.haki.conqueror - 3) : 1);
