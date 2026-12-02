@@ -492,6 +492,8 @@ export function applyResult(state, result, actionText) {
   // Laugh Tale can only be reached with all four Road Poneglyphs.
   if (result.location && LOCATIONS[result.location] && (result.location !== "laughtale" || allPoneglyphs(s))) s.location = result.location;
   s.day += clamp(Math.round(num(result.day_advance)), 0, 60);
+  issuePendingBounty(s);
+  if (s.bountyNews && (s.day - s.bountyNews.day >= BOUNTY_NEWS_DAYS || /news ?paper|news coo|economy news/i.test(String(actionText || "")))) s.bountyNews = null;
   p.hp = clamp(p.hp + Math.round(num(result.hp_change)), 0, p.maxHp);
   p.berries = Math.max(0, p.berries + Math.round(num(result.berries_change)));
   // A bounty rise pops a new wanted poster; the next turn tells the GM so people react.
@@ -504,12 +506,9 @@ export function applyResult(state, result, actionText) {
   // Marines and other World Government agents earn merit, never bounties (unless they defect).
   if ((aiBounty > 0 || crime.add > 0) && !isWarlord(s) && !isWorldGov(s)) {
     // Bounties only go up: the AI sometimes repeats an older figure, which must not undo a raise.
-    const next = Math.round(squeezeBounty(p.bounty, Math.max(aiBounty, p.bounty + crime.add), bountyCeiling(s)) / 1000) * 1000;
-    if (next > p.bounty) {
-      logBounty(s, p.bounty, next, aiBounty > p.bounty + crime.add ? str(result.journal, 90) || actionText : crime.why);
-      s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
-      p.bounty = next;
-    }
+    const cur = govBounty(s);
+    const next = Math.round(squeezeBounty(cur, Math.max(aiBounty, cur + crime.add), bountyCeiling(s)) / 1000) * 1000;
+    if (next > cur) setBounty(s, next, aiBounty > cur + crime.add ? str(result.journal, 90) || actionText : crime.why);
   }
   if ((aiBounty > 0 || crime.add > 0) && isWorldGov(s)) {
     s.hiddenBounty = Math.round(squeezeBounty(s.hiddenBounty, Math.max(aiBounty, s.hiddenBounty + crime.add), bountyCeiling(s)) / 1000) * 1000;
@@ -1756,15 +1755,35 @@ export function crimeBounty(s, deeds) {
   return best;
 }
 const logBounty = (s, from, to, why) => { s.bountyLog = [...(s.bountyLog || []), { day: s.day, from, to, why: String(why || "").slice(0, 90) }].slice(-12); };
-export function raiseBounty(s, to, why = "") {
+// The Government re-rates a pirate at most every BOUNTY_GAP days: raises in between wait for the next
+// poster (the figure it's holding is govBounty). A new poster takes BOUNTY_NEWS_DAYS to be widely known,
+// sooner for anyone who reads the newspaper.
+export const BOUNTY_GAP = 14, BOUNTY_NEWS_DAYS = 7;
+export const govBounty = (s) => Math.max(s.player.bounty, s.bountyPending?.to || 0);
+function setBounty(s, next, why) {
   const p = s.player;
-  const next = Math.round(squeezeBounty(p.bounty, to, bountyCeiling(s)) / 1000) * 1000;
-  if (next <= p.bounty) return 0;
+  if (s.bountyDay != null && s.day - s.bountyDay < BOUNTY_GAP) {
+    s.bountyPending = { to: Math.max(next, s.bountyPending?.to || 0), why: String(why || "").slice(0, 90) };
+    return;
+  }
   logBounty(s, p.bounty, next, why);
   s.bountyJump = { from: p.bounty, to: next, day: s.day, told: false, seen: false };
+  s.bountyNews = { from: p.bounty, day: s.day };
   p.bounty = next;
+  s.bountyDay = s.day;
+  s.bountyPending = null;
   for (const m of s.crew) m.bounty = Math.min(Math.max(m.bounty, Math.round(next * crewShare(s, m))), crewBountyCap(s));
-  return next - (s.bountyJump.from || 0);
+}
+export function issuePendingBounty(s) {
+  if (s.bountyPending && s.day - (s.bountyDay ?? -Infinity) >= BOUNTY_GAP) setBounty(s, s.bountyPending.to, s.bountyPending.why);
+}
+// `to` is relative to the poster's figure (callers pass bounty + add); raises waiting for a poster stack on top.
+export function raiseBounty(s, to, why = "") {
+  const cur = govBounty(s);
+  const next = Math.round(squeezeBounty(cur, to + cur - s.player.bounty, bountyCeiling(s)) / 1000) * 1000;
+  if (next <= cur) return 0;
+  setBounty(s, next, why);
+  return next - cur;
 }
 export function awardVictory(s, foe, foePower, myPower) {
   if (s.rival && foe.includes(s.rival.name)) s.rival.beaten = (s.rival.beaten || 0) + 1;
@@ -1977,7 +1996,7 @@ export function mergeThreat(s, name, what) {
   const b = findCharacter(name, s.era)?.bounty || 0;
   if (b < 3e8 || isWorldGov(s) || isWarlord(s)) return 0;
   const added = raiseBounty(s, s.player.bounty + b * 0.6, `Merged with ${what}`);
-  if (added) s.news.push({ day: s.day, text: `WORLD GOVERNMENT RE-RATES ${s.player.name.toUpperCase()}: WITH ${what.toUpperCase()} AT THEIR SIDE, THEIR BOUNTY NOW STANDS AT ฿${s.player.bounty.toLocaleString()}!` });
+  if (added && !s.bountyPending) s.news.push({ day: s.day, text: `WORLD GOVERNMENT RE-RATES ${s.player.name.toUpperCase()}: WITH ${what.toUpperCase()} AT THEIR SIDE, THEIR BOUNTY NOW STANDS AT ฿${s.player.bounty.toLocaleString()}!` });
   return added;
 }
 

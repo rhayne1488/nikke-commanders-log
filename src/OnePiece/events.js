@@ -208,7 +208,7 @@ export function rollEvents(state, rng = Math.random) {
   }
 
   if (s.bountyJump && !s.bountyJump.told) {
-    hints.push(`NEW WANTED POSTER: the player's bounty rose from ${s.bountyJump.from.toLocaleString()} to ${s.bountyJump.to.toLocaleString()} berries and the posters are out. Have people react (crew celebrating, locals staring, hunters taking note).`);
+    hints.push(`NEW WANTED POSTER: the player's bounty rose from ${s.bountyJump.from.toLocaleString()} to ${s.bountyJump.to.toLocaleString()} berries and the new poster just came out in the newspaper. Only people who read it know yet (the crew may spot it in the paper); most of the world still knows the old figure for about a week.`);
     s.bountyJump.told = true;
   }
   return { state: s, hints, tick };

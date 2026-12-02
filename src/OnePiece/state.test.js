@@ -1439,7 +1439,7 @@ test("a poneglyph mission brings back the chosen rubbing; characters named in th
 });
 
 test("bounty above 3B keeps rising after every win (was stuck at 5,171,860,000); merged threats lift the ceiling", async () => {
-  const { awardVictory, bountyCeiling, intimidateCrew, squeezeBounty } = await import("./state.js");
+  const { awardVictory, bountyCeiling, intimidateCrew, govBounty, squeezeBounty } = await import("./state.js");
   let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
   s.allegiance.faction = "independent"; // a pirate: Marines earn merit instead of bounty
   s.player.bounty = 5171860000;
@@ -1453,7 +1453,8 @@ test("bounty above 3B keeps rising after every win (was stuck at 5,171,860,000);
   // Beat Kaido and take the Beasts Pirates: his threat merges with yours.
   s.fates = { Kaido: { status: "knocked out", day: s.day } };
   const ceilBefore = bountyCeiling(s);
-  const b = s.player.bounty;
+  s.day += 14; // the next poster is due: the merger re-rates on top of the wins held for it
+  const b = govBounty(s);
   s = intimidateCrew(s, "Kaido");
   assert.ok(bountyCeiling(s) > ceilBefore + 4e9);
   assert.ok(s.player.bounty > b + 3e8);
@@ -2266,4 +2267,28 @@ test("training several Hakis together: all grow, each slower; body training turn
   assert.ok(b.state.player.level > s.player.level || b.state.player.xp > s.player.xp);
   assert.match(b.summary, /\+\d+ XP/);
   assert.equal(bodyDailyXp(s), 8 * 8);
+});
+
+test("wanted posters come at most every two weeks and take a week (or a newspaper) to be known; fruits have tiers", async () => {
+  const { BOUNTY_GAP } = await import("./state.js");
+  const { fruitTier } = await import("./data/fruitPassives.js");
+  let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  s.allegiance.faction = "independent";
+  s = applyResult(s, { narration: "x", bounty: 30000000 }, "a");
+  assert.equal(s.player.bounty, 30000000, "the first poster comes right away");
+  assert.ok(s.bountyNews, "but the world doesn't know it yet");
+  s = applyResult(s, { narration: "x", bounty: 80000000, day_advance: 2 }, "b");
+  assert.equal(s.player.bounty, 30000000, "no new poster two days later");
+  assert.equal(s.bountyPending.to, 80000000, "the raise waits for the next one");
+  s = applyResult(s, { narration: "x" }, "I read the newspaper");
+  assert.equal(s.bountyNews, null, "reading the paper means you've seen it");
+  s = applyResult(s, { narration: "x", day_advance: BOUNTY_GAP }, "c");
+  assert.equal(s.player.bounty, 80000000, "two weeks on, the new poster is out");
+  assert.equal(s.bountyPending, null);
+  assert.ok(s.bountyJump.to === 80000000 && s.bountyNews);
+  s = applyResult(s, { narration: "x", day_advance: 7 }, "d");
+  assert.equal(s.bountyNews, null, "a week later everyone knows");
+  assert.equal(fruitTier("Gomu Gomu no Mi (Paramecia)"), "S+");
+  assert.equal(fruitTier("Nomi Nomi no Mi"), "F");
+  assert.equal(fruitTier("Some Invented no Mi"), "");
 });

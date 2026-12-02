@@ -76,3 +76,19 @@ export const FRUIT_PASSIVES = {
   "Hari Hari no Mi": { desc: "Needles: a pincushion body that hurts to hit", reflect: 0.2, dmg: 1.05, fx: ["rain", "#c9ccd1", "#ffffff", "line"] },
   "Kani Kani no Mi": { desc: "Giant crab: a crushing shell and pincers", resist: { blunt: 0.65, slash: 0.7, guns: 0.6 }, fx: ["burst", "#e63946", "#ff8c1a", "shard"] },
 };
+
+// How strong each fruit is overall, F (barely helps) to S+ (world-shaking), so the GM doesn't call every fruit
+// legendary and the player knows which are worth hunting. A ranking for the game, not lore.
+const TIERS = {
+  "S+": ["Gomu Gomu no Mi", "Gura Gura no Mi", "Yami Yami no Mi", "Ope Ope no Mi"],
+  S: ["Magu Magu no Mi", "Pika Pika no Mi", "Goro Goro no Mi", "Hie Hie no Mi", "Mera Mera no Mi", "Uo Uo no Mi, Model: Seiryu", "Zushi Zushi no Mi", "Soru Soru no Mi", "Ito Ito no Mi", "Tori Tori no Mi, Model: Phoenix", "Nikyu Nikyu no Mi"],
+  A: ["Mochi Mochi no Mi", "Inu Inu no Mi, Model: Okuchi no Makami", "Hito Hito no Mi, Model: Daibutsu", "Mero Mero no Mi", "Kage Kage no Mi", "Jiki Jiki no Mi", "Toshi Toshi no Mi", "Doku Doku no Mi", "Bari Bari no Mi", "Hobi Hobi no Mi", "Suna Suna no Mi", "Kaze Kaze no Mi", "Inu Inu no Mi, Model: Fenrir"],
+  B: ["Mori Mori no Mi", "Moku Moku no Mi", "Hana Hana no Mi", "Shiro Shiro no Mi", "Horu Horu no Mi", "Ryu Ryu no Mi, Model: Pteranodon", "Ryu Ryu no Mi, Model: Allosaurus", "Neko Neko no Mi, Model: Leopard", "Yomi Yomi no Mi", "Bara Bara no Mi", "Wara Wara no Mi", "Hagane Hagane no Mi", "Kurai Kurai no Mi", "Oto Oto no Mi", "Kusa Kusa no Mi", "Shio Shio no Mi", "Nami Nami no Mi", "Hebi Hebi no Mi, Model: Basilisk", "Kagami Kagami no Mi", "Kumo Kumo no Mi"],
+  C: ["Suke Suke no Mi", "Ushi Ushi no Mi, Model: Giraffe", "Mane Mane no Mi", "Doru Doru no Mi", "Neko Neko no Mi, Model: Snow Leopard", "Tori Tori no Mi, Model: Albatross", "Tetsu Tetsu no Mi", "Raku Raku no Mi", "Kani Kani no Mi"],
+  D: ["Hito Hito no Mi", "Kilo Kilo no Mi", "Hari Hari no Mi"],
+  F: ["Nomi Nomi no Mi"],
+};
+export const FRUIT_TIERS = Object.fromEntries(Object.entries(TIERS).flatMap(([t, fs]) => fs.map((f) => [f, t])));
+// "Gomu Gomu no Mi (Paramecia...)" → "S+"; fruits the game doesn't know (invented in the story) have no tier.
+export const fruitTier = (fruit) => FRUIT_TIERS[String(fruit || "").split(" (")[0].trim()] || "";
+export const tierText = Object.entries(TIERS).map(([t, fs]) => `${t}: ${fs.join(", ")}`).join(" | ");

@@ -5,7 +5,7 @@ import { sideChat } from "./engine.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques } from "./combat.js";
-import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
+import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
 import { HAKI_KEYS, MAX_LEVEL, assignRole, bodyDailyXp, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
@@ -219,7 +219,7 @@ export function Quests({ state, setState, act, busy }) {
       <h3>Devil Fruit Rumors</h3>
       {state.fruitRumors.length ? state.fruitRumors.map((r) => (
         <div key={r.fruit} className="op-card">
-          <b><Sym name="fruit" /> {r.fruit}</b>
+          <b><Sym name="fruit" /> {r.fruit}{fruitTier(r.fruit) && <> · <span className="op-tier">{fruitTier(r.fruit)} tier</span></>}</b>
           <p className="op-muted">Rumored at {LOCATIONS[r.location]?.name} · heard on day {r.day}{r.seeker && ` · ${r.seeker} is hunting it too`}</p>
           <button disabled={busy} onClick={() => act(`I go after the rumored ${r.fruit} at ${LOCATIONS[r.location]?.name}${r.seeker ? `, before ${r.seeker} gets it` : ""}.`)}>Hunt It</button>
         </div>

@@ -7,7 +7,7 @@ import {
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
 import { alliesHere, combatSummary, duelChance, fruitKey, fruitPassive, groupPower, startCombat, startTrial } from "./combat.js";
-import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
+import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
 import { JollyRoger, PixelSprite, PlayerPortrait, PortraitArt, SceneArt, SceneCard, WikiPhoto, sceneColors } from "./art.jsx";
@@ -700,7 +700,7 @@ function FruitCodex({ player: p }) {
               <p className="op-book-folio op-num">{i * 2 + 1}</p>
             </div>
             <div className={`op-book-right ${dir > 0 ? "op-turn-next" : "op-fade-in"}`}>
-              <p className="op-book-label">Power</p>
+              <p className="op-book-label">Power{fruitTier(f.id) && <> · <b className="op-tier">{fruitTier(f.id)} tier</b></>}</p>
               <p>{f.power}</p>
               {FRUIT_PASSIVES[fruitKey(f.id)] && <><p className="op-book-label">In battle</p><p>{FRUIT_PASSIVES[fruitKey(f.id)].desc}</p></>}
               {f.owner && <><p className="op-book-label">Known user</p><p>{f.owner}</p></>}
@@ -1000,7 +1000,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           <summary>Haki &amp; Devil Fruit</summary>
           <Training state={state} />
           <HakiDrill state={state} act={stage} busy={busy} />
-          <p><small>Fruit: {[p.fruit, ...p.extraFruits].filter(Boolean).join(" + ") || "none"}{p.bodyKnown && ` · ${p.multiFruit ? "body can hold many fruits" : "one fruit only"}`}</small></p>
+          <p><small>Fruit: {[p.fruit, ...p.extraFruits].filter(Boolean).map((f) => fruitTier(f) ? `${f} [${fruitTier(f)} tier]` : f).join(" + ") || "none"}{p.bodyKnown && ` · ${p.multiFruit ? "body can hold many fruits" : "one fruit only"}`}</small></p>
           {fruitPassive(p).desc.map((d) => <p key={d} className="op-good"><small>In battle: {d}</small></p>)}
         </details>
         <details>
@@ -1087,7 +1087,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
                                   : p.multiFruit ? "" : "Doctors confirmed your body can't hold a second Devil Fruit. Eating it will kill you. Eat it anyway?";
                                 if (warning && !window.confirm(warning)) return;
                                 stage(`Eat the ${fruit}`, (s) => { const { state: eaten, outcome } = eatFruit(s, fruit); return { state: eaten, summary: fruitSummary(outcome, fruit) }; });
-                              }}>Eat</button>
+                              }}>Eat{fruitTier(fruit) && ` (${fruitTier(fruit)} tier)`}</button>
                             )}
                             {sellPrice(i) > 0 && canShop(state) && <button className="op-mini op-num" disabled={off} onClick={() => setState(sellItem(state, i))}>Sell {berries(sellPrice(i))}</button>}
                             <button className="op-mini op-drop" disabled={off} aria-label={`Throw away one ${fruit || i}`} title="Throw away one" onClick={() => window.confirm(`Throw away one ${fruit || i}?`) && setState(dropItem(state, i))}>✕</button>
