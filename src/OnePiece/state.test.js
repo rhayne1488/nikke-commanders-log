@@ -1015,7 +1015,13 @@ test("titles: beat an Emperor to take their seat; Marines take Admiral seats; Wa
   const warlord = answerWarlordOffer(opening, true);
   assert.ok(isWarlord(warlord) && warlord.seats.warlord.length === 7);
   assert.equal(applyResult(warlord, { narration: "x", bounty: 900e6 }, "a").player.bounty, 150e6, "bounty frozen");
-  assert.equal(isWarlord(applyResult(warlord, { narration: "x", warlord_revoked: true }, "a")), false);
+  assert.equal(isWarlord(applyResult(warlord, { narration: "x", warlord_revoked: true }, "I ignore the Navy's order")), true, "everyday orders can be ignored");
+  const { warlordCallDue } = await import("./state.js");
+  assert.equal(warlordCallDue(warlord, () => 0), false, "no summons in the first months");
+  assert.equal(warlordCallDue({ ...warlord, day: warlord.day + 120 }, () => 0), true, "a rare summons months later");
+  const called = { ...warlord, warlordCall: { day: warlord.day } };
+  assert.equal(isWarlord(applyResult(called, { narration: "x", warlord_revoked: true }, "I refuse the summons")), false, "refusing a summons costs the seat");
+  assert.equal(isWarlord(applyResult(warlord, { narration: "x", warlord_revoked: true, deeds: [{ text: "Overthrew the king of Alabasta, a World Government member", kind: "attacked", notoriety: 3 }] }, "coup")), false, "a world-shaking crime against the Government too");
   // Beating a Warlord strips their title.
   const stripped = win({ ...rookieEra, location: "alabasta", player: { ...rookieEra.player, haki: { armament: 1, observation: 0, conqueror: 0 } } }, "Crocodile", 78); // he is a Logia
   assert.ok(!stripped.seats.warlord.includes("Crocodile"));

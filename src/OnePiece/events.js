@@ -2,7 +2,7 @@
 // crew backstory moments and rare world-shaking events. Code rolls the dice (rng injectable for
 // tests); the AI only narrates. Pure JS.
 import { LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
-import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
+import { applyResult, canonName, warlordCallDue, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -162,9 +162,14 @@ export function rollEvents(state, rng = Math.random) {
       for (const line of report) s.news.push({ day: s.day, text: `Fleet: ${line}` });
       hints.push(`FLEET REPORT (mention briefly): ${report.join(" ")}`);
     }
+    if (warlordCallDue(s, rng)) {
+      s.warlordCall = { day: s.day };
+      s.warlordCalled = s.day;
+      hints.push("WARLORD SUMMONS: the World Government calls every Warlord to a war it can't win alone (a Marineford-level crisis against an Emperor or the Revolutionaries) and makes clear that any Warlord who refuses loses their seat. Present the summons; the player decides. If they refuse or stay away, set warlord_revoked true.");
+    }
     if (warlordOfferDue(s, rng)) {
       s.warlordOffer = s.day;
-      hints.push("WARLORD OFFER: a World Government envoy (CP agent or Vice Admiral) arrives offering the player a seat among the Seven Warlords of the Sea — a frozen bounty and immunity, in exchange for serving the Government when called. Present the offer; the player answers with the game's Accept/Refuse buttons.");
+      hints.push("WARLORD OFFER: a World Government envoy (CP agent or Vice Admiral) arrives offering the player a seat among the Seven Warlords of the Sea — a frozen bounty and immunity from the Marines, free to sail and plunder as a licensed pirate, in exchange for answering the Government's rare summons in a true crisis. Present the offer; the player answers with the game's Accept/Refuse buttons.");
     }
   }
 
