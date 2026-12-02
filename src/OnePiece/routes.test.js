@@ -76,3 +76,17 @@ test("every go-there button sails the first leg of the route", async () => {
   assert.equal(r.location, "reverse");
   assert.equal(r.voyage.to, "newmarineford");
 });
+
+test("a set course sails even if the narrator keeps you put, and no arcs start at stops on the way", async () => {
+  const { setCourse } = await import("./state.js");
+  const { applyEventResult } = await import("./events.js");
+  const s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  const r = applyResult(setCourse(s, "newmarineford"), { narration: "You stay for the festival." }, "Hunt It");
+  assert.equal(r.location, "reverse", "the game sailed the first leg");
+  assert.equal(r.voyage.to, "newmarineford");
+  assert.ok(!r.voyage.go);
+  const arc = { arc_start: { title: "Trouble", villain: "Someone", villain_power: 20, hook: "x" } };
+  assert.equal(applyEventResult(r, arc).arc, null, "a stop on the way gets no arc");
+  const home = applyResult(setCourse(s, "dawn"), { narration: "x" }, "stay");
+  assert.equal(home.voyage, null);
+});

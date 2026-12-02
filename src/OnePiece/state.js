@@ -555,8 +555,10 @@ export function applyResult(state, result, actionText) {
   // Laugh Tale can only be reached with all four Road Poneglyphs.
   // You sail one leg at a time: heading farther only takes you to the next island on the route, and the leg takes its days.
   let leg = 0, farther = null, sailNote = "";
-  if (result.location && LOCATIONS[result.location] && result.location !== s.location && (result.location !== "laughtale" || allPoneglyphs(s))) {
-    const way = route(s.location, result.location);
+  const target = state.voyage?.go ? state.voyage.to : result.location;
+  if (s.voyage?.go) delete s.voyage.go;
+  if (target && LOCATIONS[target] && target !== s.location && (target !== "laughtale" || allPoneglyphs(s))) {
+    const way = route(s.location, target);
     const sail = sailLeg(s, s.location, way[0]);
     sailNote = sail.note;
     if (sail.ok) {
@@ -570,6 +572,7 @@ export function applyResult(state, result, actionText) {
       if (leg >= 5 && !s.ship.upgrades.includes("kitchen")) for (const m of s.crew) m.morale = clamp(m.morale - 3, 0, 100);
     }
   }
+  if (s.voyage?.to === s.location) s.voyage = null; // a course for where you already are
   const dayBefore = s.day;
   s.day += Math.max(leg, clamp(Math.round(num(result.day_advance)), 0, 60));
   issuePendingBounty(s);
@@ -1359,6 +1362,14 @@ export function voyagePath(s) {
   const planned = LOCATIONS[s.voyage.from] ? [s.voyage.from, ...route(s.voyage.from, s.voyage.to)] : [];
   const path = planned.includes(s.location) ? planned : [s.location, ...route(s.location, s.voyage.to)];
   return { path, at: path.indexOf(s.location) };
+}
+
+// Setting a course is the game's call, not the narrator's: the next turn sails the first leg toward `to`
+// whatever the story says (an arc on this island won't hold you back).
+export function setCourse(state, to) {
+  const s = structuredClone(state);
+  s.voyage = { to, from: state.voyage?.to === to ? state.voyage.from : s.location, go: true };
+  return s;
 }
 
 // The words for setting sail toward an island, so every "go there" button starts the same voyage

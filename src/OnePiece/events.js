@@ -189,7 +189,7 @@ export function rollEvents(state, rng = Math.random) {
   }
 
   // Island arc: every island gets one; the climax is the villain fight.
-  if (!s.arc && !s.arcs.some((a) => a.location === s.location)) {
+  if (!s.arc && !s.voyage && !s.arcs.some((a) => a.location === s.location)) {
     hints.push("ISLAND ARC: this island has no story arc yet. When it fits, start one with arc_start: a local conflict with a villain (canon or original) that fits the island and era.");
   } else if (s.arc?.stage === 2 && !s.arc.beaten) {
     hints.push(`ARC CLIMAX: ${s.arc.villain} confronts the player now. Start the fight with combat_start {name: "${s.arc.villain}", power: ${s.arc.villainPower}}.`);
@@ -264,7 +264,7 @@ export function applyEventResult(state, result) {
     s.bigEvent = null;
   }
   const start = result?.arc_start;
-  if (start && !s.arc && str(start.title, 80) && !s.arcs.some((a) => a.location === s.location)) {
+  if (start && !s.arc && !s.voyage && str(start.title, 80) && !s.arcs.some((a) => a.location === s.location)) { // no arcs at stops on the way
     s.arc = {
       title: str(start.title, 80), villain: canonName(str(start.villain, 60), s.era) || "Unknown villain",
       villainPower: clamp(Math.round(num(start.villain_power) || 30), 1, 100),

@@ -21,7 +21,7 @@ import { Checkpoints, Epilogue, HallOfLegends, Medal, Recap } from "./legends.js
 import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, recordRun } from "./legacy.js";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
-  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath, sailOrder, sailLeg, legDays,
+  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath, sailOrder, sailLeg, legDays, setCourse,
   answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
@@ -1092,7 +1092,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
       <p className="op-muted">{rosterFor(state.era).filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
       {sel.id !== state.location && <p className="op-muted"><small>Route: {route(state.location, sel.id).map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")} · about {travelDays(state.location, sel.id)} days</small></p>}
       {sel.id !== state.location && routeWarnings(state, sel.id).map((w) => <p key={w} className="op-bad"><small>⚠ {w}</small></p>)}
-      {sel.id !== state.location ? <button className="op-primary op-sail" disabled={busy} onClick={() => { setChartBig(false); stage(sailOrder(state, sel.id)); }}><Sym name="wheel" /> Set Sail for {sel.name.split(" (")[0]}{route(state.location, sel.id).length > 1 && ` (via ${LOCATIONS[route(state.location, sel.id)[0]].name.split(" (")[0]})`}</button>
+      {sel.id !== state.location ? <button className="op-primary op-sail" disabled={busy} onClick={() => { setChartBig(false); stage(sailOrder(state, sel.id), (s) => setCourse(s, sel.id)); }}><Sym name="wheel" /> Set Sail for {sel.name.split(" (")[0]}{route(state.location, sel.id).length > 1 && ` (via ${LOCATIONS[route(state.location, sel.id)[0]].name.split(" (")[0]})`}</button>
         : <p className="op-good"><Sym name="logpose" /> You are here.</p>}
     </div>
   );
@@ -1240,7 +1240,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
             const dest = LOCATIONS[state.voyage.to].name.split(" (")[0];
             const hop = LOCATIONS[route(state.location, state.voyage.to)[0]].name.split(" (")[0];
             return <>
-              <button className="op-chip op-primary" disabled={busy} onClick={() => act(`I sail on toward ${dest}: next stop, ${hop}.`)}><Sym name="wheel" /> Sail On to {hop}{hop !== dest && ` (bound for ${dest})`}</button>
+              <button className="op-chip op-primary" disabled={busy} onClick={() => act(`I sail on toward ${dest}: next stop, ${hop}.`, setCourse(state, state.voyage.to))}><Sym name="wheel" /> Sail On to {hop}{hop !== dest && ` (bound for ${dest})`}</button>
               <button className="op-chip" aria-label="Drop the course" disabled={busy} onClick={() => setState({ ...state, voyage: null })}>✕ Drop course</button>
             </>;
           })()}
@@ -1363,7 +1363,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
                             {mapIsland(i) && (LOCATIONS[state.location]?.name === mapIsland(i)
                               ? <button className="op-mini" disabled={off} onClick={() => stage(`Dig at the X (${i})`, (s) => digTreasure(s, i))}>Dig at the X</button>
                               : <><small className="op-muted">X marks a spot on {mapIsland(i)}</small>
-                                {Object.values(LOCATIONS).some((l) => l.name === mapIsland(i)) && <button className="op-mini" disabled={off} onClick={() => stage(sailOrder(state, Object.values(LOCATIONS).find((l) => l.name === mapIsland(i)).id))}>Sail There</button>}</>)}
+                                {Object.values(LOCATIONS).some((l) => l.name === mapIsland(i)) && <button className="op-mini" disabled={off} onClick={() => { const to = Object.values(LOCATIONS).find((l) => l.name === mapIsland(i)).id; stage(sailOrder(state, to), (s) => setCourse(s, to)); }}>Sail There</button>}</>)}
                             {vivreCard(state, i) && <small className="op-muted">{vivreCard(state, i)}</small>}
                             {!d && !fruit && !mapIsland(i) && <button className="op-mini" disabled={off} onClick={() => stage(`I use my ${i}.`)}>Use in Story</button>}
                             {fruit && (
