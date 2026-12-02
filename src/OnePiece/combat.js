@@ -4,7 +4,7 @@ import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES
 import { TACTICS } from "./data/world.js";
 import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
 import { CANON_FRUITS, FACTIONS, LOOT } from "./data/world.js";
-import { HAKI_KEYS, addHakiXp, isAway, awardVictory, claimSeats, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
+import { HAKI_KEYS, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(40 + power * 2.5); // keeps pace with player HP (100 + 10/level)
@@ -168,6 +168,7 @@ export function startCombat(state, { name, power, others = [], duels = {} }, tac
   c.squad = [...crewFighters, ...allyFighters, ...escortFighters].map((m) => ({ ...m, hp: 30 + m.power, maxHp: 30 + m.power }));
   // Arc villains get back up: 2 phases, 3 for the truly strong.
   if (s.arc && name === s.arc.villain && !s.arc.beaten) { c.phase = 1; c.phases = pw >= 60 ? 3 : 2; c.log.push(`This is the arc's climax — ${name} won't go down easily.`); }
+  else if (s.seats.emperor.includes(name)) { c.phase = 1; c.phases = 3; c.log.push(`${name} is an Emperor of the Sea — they'll get back up again and again.`); }
   const t = TACTICS.find((x) => x.id === tacticId && (!x.needsCrew || s.crew.length)) || TACTICS[0];
   if (t.stat) {
     const roll = d20(rng) + statMod(pl.stats[t.stat]) + Math.floor(pl.level / 2);
@@ -311,6 +312,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       const prof = enemyProfile(s, next.name);
       Object.assign(c, { opponent: next.name, oppPower: next.power, oppHp: oppMaxHp(next.power), oppMaxHp: oppMaxHp(next.power), signature: prof.signature, logia: prof.logia, intent: "attack", enraged: 0, phase: undefined, phases: undefined });
       if (s.arc && next.name === s.arc.villain && !s.arc.beaten) { c.phase = 1; c.phases = next.power >= 60 ? 3 : 2; }
+      else if (s.seats.emperor.includes(next.name)) { c.phase = 1; c.phases = 3; }
       log.push(`${next.name} steps up next!${prof.logia && pl.haki.armament < 1 ? " (A Logia — you'll need Armament Haki.)" : ""}`);
     } else c.over = "won";
   }
@@ -543,9 +545,13 @@ function rewardWin(s, c, pPow, log) {
   c.award = { bounty: (c.award?.bounty || 0) + (award.bounty || 0), merit: (c.award?.merit || 0) + (award.merit || 0) };
   if (award.bounty > 0) log.push(s.bountyPending ? `The Government takes note: +฿${award.bounty.toLocaleString()} on your next wanted poster (฿${s.bountyPending.to.toLocaleString()}).` : `Your bounty rises by ฿${award.bounty.toLocaleString()} (now ฿${pl.bounty.toLocaleString()}).`);
   if (award.merit) log.push(`+${award.merit} merit.`);
+  const held = s.seats.emperor.includes(c.opponent) && !isWorldGov(s) ? emperorGuard(s, c.opponent) : [];
   const seats = claimSeats(s, c.opponent);
   c.seats = [...(c.seats || []), ...seats];
   for (const seat of seats) log.push(`You take ${c.opponent}'s place: ${{ emperor: "Emperor of the Sea", admiral: "Admiral", fleetAdmiral: "Fleet Admiral" }[seat]}!`);
+  if (held.length) { c.held = held; log.push(`${c.opponent} is down, but ${held.join(" and ")} still hold their crew together — beat them too to take the Emperor's seat and lands.`); }
+  const island = claimIsland(s, c.opponent);
+  if (island) { c.island = island; log.push(`${island} is yours now — set how you rule it under World → Territory.`); }
   // Beating someone weaker teaches little; beating someone stronger teaches a lot.
   const gap = c.oppPower - (c.startPower ?? pPow);
   const xp = clamp(Math.round(c.oppPower * 2 + gap * 8), 5, 600);
@@ -566,7 +572,7 @@ export function combatSummary(state) {
   const outcome = c.died ? `I was KILLED by ${c.opponent} — narrate my death and set game_over true`
     : { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
   const used = Object.keys(c.used || {});
-  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.award?.bounty ? ` The game already counted this win toward my bounty (+${c.award.bounty.toLocaleString()}) — don't add more for it, and don't announce a new poster: the game issues those.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dying: `${c.opponent} is MORTALLY WOUNDED and will die within a day unless a doctor saves them — don't decide it in the narration, the game does${c.fate.reward ? `; I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""}${c.fate?.loot ? ` I took their ${c.fate.loot} as a spoil of war — they no longer have it.` : ""} ${c.downed?.length > 1 ? ` In all I beat ${c.downed.map((d) => d.name).join(", ")} one after another.` : ""}${c.queue?.length ? ` Still standing on their side: ${c.queue.map((q) => q.name).join(", ")}.` : ""}${c.duels?.length ? ` My side fought their own duels: ${c.duels.map((d) => `${d.crew}${d.ally ? " (my ally)" : ""} ${d.won ? "beat" : "lost to"} ${d.foe}`).join("; ")}.` : ""}${c.fateAll?.length > 1 ? ` Fates: ${c.fateAll.map((f) => `${f.name} ${f.status}`).join(", ")}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
+  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.award?.bounty ? ` The game already counted this win toward my bounty (+${c.award.bounty.toLocaleString()}) — don't add more for it, and don't announce a new poster: the game issues those.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.held ? ` ${c.opponent} is beaten but KEEPS their Emperor seat and lands: their commanders ${c.held.join(" and ")} still hold the crew together, and the player must beat them too.` : ""}${c.island ? ` The game made ${c.island} the player's territory.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dying: `${c.opponent} is MORTALLY WOUNDED and will die within a day unless a doctor saves them — don't decide it in the narration, the game does${c.fate.reward ? `; I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""}${c.fate?.loot ? ` I took their ${c.fate.loot} as a spoil of war — they no longer have it.` : ""} ${c.downed?.length > 1 ? ` In all I beat ${c.downed.map((d) => d.name).join(", ")} one after another.` : ""}${c.queue?.length ? ` Still standing on their side: ${c.queue.map((q) => q.name).join(", ")}.` : ""}${c.duels?.length ? ` My side fought their own duels: ${c.duels.map((d) => `${d.crew}${d.ally ? " (my ally)" : ""} ${d.won ? "beat" : "lost to"} ${d.foe}`).join("; ")}.` : ""}${c.fateAll?.length > 1 ? ` Fates: ${c.fateAll.map((f) => `${f.name} ${f.status}`).join(", ")}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
 }
 
 // ── Haki trials: a fight against someone stronger; winning raises the Haki level. ──

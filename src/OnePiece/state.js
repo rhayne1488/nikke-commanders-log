@@ -6,7 +6,7 @@ import { cleanLook } from "./sprites.js";
 import { castIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_SIDE, seaFoes, LOOT,
+  ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_MEMBERS, WG_SIDE, seaFoes, LOOT,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -1350,17 +1350,29 @@ export function makePeace(state) {
 // Weekly: islands you rule pay tribute; rival Emperors make moves against a player Emperor.
 export function runEmperorWeek(s, rng = Math.random) {
   const lines = [], hints = [];
-  const mine = Object.keys(LOCATIONS).filter((l) => controlOf(s, l) === "own");
+  const mine = territories(s);
   if (mine.length) {
-    const t = mine.length * (isEmperor(s) ? 10e6 : 5e6);
+    const t = mine.reduce((n, l) => n + tributeOf(s, l), 0);
     s.player.berries += t;
     lines.push(`Your ${mine.length} island${mine.length > 1 ? "s" : ""} paid ฿${t.toLocaleString()} in tribute.`);
+  }
+  // Tyranny breeds revolt: about 1 week in 10 for each island squeezed dry.
+  for (const loc of mine) {
+    if (ruleOf(s, loc) !== "tyrant" || rng() >= 0.1) continue;
+    s.control[loc] = "revolutionary";
+    delete s.rule[loc];
+    s.news.push({ day: s.day, text: `REVOLT! THE PEOPLE OF ${LOCATIONS[loc].name.toUpperCase()} DRIVE OUT ${s.player.name.toUpperCase()}'S MEN, BACKED BY THE REVOLUTIONARY ARMY!` });
+    hints.push(`REVOLT: the people of ${LOCATIONS[loc].name} rose up against the player's tyranny and drove out their men, backed by the Revolutionary Army (the game already changed control). Report it.`);
   }
   const rival = isEmperor(s) && rng() < 0.3 && s.seats.emperor.filter((n) => n !== s.player.name)[Math.floor(rng() * 3)];
   const c = rival && findCharacter(rival, s.era);
   if (c) {
     if (mine.length && rng() < 0.4 && FACTIONS[c.faction]) {
       const loc = mine[Math.floor(rng() * mine.length)];
+      if (ruleOf(s, loc) === "protect" && rng() < 0.5) {
+        hints.push(`RIVAL EMPEROR: ${rival}'s crew raided ${LOCATIONS[loc].name}, but its people, loyal to the player who protects them, drove them off. Report it.`);
+        return { lines, hints };
+      }
       s.control[loc] = c.faction;
       s.news.push({ day: s.day, text: `${rival.toUpperCase()}'S CREW SEIZES ${LOCATIONS[loc].name.toUpperCase()} FROM EMPEROR ${s.player.name.toUpperCase()}!` });
       hints.push(`RIVAL EMPEROR: ${rival}'s crew took ${LOCATIONS[loc].name} from the player (the game already changed control). Report it; the player can sail there to take it back.`);
@@ -1370,6 +1382,53 @@ export function runEmperorWeek(s, rng = Math.random) {
 }
 // Emperors are a balancing power: the World Government leaves them alone unless at war.
 export const wgTruce = (s) => isEmperor(s) && !atWarWithWG(s);
+
+// ── Territory: islands you rule ("own") and how you rule each one. ──
+export const RULE_STYLES = {
+  protect: { label: "Protector", desc: "Your flag only, like Luffy: little income, but the people love you, fight off raiders and never revolt.", pay: 1e6 },
+  tribute: { label: "Tribute", desc: "A fair tax for your protection.", pay: 5e6 },
+  tyrant: { label: "Tyrant", desc: "Squeeze it dry: triple tribute, but the people fear and hate you and may revolt.", pay: 15e6 },
+};
+export const territories = (s) => Object.keys(LOCATIONS).filter((l) => controlOf(s, l) === "own");
+export const ruleOf = (s, loc) => (RULE_STYLES[s.rule?.[loc]] ? s.rule[loc] : "tribute");
+export const tributeOf = (s, loc) => RULE_STYLES[ruleOf(s, loc)].pay * (isEmperor(s) ? 2 : 1);
+export function setRule(state, loc, style) {
+  if (controlOf(state, loc) !== "own" || !RULE_STYLES[style]) return state;
+  return { ...state, rule: { ...state.rule, [loc]: style } };
+}
+export function releaseIsland(state, loc) {
+  if (controlOf(state, loc) !== "own") return state;
+  const s = structuredClone(state);
+  s.control[loc] = "independent";
+  if (s.rule) delete s.rule[loc];
+  s.news.push({ day: s.day, text: `${s.player.name} gives up their claim to ${LOCATIONS[loc].name}; the island governs itself again.` });
+  return s;
+}
+const emperorFactions = (s) => new Set(s.seats.emperor.filter((n) => n !== s.player.name).map((n) => findCharacter(n, s.era)?.faction).filter(Boolean));
+// Beating whoever holds the island you're on takes it: the island arc's villain (liberation) or a strong
+// member (power 50+) of the crew or group ruling it. Government islands, and an Emperor's lands (they fall
+// only with the Emperor), don't change hands this way. Returns the island's name if taken. Mutates s.
+export function claimIsland(s, foe) {
+  const loc = s.location, f = controlOf(s, loc);
+  if (isWorldGov(s) || !LOCATIONS[loc] || f === "own" || WG_MEMBERS.has(f) || emperorFactions(s).has(f)) return "";
+  const c = findCharacter(foe, s.era);
+  const villain = s.arc?.villain === foe && s.arc.location === loc;
+  if (!villain && !(c && f && c.faction === f && c.power >= 50)) return "";
+  s.control[loc] = "own";
+  becomeCaptain(s);
+  s.news.push({ day: s.day, text: `${LOCATIONS[loc].name.toUpperCase()} NOW FLIES THE FLAG OF ${s.player.name.toUpperCase()} AFTER ${foe.toUpperCase()}'S DEFEAT!` });
+  return LOCATIONS[loc].name;
+}
+// An Emperor falls only with their crew, like Kaido at Onigashima: first beat their two strongest commanders
+// (power 70+; captured, dead or recruited ones count). Returns the commanders still standing.
+const wasBeaten = (s, n) => (s.beatenFoes || []).includes(n) || !!s.fates?.[n] || s.crew.some((m) => m.name === n)
+  || s.deeds.some((d) => d.kind === "defeated" && (d.targets || []).includes(n));
+export function emperorGuard(s, name) {
+  const c = findCharacter(name, s.era);
+  if (!c) return [];
+  return rosterFor(s.era).filter((x) => x.faction === c.faction && x.name !== name && x.power >= 70)
+    .sort((a, b) => b.power - a.power).slice(0, 2).map((x) => x.name).filter((n) => !wasBeaten(s, n));
+}
 
 // After beating someone in a fight: take an Emperor's seat (pirates) or an Admiral's (Marines);
 // a beaten Warlord loses their title. Returns the seats taken. Mutates s.
@@ -1385,7 +1444,7 @@ export function claimSeats(s, defeated) {
     list[i] = me;
     taken.push(seat);
   };
-  if (pirate) take("emperor");
+  if (pirate && !emperorGuard(s, defeated).length) take("emperor");
   if (marine) { take("fleetAdmiral"); if (!taken.length) take("admiral"); }
   const w = s.seats.warlord.indexOf(defeated);
   if (w >= 0) { s.seats.warlord.splice(w, 1); s.news.push({ day: s.day, text: `${defeated} stripped of the Warlord title after defeat!` }); }
@@ -1792,6 +1851,7 @@ export function raiseBounty(s, to, why = "") {
   return next - cur;
 }
 export function awardVictory(s, foe, foePower, myPower) {
+  s.beatenFoes = [...new Set([...(s.beatenFoes || []), foe])].slice(-200);
   if (s.rival && foe.includes(s.rival.name)) s.rival.beaten = (s.rival.beaten || 0) + 1;
   if (isWorldGov(s)) {
     // The Government keeps a quiet record of what you'd be worth; it goes public if you ever leave.

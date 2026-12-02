@@ -6,7 +6,7 @@ import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
-import { HAKI_KEYS, MAX_LEVEL, assignRole, bodyDailyXp, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -877,6 +877,34 @@ export function SideChat({ state, onClose }) {
           <button className="op-primary" disabled={busy || !direction.trim() || !pair[0] || !pair[1]}>{busy ? "Writing…" : "Direct"}</button>
         </form>
       </div>
+    </div>
+  );
+}
+
+// The islands you rule, and how: like Luffy (a flag and protection), a fair tax, or a tyrant's squeeze.
+export function Territory({ state, setState }) {
+  const mine = territories(state);
+  const total = mine.reduce((n, l) => n + tributeOf(state, l), 0);
+  return (
+    <div>
+      <h3>Your Territory</h3>
+      {mine.length ? (
+        <>
+          <p className="op-muted op-num"><small>{mine.length} island{mine.length > 1 ? "s" : ""} · {berries(total)} a week</small></p>
+          {mine.map((loc) => (
+            <div key={loc} className="op-card">
+              <b>{LOCATIONS[loc].name}</b>
+              <div className="op-row op-wrap">
+                {Object.entries(RULE_STYLES).map(([id, r]) => (
+                  <button key={id} className={`op-mini ${ruleOf(state, loc) === id ? "op-active" : ""}`} aria-pressed={ruleOf(state, loc) === id} onClick={() => setState(setRule(state, loc, id))}>{r.label}</button>
+                ))}
+                <button className="op-mini" onClick={() => window.confirm(`Give up ${LOCATIONS[loc].name}? It will govern itself again.`) && setState(releaseIsland(state, loc))}>Release</button>
+              </div>
+              <p className="op-muted"><small>{RULE_STYLES[ruleOf(state, loc)].desc} <span className="op-num">{berries(tributeOf(state, loc))}/week.</span></small></p>
+            </div>
+          ))}
+        </>
+      ) : <p className="op-muted">You hold no islands yet. Beat the villain who holds an island, or a strong member of the crew that rules it, and it's yours. An Emperor's lands fall only with the Emperor and their top commanders.</p>}
     </div>
   );
 }

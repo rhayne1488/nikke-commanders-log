@@ -987,12 +987,20 @@ test("voyages: rare sea events, resolved in code", async () => {
 test("titles: beat an Emperor to take their seat; Marines take Admiral seats; Warlord offers", async () => {
   const { startCombat, combatRound } = await import("./combat.js");
   const { titlesOf, isWarlord, warlordOfferDue, answerWarlordOffer, controlOf, fameOf } = await import("./state.js");
-  const win = (s, name, power) => {
-    const c = startCombat(s, { name, power });
-    return combatRound({ ...c, combat: { ...c.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
+  const win = (s, name, power) => { // Emperors get back up: keep hitting until they stay down
+    let r = startCombat(s, { name, power });
+    for (let i = 0; i < 5 && r.combat && !r.combat.over; i++) r = combatRound({ ...r, combat: { ...r.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
+    return r;
   };
   // A pirate beats Buggy (an Emperor in 1524): takes the seat, territory and a 1B+ bounty.
-  const pirate = { ...newGame({ ...randomCharacter(), affiliation: "Rookie Pirate (own crew)" }), location: "karaibari" };
+  const lone = { ...newGame({ ...randomCharacter(), affiliation: "Rookie Pirate (own crew)" }), location: "karaibari" };
+  const { emperorGuard } = await import("./state.js");
+  const guard = emperorGuard(lone, "Buggy");
+  assert.ok(guard.length === 2, "Mihawk and Crocodile hold the Cross Guild together");
+  const early = win(lone, "Buggy", 30);
+  assert.ok(early.seats.emperor.includes("Buggy") && controlOf(early, "karaibari") !== "own", "beating the Emperor alone isn't enough");
+  assert.deepEqual(early.combat.held, guard);
+  const pirate = { ...lone, beatenFoes: guard };
   const after = win(pirate, "Buggy", 30);
   assert.deepEqual(titlesOf(after), ["emperor"]);
   assert.ok(after.seats.emperor.includes(after.player.name) && !after.seats.emperor.includes("Buggy"));
@@ -1337,6 +1345,8 @@ test("bounty log, tribute, rival Emperors and peace talks", async () => {
   s.player.bounty = 1500000000;
   awardVictory(s, "Kaido", 94, 92);
   assert.equal(s.bountyLog.at(-1).why, "Defeated Kaido");
+  const { emperorGuard } = await import("./state.js");
+  s.beatenFoes = [...s.beatenFoes, ...emperorGuard(s, "Shanks")]; // his commanders fell first
   claimSeats(s, "Shanks");
   assert.ok(s.seats.emperor.includes(s.player.name));
   // Tribute from ruled islands; a rival Emperor takes one when the dice say so.
@@ -2308,4 +2318,29 @@ test("wanted posters come at most every two weeks and take a week (or a newspape
   assert.equal(fruitTier("Gomu Gomu no Mi (Paramecia)"), "S+");
   assert.equal(fruitTier("Nomi Nomi no Mi"), "F");
   assert.equal(fruitTier("Some Invented no Mi"), "");
+});
+
+test("territory: beating an island's ruler claims it; protector, tribute and tyrant rule pay and behave differently", async () => {
+  const { claimIsland, controlOf, runEmperorWeek, setRule, releaseIsland, territories, tributeOf } = await import("./state.js");
+  let s = migrate(newGame({ ...randomCharacter(), affiliation: "Rookie Pirate (own crew)" }));
+  s.location = "thriller";
+  assert.equal(claimIsland(s, "Some Nobody"), "", "a random thug doesn't hand you the island");
+  s.arc = { villain: "Hogback", location: "thriller" };
+  assert.ok(claimIsland(s, "Hogback"), "beating the island's villain liberates it");
+  assert.equal(controlOf(s, "thriller"), "own");
+  s.location = "marineford";
+  s.arc = { villain: "Sengoku", location: "marineford" };
+  assert.equal(claimIsland(s, "Sengoku"), "", "Government islands don't fall this way");
+  s.control = { dawn: "own", syrup: "own", shells: "own" };
+  s = setRule(setRule(s, "dawn", "protect"), "syrup", "tyrant");
+  assert.deepEqual(["dawn", "syrup", "shells"].map((l) => tributeOf(s, l)), [1e6, 15e6, 5e6]);
+  const before = s.player.berries;
+  runEmperorWeek(s, () => 0.99);
+  assert.equal(s.player.berries - before, 21e6);
+  const revolt = runEmperorWeek(s, () => 0.05);
+  assert.equal(controlOf(s, "syrup"), "revolutionary", "tyranny breeds revolt");
+  assert.match(revolt.hints.join(" "), /REVOLT/);
+  assert.equal(controlOf(s, "dawn"), "own", "the protected island stays loyal");
+  s = releaseIsland(s, "shells");
+  assert.deepEqual(territories(s), ["dawn"]);
 });

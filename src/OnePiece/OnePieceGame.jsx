@@ -15,7 +15,7 @@ import { Sym } from "./symbols.jsx";
 import { castIn, splitBeats } from "./story.js";
 import { LOOK, SHIP_H, SHIP_W, cleanLook, shipPaths } from "./sprites.js";
 import { KIT, KIT_OUTFITS, KIT_TO_SPRITE, kitBody, kitHairFor, kitOutfitFor } from "./portraitKit.js";
-import { Combat, CrewShip, HakiDrill, Quests, SideChat, Training, berries, downloadPoster } from "./panels.jsx";
+import { Combat, CrewShip, HakiDrill, Quests, SideChat, Territory, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit,
@@ -1237,11 +1237,12 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         {tab === "quests" && <Quests state={state} setState={setState} act={stage} busy={busy} />}
         {tab === "crew" && <CrewShip state={state} setState={setState} act={stage} busy={busy} people={<People state={state} act={stage} busy={busy} />} />}
         {tab === "world" && (
-          <div className="op-tabs op-subtabs" role="tablist">{[["news", "News"], ["posters", "Wanted"], ["journal", "Journal"], ["codex", "Codex"]].map(([t, label]) => (
+          <div className="op-tabs op-subtabs" role="tablist">{[["news", "News"], ["territory", "Territory"], ["posters", "Wanted"], ["journal", "Journal"], ["codex", "Codex"]].map(([t, label]) => (
             <button key={t} role="tab" aria-selected={worldTab === t} className={worldTab === t ? "op-active" : ""} onClick={() => setWorldTab(t)}>{label}</button>
           ))}</div>
         )}
         {tab === "world" && worldTab === "news" && <News state={state} />}
+        {tab === "world" && worldTab === "territory" && <Territory state={state} setState={setState} />}
         {tab === "world" && worldTab === "posters" && <PosterWall state={state} />}
         {tab === "world" && worldTab === "codex" && <Codex state={state} act={stage} busy={busy} onFight={fight} />}
         {tab === "world" && worldTab === "journal" && (

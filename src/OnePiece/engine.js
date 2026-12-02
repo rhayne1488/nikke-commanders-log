@@ -5,7 +5,7 @@ import {
   ANCIENT_WEAPONS, BACKGROUNDS, BONDS, CREW_ROLES, ERAS, FACTIONS, SEAT_TITLES, SHOP, WARLORD_ERAS, LOCATIONS, MINORS, RACES, RANKS, ROAD_PONEGLYPHS, SEAS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE,
 } from "./data/world.js";
 import {
-  DEED_KINDS, HAKI_KEYS, rivalEnd, gearDef, dyingList, wgLosses, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
+  DEED_KINDS, HAKI_KEYS, RULE_STYLES, ruleOf, territories, rivalEnd, gearDef, dyingList, wgLosses, STAT_KEYS, applyResult, controlOf, difficultyOf, hasPoneglyphReader, isWarlord, isEmperor, atWarWithWG, titlesOf, rosterFor, factionFame, overusedCast, fameOf, hakiCap, statMod, xpToNext, findCanonFruit, findCharacter, isWorldGov, loyaltyRule, memoryOf, powerOf,
   missionOf, whereOf,
   captives,
 } from "./state.js";
@@ -94,6 +94,7 @@ Named techniques the player knows (use these names when they fight): ${knownTech
 Day ${state.day} of the journey.
 
 ALLEGIANCE: ${allegianceText(state)}
+TERRITORY: ${territories(state).map((l) => `${LOCATIONS[l].name} (${RULE_STYLES[ruleOf(state, l)].label.toLowerCase()})`).join(", ") || "none"} — protected islands love the player and defend themselves; tribute islands accept the tax; tyrant islands fear and hate the player and plot revolt. An Emperor's seat and lands fall only when the Emperor AND their top commanders are beaten (the game decides it); never hand them over in the story.
 TITLES: ${titlesOf(state).map((t) => SEAT_TITLES[t]).join(", ") || "none"}${isWarlord(state) ? ` — as a Warlord the player is a legal pirate: bounty frozen, the Marines leave them alone, and they may plunder, fight and ignore the Government's everyday requests and orders like every canon Warlord (refusing is no betrayal and costs nothing). ${state.warlordCall ? "RIGHT NOW the Government has SUMMONED its Warlords to a war under threat of losing their seats: if the player refuses or stays away, set warlord_revoked true." : "Only set warlord_revoked if the player commits a world-shaking crime against the Government itself (like Crocodile's coup in Alabasta); the only other way is refusing the Government's summons to the one great war, which the game raises."}` : ""}${isEmperor(state) ? (atWarWithWG(state)
   ? " — as an Emperor AT WAR with the World Government (the player recently struck down its people): Marines, CP agents and Admirals may hunt them."
   : " — as an Emperor the player is a balancing power: the World Government sends NO Marines, CP agents, Admirals or Buster Calls after them unless the player attacks the World Government first. Ordinary Marines avoid provoking their crew.") : ""}
