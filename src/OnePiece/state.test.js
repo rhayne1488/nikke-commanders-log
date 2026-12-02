@@ -315,7 +315,8 @@ test("second Devil Fruit: special body survives, normal body dies; exam reveals"
   const base = newGame({ ...randomCharacter(), fruit: "" });
   const first = eatFruit(base, "Kaze Kaze no Mi");
   assert.equal(first.outcome, "first");
-  assert.equal(first.state.player.fruit, "Kaze Kaze no Mi");
+  const { fruitId } = await import("./state.js");
+  assert.equal(first.state.player.fruit, fruitId("Kaze Kaze no Mi"), "stored under its full name");
   const normal = { ...first.state, player: { ...first.state.player, multiFruit: false } };
   const dead = eatFruit(normal, "Oto Oto no Mi");
   assert.equal(dead.outcome, "died");
@@ -323,7 +324,7 @@ test("second Devil Fruit: special body survives, normal body dies; exam reveals"
   const special = { ...first.state, player: { ...first.state.player, multiFruit: true, items: ["Devil Fruit: Oto Oto no Mi"] } };
   const lived = eatFruit(special, "Oto Oto no Mi");
   assert.equal(lived.outcome, "survived");
-  assert.deepEqual(lived.state.player.extraFruits, ["Oto Oto no Mi"]);
+  assert.deepEqual(lived.state.player.extraFruits, [fruitId("Oto Oto no Mi")]);
   assert.equal(lived.state.player.bodyKnown, true);
   assert.deepEqual(lived.state.player.items, []);
   assert.ok(powerOf(lived.state.player) > powerOf(special.player));

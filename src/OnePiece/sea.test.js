@@ -89,3 +89,16 @@ test("Navy ships: only the Government side gets them, at any port, each with a s
   assert.ok(hasKeel(defector), "the keel is built into the ship");
   assert.ok(!hasKeel(pirate));
 });
+
+test("the same Devil Fruit can't be eaten twice, however it's spelled; saves that did are repaired", async () => {
+  const { eatFruit, migrate } = await import("./state.js");
+  const g = fresh();
+  const s = { ...g, player: { ...g.player, fruit: "Kaze Kaze no Mi (Logia: wind)", multiFruit: true, extraFruits: [] } };
+  const again = applyResult(s, { narration: "x", devil_fruit: "Kaze Kaze no Mi" }, "eat");
+  assert.deepEqual(again.player.extraFruits, [], "no second copy");
+  assert.ok(!again.pendingDeath);
+  assert.equal(eatFruit(s, "Devil Fruit: Kaze Kaze no Mi").outcome, "already");
+  assert.equal(eatFruit(s, "Gomu Gomu no Mi").outcome, "survived", "a different fruit still works on a special body");
+  const broken = { ...s, player: { ...s.player, extraFruits: ["Kaze Kaze no Mi", "Gomu Gomu no Mi", "Gomu Gomu no Mi"] } };
+  assert.equal(migrate(structuredClone(broken)).player.extraFruits.length, 1, "only the Gomu Gomu no Mi, once");
+});

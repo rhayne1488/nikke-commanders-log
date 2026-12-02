@@ -95,6 +95,11 @@ export function fruitId(raw) {
 const isFruitItem = (i) => /^devil fruit:/i.test(i) || /\bno Mi\b/.test(i);
 // Mutates p: every fruit item gets its stored name, and nobody holds two of one fruit (or one they ate).
 export function tidyFruits(p) {
+  // A fruit you ate once can't be eaten again: drop extra copies of it (older saves compared spellings).
+  if (Array.isArray(p.extraFruits)) {
+    const ate = new Set(p.fruit ? [fruitId(p.fruit)] : []);
+    p.extraFruits = p.extraFruits.filter((f) => !ate.has(fruitId(f)) && ate.add(fruitId(f)));
+  }
   const seen = new Set([p.fruit, ...(p.extraFruits || [])].filter(Boolean).map((f) => fruitId(f)));
   p.items = p.items.filter((i) => {
     if (!isFruitItem(i)) return true;
@@ -609,9 +614,9 @@ export function applyResult(state, result, actionText) {
   if (sailNote) notes.push(sailNote);
   if (farther) notes.push(`_⛵ ${LOCATIONS[farther.at(-1)].name} is farther than one voyage. The route: ${farther.map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")}. You've made it to **${LOCATIONS[s.location].name.split(" (")[0]}**; press **Sail On** to keep going._`);
   const ate = str(result.devil_fruit, 80);
-  if (ate && ate !== p.fruit && !p.extraFruits.includes(ate)) {
+  if (ate) {
     const outcome = eatInto(s, ate);
-    if (outcome !== "first") notes.push(FRUIT_OUTCOME_TEXT[outcome]);
+    if (FRUIT_OUTCOME_TEXT[outcome]) notes.push(FRUIT_OUTCOME_TEXT[outcome]);
   }
   if (result.body_examined === true && !p.bodyKnown) {
     p.bodyKnown = true;
@@ -1132,9 +1137,12 @@ export function eatFruit(state, fruit) {
   return { state: s, outcome: eatInto(s, fruit) };
 }
 
-function eatInto(s, fruit) {
+// "already" = you have that fruit's power: it can't be eaten twice, so nothing happens (however it's spelled).
+function eatInto(s, raw) {
   const p = s.player;
-  p.items = p.items.filter((i) => i !== `Devil Fruit: ${fruit}`);
+  const fruit = fruitId(raw);
+  if ([p.fruit, ...p.extraFruits].some((f) => f && fruitId(f) === fruit)) return "already";
+  p.items = p.items.filter((i) => !(isFruitItem(i) && fruitId(i) === fruit));
   if (!p.fruit) { p.fruit = fruit; return "first"; }
   const deed = (text, notoriety) => s.deeds.push({ day: s.day, text, kind: "other", targets: [], notoriety, location: s.location });
   if (p.multiFruit) {
@@ -1154,6 +1162,7 @@ export function fruitSummary(outcome, fruit) {
     first: `[DEVIL FRUIT — resolved by the game] I ate the ${fruit}. Narrate the awful taste and the first strange sign of its power. I can no longer swim.`,
     survived: `[DEVIL FRUIT — resolved by the game] I ate the ${fruit} even though I already had a Devil Fruit — and my body SURVIVED, like Blackbeard's. Narrate this shocking, world-changing moment and how witnesses react.`,
     died: `[DEVIL FRUIT — resolved by the game] I ate the ${fruit} even though I already had a Devil Fruit. My body could not hold two. Narrate my death with weight and set game_over true.`,
+    already: `[DEVIL FRUIT — resolved by the game] I already have the ${fruit}'s power: one fruit can't be eaten twice, so nothing happens. Don't set devil_fruit.`,
   }[outcome];
 }
 
