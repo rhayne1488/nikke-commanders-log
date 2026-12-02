@@ -7,7 +7,7 @@ import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
-import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -344,6 +344,13 @@ export function CrewShip({ state, setState, act, busy, people }) {
             <div key={n} className="op-card">
               <b><Sym name="chain" /> {n}</b>{c?.bounty ? <span className="op-muted op-num"> · ฿{c.bounty.toLocaleString()}</span> : null}
               {state.fates[n]?.day ? <small className="op-muted"> · held since Day {state.fates[n].day}</small> : null}
+              <label className="op-row"><small>Talked round by</small>
+                <select aria-label={`Crewmate working to win over ${n}`} value={persuasion(state, n)?.by || ""} disabled={busy} onChange={(e) => setState(assignPersuader(state, n, e.target.value))}>
+                  <option value="">nobody</option>
+                  {state.crew.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+                </select>
+                {persuasion(state, n) && <small className="op-muted op-num">+{persuasion(state, n).bonus}% so far (up to +45%)</small>}
+              </label>
               <div className="op-row op-wrap">
                 <button className="op-mini" disabled={busy} onClick={() => act(`I interrogate my captive ${n}.`)}>Interrogate</button>
                 <button className="op-mini op-num" disabled={busy} title="Settled by the game: they go free and you're paid" onClick={() => act(`Ransom ${n} (฿${ransomFor(state, n).toLocaleString()})`, (s) => { const r = ransomCaptive(s, n); return { state: r.state, summary: `[RANSOM — resolved by the game: ${n} is released and I was paid ฿${r.amount.toLocaleString()}; use berries_change 0 for it] I ransom my captive ${n}. Narrate the exchange: who pays and how.` }; })}>Ransom ฿{ransomFor(state, n).toLocaleString()}</button>

@@ -103,3 +103,19 @@ test("a Warlord stays a pirate captain: the narrator can't sign them up to the G
   assert.equal(old.allegiance.faction, "own");
   assert.equal(old.allegiance.rank, "Captain");
 });
+
+test("a crewmate assigned to a captive raises the win-over chance a little each day", async () => {
+  const { assignPersuader, persuasion, recruitChance, captives } = await import("./state.js");
+  let s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  s = { ...s, crew: [{ name: "Nami", role: "Navigator", morale: 70, loyalty: 60 }], fates: { Alvida: { status: "captured", day: 1 } }, whereabouts: { Alvida: "captured" }, relations: { Alvida: { attitude: 100, bond: "friend" } } };
+  assert.ok(captives(s).includes("Alvida"));
+  const base = recruitChance(s, "Alvida");
+  s = assignPersuader(s, "Alvida", "Nami");
+  assert.equal(persuasion(s, "Alvida").bonus, 0);
+  const later = { ...s, day: s.day + 5 };
+  assert.equal(persuasion(later, "Alvida").bonus, 15);
+  assert.equal(recruitChance(later, "Alvida"), Math.min(95, base + 15));
+  assert.equal(persuasion({ ...s, day: s.day + 100 }, "Alvida").bonus, 45, "capped");
+  assert.equal(persuasion({ ...later, crew: [] }, "Alvida"), null, "only while the crewmate is aboard");
+  assert.equal(persuasion(assignPersuader(later, "Alvida", ""), "Alvida"), null);
+});

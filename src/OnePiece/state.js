@@ -456,7 +456,7 @@ export function migrate(raw) {
   s.flagSeed = num(s.flagSeed);
   s.wgPeaceDay = num(s.wgPeaceDay);
   if (!Array.isArray(s.bountyLog)) s.bountyLog = [];
-  for (const k of ["relations", "factions", "recruitTries", "fates", "enroute"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
+  for (const k of ["relations", "factions", "recruitTries", "fates", "enroute", "persuade"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
   s.gameOver = s.gameOver === true;
   s.vows = Object.fromEntries(VOWS.map((v) => [v.id, s.vows?.[v.id] === true]));
   s.generation = Math.max(1, num(s.generation) || 1);
@@ -972,6 +972,7 @@ export const executeCaptive = (state, name) => reincarnateFruit({
 function release(s, name) {
   s.fates[name] = { ...s.fates[name], status: "released", day: s.day };
   s.whereabouts[name] = s.location; // let go where you are; from here they make their own way
+  delete s.persuade?.[name];
 }
 // What a captive fetches: half their bounty, or by strength for those with none (Marines, nobles).
 export const ransomFor = (state, name) => { const c = findCharacter(name, state.era); return Math.max(Math.round((c?.bounty || 0) / 2), (c?.power ?? 20) * 1000000); };
@@ -1248,7 +1249,22 @@ export function recruitChance(state, name) {
   const rel = state.relations[name] || { attitude: 0, bond: "" };
   const cohesion = c ? COHESION[c.faction] ?? 30 : 0;
   const gap = c ? Math.max(0, c.power - powerOf(state.player)) : 0;
-  return clamp(Math.round(20 + rel.attitude * 0.6 + (BOND_PULL[rel.bond] || 0) + fameOf(state).score / 4 - cohesion - gap + difficultyOf(state).odds + statMod(state.player.stats.charisma) * 3), 0, 95);
+  const base = Math.round(20 + rel.attitude * 0.6 + (BOND_PULL[rel.bond] || 0) + fameOf(state).score / 4 - cohesion - gap + difficultyOf(state).odds + statMod(state.player.stats.charisma) * 3);
+  return clamp(Math.max(0, base) + (persuasion(state, name)?.bonus || 0), 0, 95); // a crewmate's talks add on top, even for the most hostile
+}
+
+// A crewmate assigned to a captive talks them round a little each day: +3% a day, up to +45%.
+// state.persuade = { captive: { by: crewmate, since: day } }; ignored once either has gone.
+export function persuasion(state, name) {
+  const p = state.persuade?.[name];
+  if (!p || !state.crew.some((m) => m.name === p.by) || !captives(state).includes(name)) return null;
+  return { by: p.by, since: p.since, bonus: Math.min(45, 3 * (state.day - p.since)) };
+}
+export function assignPersuader(state, captive, by) {
+  const s = structuredClone(state);
+  for (const [k, v] of Object.entries(s.persuade)) if (v.by === by) delete s.persuade[k]; // one captive per crewmate
+  if (by) s.persuade[captive] = { by, since: s.day }; else delete s.persuade[captive];
+  return s;
 }
 
 export const recruitWait = (state, name) => Math.max(0, (state.recruitTries[name] ?? -99) + RECRUIT_COOLDOWN - state.day);
@@ -1290,11 +1306,12 @@ export function recruitSummary({ outcome, chance, from }, name) {
 // Winning a captive over is rolled like recruiting. Refusing changes nothing: they stay in the hold.
 // The tags in the summary ([WIN OVER … REFUSED]) keep applyResult from freeing them.
 export function winOverCaptive(state, name, rng = Math.random) {
+  const by = persuasion(state, name)?.by;
   const r = attemptRecruit(state, name, rng);
   if (r.outcome === "joined") release(r.state, name);
   const stays = `${name} stays my prisoner in the hold — don't list them in captives_released or character_moves.`;
   const summary = r.outcome === "joined"
-    ? `[WIN OVER — decided by the game, ${r.chance}% chance: SUCCESS] My captive ${name} agrees to join my crew. They are no longer a prisoner and already in my crew (don't add crew_join). Narrate what changed their mind.`
+    ? `[WIN OVER — decided by the game, ${r.chance}% chance: SUCCESS] My captive ${name} agrees to join my crew. They are no longer a prisoner and already in my crew (don't add crew_join). Narrate what changed their mind${by ? `, including ${by}'s days of talking with them` : ""}.`
     : r.outcome === "wait"
       ? `[WIN OVER — decided by the game: TOO SOON] I tried again to win over my captive ${name}, but they won't hear it yet (${recruitWait(state, name)} more days). ${stays} Narrate it briefly.`
       : `[WIN OVER — decided by the game, ${r.chance}% chance: REFUSED] I tried to win my captive ${name} over to my side and they refused. ${stays} Narrate the refusal in character.`;
