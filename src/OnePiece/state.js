@@ -428,7 +428,7 @@ export function migrate(raw) {
   if (!LOCATIONS[s.location]) s.location = "dawn";
   s.day = Math.max(1, num(s.day) || 1);
   s.era = s.era || "present";
-  for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "majorEvents", "missions"]) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ["crew", "present", "journal", "log", "options", "deeds", "news", "allies", "quests", "arcs", "fruitRumors", "fruitsForSale", "majorEvents", "missions"]) if (!Array.isArray(s[k])) s[k] = [];
   // Hunters with no reason to want a fruit (an old roll could pick Law) drop out of their rumor.
   for (const r of s.fruitRumors) { const c = r.seeker && findCharacter(r.seeker, s.era); if (r.seeker && !(c && (FRUIT_MOTIVES[c.name] || FRUIT_MOTIVES[c.faction]))) r.seeker = ""; }
   s.missions = s.missions.filter((x) => MISSIONS.some((d) => d.id === x?.kind) && Array.isArray(x.crew) && Number.isFinite(x.until));
@@ -1313,6 +1313,16 @@ const crewNameOk = (v) => typeof v === "string" && !!v.trim() && !/^(none|n\/?a|
 export const gearDef = (id) => SHOP.find((x) => x.id === id) || Object.values(LOOT).find((x) => x.id === id) || null;
 export const sellPrice = (name) => { const d = itemDef(name); return d ? d.value || Math.round(d.cost / 2) : 0; };
 
+// A rival hunter got a rumored fruit. Only the Donquixote Family hunts fruits to sell them (see FRUIT_MOTIVES):
+// theirs comes up at the next market auction. Everyone else keeps theirs, and the World Government never sells.
+export function claimFruit(s, rumor) {
+  s.news.push({ day: s.day, text: rumor.seeker ? `${rumor.seeker} has claimed the ${rumor.fruit}!` : `The trail of the ${rumor.fruit} has gone cold.` });
+  if (rumor.seeker && findCharacter(rumor.seeker, s.era)?.faction === "donquixote") {
+    s.fruitsForSale = [...(s.fruitsForSale || []), { fruit: rumor.fruit, seller: "the Donquixote Family", from: rumor.seeker }];
+    s.news.push({ day: s.day, text: `The Donquixote Family is selling the ${rumor.fruit} on the underworld market.` });
+  }
+}
+
 // ── Devil Fruit auctions on the underworld market. In canon a fruit sells for at least ฿100M; the tier sets the rest.
 export const FRUIT_PRICE = { "S+": 3e9, S: 1.2e9, A: 500e6, B: 250e6, C: 150e6, D: 100e6, F: 100e6 };
 export const fruitPrice = (fruit) => FRUIT_PRICE[fruitTier(fruit)] || FRUIT_PRICE.C;
@@ -1356,6 +1366,9 @@ export function auctionFruit(state, item, rng = Math.random) {
 export function fruitOnSale(s) {
   const week = Math.floor((s.day || 1) / 7);
   if (s.fruitAuctionWeek === week) return null; // this week's is gone
+  // A fruit a broker caught comes up first.
+  const caught = s.fruitsForSale?.[0];
+  if (caught) return { week, fruit: caught.fruit, tier: fruitTier(caught.fruit) || "C", seller: caught.seller, price: M(fruitPrice(caught.fruit) * 1.5), step: M(fruitPrice(caught.fruit) * 0.1) };
   const taken = new Set([s.player.fruit, ...(s.player.extraFruits || []), ...s.player.items.map(fruitId), ...(s.fruitRumors || []).map((r) => r.fruit)]);
   const pool = RANDOM_FRUITS.filter((f) => !taken.has(f));
   if (!pool.length) return null;
@@ -1393,6 +1406,7 @@ export function bidFruit(state) {
     s.player.berries -= bid;
     s.player.items.push(`Devil Fruit: ${au.fruit}`);
     au.done = true; s.fruitAuctionWeek = au.week;
+    s.fruitsForSale = (s.fruitsForSale || []).filter((f) => f.fruit !== au.fruit);
     au.log.push(`Nobody tops it — the ${au.fruit} is yours for ${fmtB(bid)}!`);
   }
   return s;
@@ -1400,7 +1414,10 @@ export function bidFruit(state) {
 // Leave the auction. If a rival holds the top bid, the fruit goes to them.
 export function leaveFruitAuction(state) {
   const s = structuredClone(state);
-  if (s.auction && !s.auction.done && s.auction.leader && s.auction.leader !== "you") s.fruitAuctionWeek = s.auction.week;
+  if (s.auction && !s.auction.done && s.auction.leader && s.auction.leader !== "you") {
+    s.fruitAuctionWeek = s.auction.week;
+    s.fruitsForSale = (s.fruitsForSale || []).filter((f) => f.fruit !== s.auction.fruit);
+  }
   s.auction = null;
   return s;
 }

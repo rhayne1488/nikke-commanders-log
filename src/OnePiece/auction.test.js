@@ -47,3 +47,21 @@ test("buying: bid until nobody tops you; walking away hands it to the leader; on
   assert.equal(fruitOnSale(leaveFruitAuction(b)), null);
   assert.ok(fruitOnSale({ ...leaveFruitAuction(b), day: b.day + 7 }), "a new one next week");
 });
+
+test("a fruit the Donquixote Family hunts down goes up for auction; other hunters and the Government keep theirs", async () => {
+  const { claimFruit } = await import("./state.js");
+  const s = mk();
+  claimFruit(s, { fruit: "Kaze Kaze no Mi (Logia: wind)", seeker: "Donquixote Doflamingo" });
+  claimFruit(s, { fruit: "Oto Oto no Mi (Paramecia: sound waves)", seeker: "Marshall D. Teach" });
+  claimFruit(s, { fruit: "Kusa Kusa no Mi (Paramecia: grow plants)", seeker: "Rob Lucci" });
+  assert.deepEqual(s.fruitsForSale.map((f) => f.fruit), ["Kaze Kaze no Mi (Logia: wind)"]);
+  const offer = fruitOnSale(s);
+  assert.equal(offer.fruit, "Kaze Kaze no Mi (Logia: wind)");
+  assert.equal(offer.seller, "the Donquixote Family");
+  assert.equal(offer.price, fruitPrice(offer.fruit) * 1.5, "brokered: expensive");
+  // Whoever wins it, it's off the market.
+  let a = startFruitAuction({ ...s, player: { ...s.player, berries: 50e9 } }, mid);
+  assert.ok(!a.auction.rivals.some((r) => r.who === "the Donquixote Family"), "the seller doesn't bid");
+  for (let i = 0; i < 60 && !a.auction.done; i++) a = bidFruit(a);
+  assert.deepEqual(a.fruitsForSale, []);
+});

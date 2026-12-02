@@ -3,7 +3,7 @@
 // tests); the AI only narrates. Pure JS.
 import { FRUIT_MOTIVES, LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
 import { fruitTier } from "./data/fruitPassives.js";
-import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue, captives, regionOf, roamWeek, sendOnTheWay } from "./state.js";
+import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue, captives, regionOf, roamWeek, sendOnTheWay, claimFruit } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -53,7 +53,7 @@ export function fruitHunters(s, location, fruit) {
 
 function spawnRumor(s, rng) {
   if (s.fruitRumors.length >= MAX_RUMORS) return "";
-  const taken = new Set([s.player.fruit, ...s.fruitRumors.map((r) => r.fruit), ...s.player.items]);
+  const taken = new Set([s.player.fruit, ...s.fruitRumors.map((r) => r.fruit), ...s.player.items, ...(s.fruitsForSale || []).map((f) => f.fruit)]);
   const fruits = RANDOM_FRUITS.filter((f) => !taken.has(f) && !taken.has(`Devil Fruit: ${f}`));
   if (!fruits.length) return "";
   const places = Object.keys(LOCATIONS).filter((id) => id !== "laughtale" && id !== s.location);
@@ -111,9 +111,7 @@ export function rollEvents(state, rng = Math.random) {
   const s = structuredClone(state);
   const hints = [];
   // Rumors go cold after three weeks: the rival hunter got it, or the trail vanished.
-  for (const r of s.fruitRumors.filter((x) => s.day >= (x.expires ?? x.day + 21))) {
-    s.news.push({ day: s.day, text: r.seeker ? `${r.seeker} has claimed the ${r.fruit}!` : `The trail of the ${r.fruit} has gone cold.` });
-  }
+  for (const r of s.fruitRumors.filter((x) => s.day >= (x.expires ?? x.day + 21))) claimFruit(s, r);
   s.fruitRumors = s.fruitRumors.filter((x) => s.day < (x.expires ?? x.day + 21));
   // A hunter sails to where the fruit is (taking the real travel time), unless dead, captured or in your crew.
   for (const r of s.fruitRumors) {
@@ -293,7 +291,7 @@ export function applyEventResult(state, result) {
   const rumor = s.fruitRumors.find((r) => r.fruit === lost);
   if (rumor) {
     s.fruitRumors = s.fruitRumors.filter((r) => r !== rumor);
-    s.news.push({ day: s.day, text: `${rumor.seeker || "A rival"} has claimed the ${rumor.fruit}!` });
+    claimFruit(s, { ...rumor, seeker: rumor.seeker || "A rival" }); // the player lost the race: someone has it
   }
 
   if (s.bigEvent?.phase !== "brewing" && s.bigEvent && typeof result?.big_event_end === "string" && result.big_event_end.trim()) {
