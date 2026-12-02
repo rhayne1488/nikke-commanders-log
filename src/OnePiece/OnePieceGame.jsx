@@ -22,7 +22,7 @@ import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, re
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -344,7 +344,7 @@ function GmEntry({ text, busy, onApply }) {
 
 // The newest narration as a visual novel: one short beat at a time, with you on the left and whoever
 // the beat names on the right. Tap to go on; "Show all" gives the plain text back.
-function StoryScene({ text, state, setState }) {
+function StoryScene({ text, state }) {
   const beats = useMemo(() => splitBeats(text), [text]);
   const casts = useMemo(() => beats.map((b) => castIn(b, rosterFor(state.era))), [beats, state.era]);
   const [i, setI] = useState(0);
@@ -1283,7 +1283,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
                           <b>{fruit || i}{n > 1 && <span className="op-count op-num">×{n}</span>}</b>
                           {d?.desc && <small className="op-muted">{d.desc}</small>}
                           <div className="op-item-actions">
-                            {(d?.heal || d?.morale) && <button className="op-mini" disabled={off || (d.heal && p.hp >= p.maxHp)} onClick={() => setState(useItem(state, i).state)}>Use{d.heal ? ` · +${d.heal} HP` : ""}</button>}
+                            {(d?.heal || d?.morale) && <button className="op-mini" disabled={off || (d.heal && p.hp >= p.maxHp)} onClick={() => setState(consumeItem(state, i).state)}>Use{d.heal ? ` · +${d.heal} HP` : ""}</button>}
                             {d?.slot && <button className="op-mini" disabled={off} onClick={() => setState(equipItem(state, i))}>Equip</button>}
                             {d?.slot && state.crew.length > 0 && (
                               <select className="op-mini" aria-label={`Give ${i} to a crewmate`} value="" disabled={off} onChange={(e) => e.target.value && setState(giveGear(state, i, e.target.value))}>

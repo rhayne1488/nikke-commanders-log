@@ -480,7 +480,7 @@ test("fame follows bounty and rank, not just headlines", async () => {
 });
 
 test("levels: XP only from achievements, stat points on level-up, Haki capped by level", async () => {
-  const { gainXp, spendStatPoint, hakiCap, rollStats, statMod, migrate } = await import("./state.js");
+  const { gainXp, spendStatPoint, rollStats, statMod, migrate } = await import("./state.js");
   const { startCombat, combatRound } = await import("./combat.js");
   const s = { ...newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate" }), location: "dawn" };
   assert.equal(s.player.level, 1);
@@ -2020,7 +2020,7 @@ test("a smart Government: no nameless Marines at a monster, long waits after los
   const first = structuredClone(strong);
   assert.match(pursuitEvent(first, () => 0.001), /Admiral has been dispatched/, "only a big name for a monster");
   assert.equal(pursuitEvent(first, () => 0.001), "", "and not again right away");
-  const beaten = structuredClone({ ...strong, deeds: [1, 2, 3].map((i) => ({ day: s.day, text: "Defeated a Marine squad", kind: "defeated", targets: ["Marine Captain"], notoriety: 1 })) });
+  const beaten = structuredClone({ ...strong, deeds: [1, 2, 3].map(() => ({ day: s.day, text: "Defeated a Marine squad", kind: "defeated", targets: ["Marine Captain"], notoriety: 1 })) });
   assert.match(pursuitEvent(beaten, () => 0.001), /Admiral/);
   assert.equal(pursuitEvent({ ...beaten, day: beaten.day + 30 }, () => 0.001), "", "after losses it waits two months");
   // Perona: in the crew but marked dead → one tap fixes it; the dead can't be recruited any more.
