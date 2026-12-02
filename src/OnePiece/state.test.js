@@ -4,7 +4,9 @@ import { STAT_KEYS, applyResult, migrate, newGame, powerOf, randomCharacter as a
 import { BACKGROUNDS } from "./data/world.js";
 // Backgrounds with a head start (Haki, a bounty, another island) would make random tests flaky:
 // keep the random character on a plain background unless a test picks one.
-const randomCharacter = () => { const c = anyCharacter(); return BACKGROUNDS[c.affiliation] ? { ...c, affiliation: "Bounty Hunter" } : c; };
+// Test characters start fruitless: a random fruit's passive (regeneration, a revive, a Logia body) would make
+// unrelated fights flaky. Tests about fruits give one explicitly.
+const randomCharacter = () => { const c = { ...anyCharacter(), fruit: "" }; return BACKGROUNDS[c.affiliation] ? { ...c, affiliation: "Bounty Hunter" } : c; };
 import { CHARACTERS } from "./data/characters.js";
 import { FACTIONS, LOCATIONS } from "./data/world.js";
 
@@ -192,7 +194,7 @@ test("pursuit events follow bounty, grudges and the rival", async () => {
 
 test("dice combat follows the power scale", async () => {
   const { startCombat, combatRound } = await import("./combat.js");
-  const s = newGame(randomCharacter());
+  const s = newGame({ ...randomCharacter(), fruit: "" }); // fruit passives (regeneration, a revive) are tested on their own
   // A rookie vs Kaido never wins over many seeded fights.
   let wins = 0;
   for (let seed = 1; seed <= 30; seed++) {
@@ -906,7 +908,7 @@ test("difficulty changes XP, enemy damage, odds and can be lethal", async () => 
 
 test("Haki trials: win to level up, lose to drop back; never deadly", async () => {
   const { startTrial, combatRound } = await import("./combat.js");
-  const base = { ...newGame({ ...randomCharacter(), difficulty: "legendary" }), hakiTrial: "armament", training: { armament: 100, observation: 0, conqueror: 0, fruit: 0, awakened: false } };
+  const base = { ...newGame({ ...randomCharacter(), fruit: "", difficulty: "legendary" }), hakiTrial: "armament", training: { armament: 100, observation: 0, conqueror: 0, fruit: 0, awakened: false } };
   const t = startTrial(base);
   assert.equal(t.combat.trial, "armament");
   assert.ok(t.combat.oppPower > powerOf(base.player));
@@ -2225,6 +2227,7 @@ test("devil fruit passives: every fruit has one; rubber shrugs off lightning, fi
   // Fire: a burn ticks on the foe.
   const fire = { ...base, player: { ...base.player, fruit: "Mera Mera no Mi" } };
   let g = startCombat(fire, { name: "Some Thug", power: 10 });
+  g = { ...g, combat: { ...g.combat, oppHp: 9999, oppMaxHp: 9999 } }; // never dies to the first hit
   let i = 0;
   g = combatRound(g, "strike", () => (i++ === 0 ? 0.97 : 0.1)); // a natural 20 lands, then the burn's chance comes up
   assert.match(g.combat.log.join(" "), /is burning!/);
