@@ -7,7 +7,7 @@ import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
-import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -355,7 +355,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
         <b>{a.faction === "own" ? `Captain of ${state.crewName || "your own crew"}` : a.faction === "independent" ? "No flag" : FACTIONS[a.faction]?.name}</b>
         {a.rank && <span className="op-muted"> · {a.rank}</span>}
         {a.captain && <p className="op-muted">Serving under {a.captain}</p>}
-        {(isWorldGov(state) || a.faction === "revolutionary") && <p className="op-muted op-num">Merit {a.merit}</p>}
+        {(isWorldGov(state) || a.faction === "revolutionary") && <p className="op-muted op-num">Merit {a.merit}{nextPromotion(state) && <small> · promoted to {nextPromotion(state).rank} at {nextPromotion(state).merit}</small>}</p>}
         {canAskFavor(state) && (
           <div className="op-row op-wrap">
             <small className="op-muted">{favorWait(state) ? `You can ask for another fruit in ${favorWait(state)} days.` : "Ask the Government for a Devil Fruit from its vault:"}</small>
@@ -387,7 +387,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
           {a.faction !== "own" && a.faction !== "independent" && (
             <>
               <button disabled={busy} onClick={() => act(`I report to my superior${a.captain ? ` ${a.captain}` : ""} and ask for my next mission.`)}>Ask for Orders</button>
-              <button disabled={busy} onClick={() => act(`I request a promotion, presenting my achievements.`)}>Seek Promotion</button>
+              {!isWorldGov(state) && <button disabled={busy} onClick={() => act(`I request a promotion, presenting my achievements.`)}>Seek Promotion</button>}
               <button className="op-danger" disabled={busy} onClick={() => {
                 if (!window.confirm("Desert your side? This counts as betrayal and everyone will remember.")) return;
                 const { state: left, summary } = leaveSide(state, true);

@@ -645,6 +645,8 @@ export function applyResult(state, result, actionText) {
     if (typeof al.captain === "string") s.allegiance.captain = str(al.captain, 60);
   }
   s.allegiance.merit = Math.max(0, s.allegiance.merit + clamp(Math.round(num(result.merit_change)), -50, 50));
+  const promoted = promoteByMerit(s);
+  if (promoted) notes.push(`_**Promoted!** Your record speaks for itself: you are now **${promoted}**._`);
 
   // Training XP: every 100 points is one Haki level. Conqueror's can't be trained until it has awakened.
   // 25 XP per turn across all Haki (a trial about every 4 turns of training).
@@ -1327,6 +1329,25 @@ export function claimFruit(s, rumor) {
     s.govVault = [...(s.govVault || []), rumor.fruit];
     s.news.push({ day: s.day, text: `The World Government has locked the ${rumor.fruit} away in its vault at ${LOCATIONS[VAULT_AT].name}.` });
   }
+}
+
+// ── Government promotions are automatic: total merit past the next rank's mark promotes you (each rank needs
+// more: 25, 75, 150, ... merit). Seats aren't handed out: Admirals and the Fleet Admiral take theirs by beating
+// the holder (see SEATS), and there's only one Commander-in-Chief.
+const SEAT_RANKS = new Set(["Admiral", "Fleet Admiral", "Commander-in-Chief"]);
+export const meritFor = (i) => 25 * i * (i + 1) / 2;
+export function nextPromotion(s) {
+  if (!isWorldGov(s)) return null;
+  const ladder = RANKS[s.allegiance.faction] || [];
+  const i = ladder.indexOf(s.allegiance.rank) + 1;
+  return i < ladder.length && !SEAT_RANKS.has(ladder[i]) ? { rank: ladder[i], merit: meritFor(i) } : null;
+}
+// Promotes as far as the merit reaches. Returns the new rank, or "".
+export function promoteByMerit(s) {
+  let got = "";
+  for (let next = nextPromotion(s); next && s.allegiance.merit >= next.merit; next = nextPromotion(s)) got = s.allegiance.rank = next.rank;
+  if (got) s.deeds.push({ day: s.day, text: `Promoted to ${got}`, kind: "other", targets: [], notoriety: 1, location: s.location });
+  return got;
 }
 
 // The Government hands fruits to its own (Lucci's, Spandam's sword's): someone on its side with a senior rank (the
