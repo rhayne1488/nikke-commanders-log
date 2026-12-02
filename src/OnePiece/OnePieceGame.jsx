@@ -831,7 +831,7 @@ function News({ state }) {
   );
 }
 
-const TABS = [["here", "Here"], ["chart", "Map"], ["quests", "Quests"], ["crew", "Crew"], ["world", "World"]];
+const TABS = [["character", "Character", "haki"], ["here", "Here", "anchor"], ["chart", "Map", "logpose"], ["quests", "Quests", "scroll"], ["crew", "Crew", "roger"], ["world", "World", "gull"]];
 const QUICK_ACTIONS = ["Explore the area", "Train hard", "Rest and recover", "Look for bounties or work", "Read the newspaper"];
 
 function Play({ state, setState, onMenu, onSettings, saveError }) {
@@ -842,7 +842,13 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   const stagedFrom = useRef(state);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("here");
+  const [tab, setTab] = useState(null); // the open screen, or null for just the story
+  useEffect(() => {
+    if (!tab) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setTab(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tab]);
   const [selectedLoc, setSelectedLoc] = useState(state.location);
   const [chartBig, setChartBig] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -995,112 +1001,9 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
           <span title="Wallet" className="op-num">{berries(p.berries)}</span>
           <span title="Day" className="op-num">Day {state.day}</span>
         </div>
-        <AbilityBlocks stats={p.stats} onRaise={p.statPoints > 0 ? (k) => setState(spendStatPoint(state, k)) : null} />
-        <details>
-          <summary>Haki &amp; Devil Fruit</summary>
-          <Training state={state} />
-          <HakiDrill state={state} act={stage} busy={busy} />
-          <p><small>Fruit: {[p.fruit, ...p.extraFruits].filter(Boolean).map((f) => fruitTier(f) ? `${f} [${fruitTier(f)} tier]` : f).join(" + ") || "none"}{p.bodyKnown && ` · ${p.multiFruit ? "body can hold many fruits" : "one fruit only"}`}</small></p>
-          {fruitPassive(p).desc.map((d) => <p key={d} className="op-good"><small>In battle: {d}</small></p>)}
-        </details>
-        <details>
-          <summary>Bounty &amp; Profile</summary>
-          <button className="op-poster" onClick={() => downloadPoster(state)} title="Download as an image">
-            {isWorldGov(state) ? <>{["marines", "sword"].includes(state.allegiance.faction) ? "MARINE" : "AGENT"}<br /><b>{state.allegiance.rank || "Officer"}</b></> : <>WANTED<br /><b className="op-num">{berries(p.bounty)}</b></>}
-            <small>Download poster</small>
-          </button>
-          {state.bountyLog?.length > 0 && !isWorldGov(state) && (
-            <ul className="op-journal" aria-label="Why your bounty rose">
-              {[...state.bountyLog].reverse().slice(0, 5).map((b, i) => (
-                <li key={i}><b className="op-num">+{berries(b.to - b.from)}</b> <small className="op-muted">Day {b.day}</small><br /><small>{b.why}</small></li>
-              ))}
-            </ul>
-          )}
-          <details className="op-look-edit">
-            <summary>Change Your Sprite</summary>
-            <LookPicker person={p} onChange={(look) => setState({ ...state, player: { ...p, look } })} />
-          </details>
-          <dl>
-            <dt>Side</dt><dd>{state.allegiance.faction === "own" ? `Captain${state.crewName ? ` · ${state.crewName}` : ""}` : state.allegiance.faction === "independent" ? "No flag" : `${FACTIONS[state.allegiance.faction]?.name}${state.allegiance.rank ? ` · ${state.allegiance.rank}` : ""}`}</dd>
-            <dt>Ship</dt><dd>{state.ship.name || state.ship.type} ({state.ship.hull}/{state.ship.maxHull})</dd>
-            <dt>Dream</dt><dd>{p.dream}</dd>
-            <dt>Gear</dt><dd>{Object.values(p.gear || {}).map((id) => gearDef(id)?.name).filter(Boolean).join(", ") || "none"}</dd>
-          </dl>
-        </details>
-        <details>
-          <summary>Inventory ({p.items.length})</summary>
-          <div className="op-slots">
-            {[["weapon", "Weapon", "swords"], ["dial", "Dial", "shell"], ["cuffs", "Cuffs", "chain"]].map(([slot, label, icon]) => {
-              const g = gearDef(p.gear?.[slot]);
-              return (
-                <div key={slot} className={`op-slot${g ? "" : " op-slot-empty"}`} title={g?.desc || `No ${label.toLowerCase()} equipped`}>
-                  <span className="op-item-icon"><Sym name={g?.icon || icon} /></span>
-                  <span className="op-slot-text"><small className="op-muted">{label}{g && state.hone?.[g.id] ? ` · honed +${state.hone[g.id]}` : ""}</small><b>{g?.name || "—"}</b></span>
-                  {g && slot === "weapon" && canShop(state) && (state.hone?.[g.id] || 0) < MAX_HONE && (
-                    <button className="op-mini op-num" title="A smith hones it: +5% damage" disabled={busy || !!state.combat || p.berries < honeCost(state.hone?.[g.id] || 0)}
-                      onClick={() => setState(honeWeapon(state, g.id))}>Hone {berries(honeCost(state.hone?.[g.id] || 0))}</button>
-                  )}
-                  {g && <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(unequipItem(state, slot))}>Unequip</button>}
-                </div>
-              );
-            })}
-          </div>
-          {p.items.length === 0 && <p className="op-muted">Your bag is empty. Markets sell supplies; adventures turn up the rest.</p>}
-          {(() => {
-            const kind = (i) => (i.startsWith("Devil Fruit: ") ? 3 : !itemDef(i) ? 4 : itemDef(i).slot ? 1 : itemDef(i).value ? 2 : 0);
-            const groups = ["Supplies", "Spare Gear", "Treasure", "Devil Fruits", "Story Items"];
-            const off = busy || !!state.combat;
-            const worth = p.items.filter((i) => itemDef(i)?.value).reduce((t, i) => t + sellPrice(i), 0);
-            return groups.map((title, g) => {
-              const list = [...new Set(p.items)].filter((i) => kind(i) === g);
-              if (!list.length) return null;
-              return (
-                <section key={title} className="op-bag">
-                  <h4>{title}{g === 2 && <small className="op-muted op-num"> · worth {berries(worth)}</small>}</h4>
-                  {list.map((i) => {
-                    const d = itemDef(i);
-                    const n = p.items.filter((x) => x === i).length;
-                    const fruit = i.startsWith("Devil Fruit: ") ? i.slice("Devil Fruit: ".length) : "";
-                    return (
-                      <div key={i} className="op-item">
-                        <span className="op-item-icon"><Sym name={d?.icon || (fruit ? "fruit" : "scroll")} /></span>
-                        <div className="op-item-body">
-                          <b>{fruit || i}{n > 1 && <span className="op-count op-num">×{n}</span>}</b>
-                          {d?.desc && <small className="op-muted">{d.desc}</small>}
-                          <div className="op-item-actions">
-                            {(d?.heal || d?.morale) && <button className="op-mini" disabled={off || (d.heal && p.hp >= p.maxHp)} onClick={() => setState(useItem(state, i).state)}>Use{d.heal ? ` · +${d.heal} HP` : ""}</button>}
-                            {d?.slot && <button className="op-mini" disabled={off} onClick={() => setState(equipItem(state, i))}>Equip</button>}
-                            {d?.slot && state.crew.length > 0 && (
-                              <select className="op-mini" aria-label={`Give ${i} to a crewmate`} value="" disabled={off} onChange={(e) => e.target.value && setState(giveGear(state, i, e.target.value))}>
-                                <option value="">Give to…</option>
-                                {state.crew.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
-                              </select>
-                            )}
-                            {mapIsland(i) && (LOCATIONS[state.location]?.name === mapIsland(i)
-                              ? <button className="op-mini" disabled={off} onClick={() => stage(`Dig at the X (${i})`, (s) => digTreasure(s, i))}>Dig at the X</button>
-                              : <small className="op-muted">X marks a spot on {mapIsland(i)}</small>)}
-                            {!d && !fruit && !mapIsland(i) && <button className="op-mini" disabled={off} onClick={() => stage(`I use my ${i}.`)}>Use in Story</button>}
-                            {fruit && (
-                              <button className="op-mini" disabled={busy} onClick={() => {
-                                const warning = !p.fruit ? ""
-                                  : !p.bodyKnown ? `You already ate the ${p.fruit}. Almost every body is torn apart by a second Devil Fruit — only rare ones like Blackbeard's survive, and you don't know which you have. Take the chance?`
-                                  : p.multiFruit ? "" : "Doctors confirmed your body can't hold a second Devil Fruit. Eating it will kill you. Eat it anyway?";
-                                if (warning && !window.confirm(warning)) return;
-                                stage(`Eat the ${fruit}`, (s) => { const { state: eaten, outcome } = eatFruit(s, fruit); return { state: eaten, summary: fruitSummary(outcome, fruit) }; });
-                              }}>Eat{fruitTier(fruit) && ` (${fruitTier(fruit)} tier)`}</button>
-                            )}
-                            {sellPrice(i) > 0 && canShop(state) && <button className="op-mini op-num" disabled={off} onClick={() => setState(sellItem(state, i))}>Sell {berries(sellPrice(i))}</button>}
-                            <button className="op-mini op-drop" disabled={off} aria-label={`Throw away one ${fruit || i}`} title="Throw away one" onClick={() => window.confirm(`Throw away one ${fruit || i}?`) && setState(dropItem(state, i))}>✕</button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </section>
-              );
-            });
-          })()}
-        </details>
+        <nav className="op-nav" aria-label="Screens">{TABS.map(([t, label, icon]) => (
+          <button key={t} className={tab === t ? "op-active" : ""} aria-pressed={tab === t} onClick={() => setTab(tab === t ? null : t)}><Sym name={icon} /> {label}</button>
+        ))}</nav>
         <p className={saveError ? "op-error" : "op-muted"} aria-live="polite"><small>{saveError || `Autosaved · Day ${state.day}`}</small></p>
       </aside>
 
@@ -1201,10 +1104,125 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
         </form>
       </main>
 
-      <aside className="op-panel op-side" aria-label="World">
-        <div className="op-tabs" role="tablist">{TABS.map(([t, label]) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "op-active" : ""} onClick={() => setTab(t)}>{label}</button>
-        ))}</div>
+      {tab && (
+      <div className="op-screen-back" onClick={(e) => e.target === e.currentTarget && setTab(null)}>
+      <section className="op-panel op-side op-screen" role="dialog" aria-modal="true" aria-label={TABS.find((x) => x[0] === tab)?.[1]}>
+        <header className="op-screen-head">
+          <div className="op-tabs" role="tablist">{TABS.map(([t, label, icon]) => (
+            <button key={t} role="tab" aria-selected={tab === t} aria-label={label} title={label} className={tab === t ? "op-active" : ""} onClick={() => setTab(t)}><Sym name={icon} /> <span>{label}</span></button>
+          ))}</div>
+          <button className="op-mini op-screen-close" onClick={() => setTab(null)} aria-label="Close and return to the story">✕</button>
+        </header>
+        {tab === "character" && (
+          <div className="op-sheet op-char">
+        <AbilityBlocks stats={p.stats} onRaise={p.statPoints > 0 ? (k) => setState(spendStatPoint(state, k)) : null} />
+        <details open>
+          <summary>Haki &amp; Devil Fruit</summary>
+          <Training state={state} />
+          <HakiDrill state={state} act={stage} busy={busy} />
+          <p><small>Fruit: {[p.fruit, ...p.extraFruits].filter(Boolean).map((f) => fruitTier(f) ? `${f} [${fruitTier(f)} tier]` : f).join(" + ") || "none"}{p.bodyKnown && ` · ${p.multiFruit ? "body can hold many fruits" : "one fruit only"}`}</small></p>
+          {fruitPassive(p).desc.map((d) => <p key={d} className="op-good"><small>In battle: {d}</small></p>)}
+        </details>
+        <details open>
+          <summary>Bounty &amp; Profile</summary>
+          <button className="op-poster" onClick={() => downloadPoster(state)} title="Download as an image">
+            {isWorldGov(state) ? <>{["marines", "sword"].includes(state.allegiance.faction) ? "MARINE" : "AGENT"}<br /><b>{state.allegiance.rank || "Officer"}</b></> : <>WANTED<br /><b className="op-num">{berries(p.bounty)}</b></>}
+            <small>Download poster</small>
+          </button>
+          {state.bountyLog?.length > 0 && !isWorldGov(state) && (
+            <ul className="op-journal" aria-label="Why your bounty rose">
+              {[...state.bountyLog].reverse().slice(0, 5).map((b, i) => (
+                <li key={i}><b className="op-num">+{berries(b.to - b.from)}</b> <small className="op-muted">Day {b.day}</small><br /><small>{b.why}</small></li>
+              ))}
+            </ul>
+          )}
+          <details className="op-look-edit">
+            <summary>Change Your Sprite</summary>
+            <LookPicker person={p} onChange={(look) => setState({ ...state, player: { ...p, look } })} />
+          </details>
+          <dl>
+            <dt>Side</dt><dd>{state.allegiance.faction === "own" ? `Captain${state.crewName ? ` · ${state.crewName}` : ""}` : state.allegiance.faction === "independent" ? "No flag" : `${FACTIONS[state.allegiance.faction]?.name}${state.allegiance.rank ? ` · ${state.allegiance.rank}` : ""}`}</dd>
+            <dt>Ship</dt><dd>{state.ship.name || state.ship.type} ({state.ship.hull}/{state.ship.maxHull})</dd>
+            <dt>Dream</dt><dd>{p.dream}</dd>
+            <dt>Gear</dt><dd>{Object.values(p.gear || {}).map((id) => gearDef(id)?.name).filter(Boolean).join(", ") || "none"}</dd>
+          </dl>
+        </details>
+        <details open>
+          <summary>Inventory ({p.items.length})</summary>
+          <div className="op-slots">
+            {[["weapon", "Weapon", "swords"], ["dial", "Dial", "shell"], ["cuffs", "Cuffs", "chain"]].map(([slot, label, icon]) => {
+              const g = gearDef(p.gear?.[slot]);
+              return (
+                <div key={slot} className={`op-slot${g ? "" : " op-slot-empty"}`} title={g?.desc || `No ${label.toLowerCase()} equipped`}>
+                  <span className="op-item-icon"><Sym name={g?.icon || icon} /></span>
+                  <span className="op-slot-text"><small className="op-muted">{label}{g && state.hone?.[g.id] ? ` · honed +${state.hone[g.id]}` : ""}</small><b>{g?.name || "—"}</b></span>
+                  {g && slot === "weapon" && canShop(state) && (state.hone?.[g.id] || 0) < MAX_HONE && (
+                    <button className="op-mini op-num" title="A smith hones it: +5% damage" disabled={busy || !!state.combat || p.berries < honeCost(state.hone?.[g.id] || 0)}
+                      onClick={() => setState(honeWeapon(state, g.id))}>Hone {berries(honeCost(state.hone?.[g.id] || 0))}</button>
+                  )}
+                  {g && <button className="op-mini" disabled={busy || !!state.combat} onClick={() => setState(unequipItem(state, slot))}>Unequip</button>}
+                </div>
+              );
+            })}
+          </div>
+          {p.items.length === 0 && <p className="op-muted">Your bag is empty. Markets sell supplies; adventures turn up the rest.</p>}
+          {(() => {
+            const kind = (i) => (i.startsWith("Devil Fruit: ") ? 3 : !itemDef(i) ? 4 : itemDef(i).slot ? 1 : itemDef(i).value ? 2 : 0);
+            const groups = ["Supplies", "Spare Gear", "Treasure", "Devil Fruits", "Story Items"];
+            const off = busy || !!state.combat;
+            const worth = p.items.filter((i) => itemDef(i)?.value).reduce((t, i) => t + sellPrice(i), 0);
+            return groups.map((title, g) => {
+              const list = [...new Set(p.items)].filter((i) => kind(i) === g);
+              if (!list.length) return null;
+              return (
+                <section key={title} className="op-bag">
+                  <h4>{title}{g === 2 && <small className="op-muted op-num"> · worth {berries(worth)}</small>}</h4>
+                  {list.map((i) => {
+                    const d = itemDef(i);
+                    const n = p.items.filter((x) => x === i).length;
+                    const fruit = i.startsWith("Devil Fruit: ") ? i.slice("Devil Fruit: ".length) : "";
+                    return (
+                      <div key={i} className="op-item">
+                        <span className="op-item-icon"><Sym name={d?.icon || (fruit ? "fruit" : "scroll")} /></span>
+                        <div className="op-item-body">
+                          <b>{fruit || i}{n > 1 && <span className="op-count op-num">×{n}</span>}</b>
+                          {d?.desc && <small className="op-muted">{d.desc}</small>}
+                          <div className="op-item-actions">
+                            {(d?.heal || d?.morale) && <button className="op-mini" disabled={off || (d.heal && p.hp >= p.maxHp)} onClick={() => setState(useItem(state, i).state)}>Use{d.heal ? ` · +${d.heal} HP` : ""}</button>}
+                            {d?.slot && <button className="op-mini" disabled={off} onClick={() => setState(equipItem(state, i))}>Equip</button>}
+                            {d?.slot && state.crew.length > 0 && (
+                              <select className="op-mini" aria-label={`Give ${i} to a crewmate`} value="" disabled={off} onChange={(e) => e.target.value && setState(giveGear(state, i, e.target.value))}>
+                                <option value="">Give to…</option>
+                                {state.crew.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+                              </select>
+                            )}
+                            {mapIsland(i) && (LOCATIONS[state.location]?.name === mapIsland(i)
+                              ? <button className="op-mini" disabled={off} onClick={() => stage(`Dig at the X (${i})`, (s) => digTreasure(s, i))}>Dig at the X</button>
+                              : <small className="op-muted">X marks a spot on {mapIsland(i)}</small>)}
+                            {!d && !fruit && !mapIsland(i) && <button className="op-mini" disabled={off} onClick={() => stage(`I use my ${i}.`)}>Use in Story</button>}
+                            {fruit && (
+                              <button className="op-mini" disabled={busy} onClick={() => {
+                                const warning = !p.fruit ? ""
+                                  : !p.bodyKnown ? `You already ate the ${p.fruit}. Almost every body is torn apart by a second Devil Fruit — only rare ones like Blackbeard's survive, and you don't know which you have. Take the chance?`
+                                  : p.multiFruit ? "" : "Doctors confirmed your body can't hold a second Devil Fruit. Eating it will kill you. Eat it anyway?";
+                                if (warning && !window.confirm(warning)) return;
+                                stage(`Eat the ${fruit}`, (s) => { const { state: eaten, outcome } = eatFruit(s, fruit); return { state: eaten, summary: fruitSummary(outcome, fruit) }; });
+                              }}>Eat{fruitTier(fruit) && ` (${fruitTier(fruit)} tier)`}</button>
+                            )}
+                            {sellPrice(i) > 0 && canShop(state) && <button className="op-mini op-num" disabled={off} onClick={() => setState(sellItem(state, i))}>Sell {berries(sellPrice(i))}</button>}
+                            <button className="op-mini op-drop" disabled={off} aria-label={`Throw away one ${fruit || i}`} title="Throw away one" onClick={() => window.confirm(`Throw away one ${fruit || i}?`) && setState(dropItem(state, i))}>✕</button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+              );
+            });
+          })()}
+        </details>
+          </div>
+        )}
         {tab === "here" && (
           <>
             <div className="op-isle-hero">
@@ -1265,7 +1283,9 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             <ul className="op-journal">{[...state.journal].reverse().map((j, i) => <li key={i}><b>Day {j.day}</b> {j.text}</li>)}</ul>
           </>
         )}
-      </aside>
+      </section>
+      </div>
+      )}
       {state.bountyJump && !state.bountyJump.seen && !state.combat && (
         <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-bounty-title">
           <div className="op-modal-body op-bounty">
