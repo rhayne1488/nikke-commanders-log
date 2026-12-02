@@ -523,6 +523,9 @@ svg.op-zoom-fill { height: auto; }
 .op-root details > summary { cursor: pointer; }
 .op-root details > summary h3 { display: inline; }
 .op-about { margin: 0.3rem 0; }
+.op-dossier { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.6rem; margin: 0.4rem 0; font-size: 0.9rem; }
+.op-dossier dt { color: var(--op-muted); }
+.op-dossier dd { margin: 0; }
 .op-about > summary { color: var(--op-muted); font-size: 0.85rem; }
 .op-more { width: 100%; margin-top: 0.6rem; }
 

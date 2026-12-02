@@ -1,5 +1,5 @@
 // One Piece RPG: title screen, save slots, character creator and the main play screen.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
 import { nextSong, playMusic, sfx } from "./audio.js";
@@ -582,7 +582,25 @@ function FightLineup({ state, prep, setPrep }) {
   );
 }
 
-function CharacterCard({ c, state, act, busy, onFight }) {
+// The codex file on a character: who they sail with, titles, strength, bounty, fruit and where they are.
+function CharacterFile({ c, state, loc }) {
+  const mate = state.crew.find((m) => m.name === c.name);
+  const titles = Object.keys(SEAT_TITLES).filter((t) => state.seats?.[t]?.includes(c.name)).map((t) => SEAT_TITLES[t]);
+  const fruit = CANON_FRUITS.find(([n, , owner]) => owner.split(" / ").includes(c.name) && state.player.fruit !== n);
+  const power = mate?.power ?? c.power;
+  const rows = [
+    ["Crew", mate ? `Your crew · ${mate.role} (formerly ${FACTIONS[c.faction]?.name})` : `${FACTIONS[c.faction]?.name || c.faction}${CAPTAINS[c.name] ? " · Captain" : ""}`],
+    ["Titles", titles.join(", ")],
+    ["Power", `${power} / 100 (you: ${powerOf(state.player)})`],
+    ["Bounty", c.bounty ? berries(c.bounty) : "none known"],
+    ["Devil Fruit", fruit && `${fruit[0]} · ${fruit[1]}`],
+    ["Abilities", c.abilities],
+    ["Where", loc === "deceased" ? "deceased" : loc === "captured" ? "captured" : LOCATIONS[loc]?.name || "unknown"],
+  ].filter(([, v]) => v);
+  return <dl className="op-dossier">{rows.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd className={k === "Power" || k === "Bounty" ? "op-num" : ""}>{v}</dd></Fragment>)}</dl>;
+}
+
+function CharacterCard({ c, state, act, busy, onFight, file = false }) {
   const loc = whereOf(state, c);
   const here = loc === state.location || state.present.includes(c.name);
   const rel = state.relations[c.name];
@@ -595,11 +613,11 @@ function CharacterCard({ c, state, act, busy, onFight }) {
         <WikiPhoto name={c.name} alt="" className="op-thumb" fallback={<PortraitArt c={c} />} />
         <div className="op-row-between"><b>{c.name}</b><span className="op-muted op-num">power {c.power}</span></div>
       </div>
-      <div className="op-muted">{c.epithet && `“${c.epithet}” · `}{isCrew ? `Your crew · ${state.crew.find((m) => m.name === c.name).role} (formerly ${FACTIONS[c.faction]?.name})` : FACTIONS[c.faction]?.name} · {loc === "deceased" ? "deceased" : loc === "captured" ? "captured" : LOCATIONS[loc]?.name || "whereabouts unknown"}{c.bounty ? ` · ${berries(c.bounty)}` : ""}</div>
-      <details className="op-about">
+      {file ? <>{c.epithet && <div className="op-muted">“{c.epithet}”</div>}<CharacterFile c={c} state={state} loc={loc} /></> : <div className="op-muted">{c.epithet && `“${c.epithet}” · `}{isCrew ? `Your crew · ${state.crew.find((m) => m.name === c.name).role} (formerly ${FACTIONS[c.faction]?.name})` : FACTIONS[c.faction]?.name} · {loc === "deceased" ? "deceased" : loc === "captured" ? "captured" : LOCATIONS[loc]?.name || "whereabouts unknown"}{c.bounty ? ` · ${berries(c.bounty)}` : ""}</div>}
+      <details className="op-about" open={file}>
         <summary>About {c.name.split(" ")[0]}</summary>
         <p>{c.personality}</p>
-        {c.abilities && <p className="op-muted"><Sym name="swords" /> {c.abilities}</p>}
+        {c.abilities && !file && <p className="op-muted"><Sym name="swords" /> {c.abilities}</p>}
       </details>
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
       {state.allies.includes(c.name) && <p className="op-muted"><Sym name="anchor" /> Ally</p>}
@@ -717,7 +735,7 @@ function Codex({ state, act, busy, onFight }) {
               <div className="op-modal" role="dialog" aria-modal="true" aria-label={c.name} onClick={close} onKeyDown={(e) => e.key === "Escape" && close()}>
                 <div className="op-modal-body" onClick={(e) => e.stopPropagation()}>
                   <div className="op-row-between"><b>Wanted File</b><button autoFocus onClick={close}>Close</button></div>
-                  <CharacterCard c={c} state={state} busy={busy} act={(...a) => { close(); act(...a); }} onFight={(x) => { close(); onFight(x); }} />
+                  <CharacterCard file c={c} state={state} busy={busy} act={(...a) => { close(); act(...a); }} onFight={(x) => { close(); onFight(x); }} />
                 </div>
               </div>
             );
