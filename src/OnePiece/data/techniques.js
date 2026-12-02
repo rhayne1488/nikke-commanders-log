@@ -51,7 +51,7 @@ export const SPECIAL_TECHNIQUES = [
 export const RACE_TECHNIQUES = {
   fishman: [["Uchimizu", 1, "Flicks water droplets as hard as bullets."], ["Fish-Man Karate: Senmaigawara Seiken", 5, "A punch that could break a thousand roof tiles."], ["Fish-Man Jujutsu: Water Heart", 10, "Traps the foe in a crushing ball of water."]],
   merfolk: [["Tail Slam", 1, "A whip of the tail with the force of a wave."], ["Riptide Dash", 5, "Rams in at the speed of the fastest swimmers alive."]],
-  mink: [["Electro", 1, "Every Mink's birthright: electricity through a strike."], ["Electrical Charge", 5, "A full-body Electro discharge."], ["Sulong", 15, "Under the full moon: the white-haired beast form of legend."]],
+  mink: [["Electro", 1, "Every Mink's birthright: electricity through a strike."], ["Electrical Charge", 5, "A full-body Electro discharge."]], // Sulong is a transformation (combat.js)
   giant: [["Giant's Stomp", 1, "A foot the size of a house comes down."], ["Hakoku", 6, "The Elbaf sword art said to split the sea."], ["Warrior of Elbaf's Charge", 12, "The full weight of a giant behind one blow."]],
   dwarf: [["Tontatta Lunge", 1, "Darts in faster than the eye can follow."], ["Superhuman Lift", 5, "Lifts and hurls something a hundred times their size."]],
   longarm: [["Double-Elbow Strike", 1, "A second elbow joint whips the blow around guards."]],

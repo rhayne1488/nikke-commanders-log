@@ -4,7 +4,7 @@ import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES
 import { TACTICS } from "./data/world.js";
 import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
 import { CANON_FRUITS, FACTIONS, LOOT } from "./data/world.js";
-import { HAKI_KEYS, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
+import { FRUIT_BOOK, HAKI_KEYS, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(40 + power * 2.5); // keeps pace with player HP (100 + 10/level)
@@ -70,11 +70,21 @@ const FRUIT_ELEMENT = { "Mera Mera no Mi": "fire", "Magu Magu no Mi": "fire", "H
 
 // ── Devil Fruit passives (data/fruitPassives.js), combined across every fruit the player has eaten. ──
 export const fruitKey = (fruit) => String(fruit || "").split(" (")[0].trim();
+export const fruitType = (fruit) => FRUIT_BOOK.find((b) => b.id === fruit)?.type || String(fruit || "");
+export const fruitKind = (fruit) => (/Zoan/.test(fruitType(fruit)) ? "Zoan" : /Logia/.test(fruitType(fruit)) ? "Logia" : "Paramecia");
+// Awakening (canon): a Paramecia's power spreads into its surroundings; a Zoan gains far greater endurance and
+// recovery. The series hasn't shown an awakened Logia, so for a Logia it's full mastery: stronger attacks.
+export const AWAKENED = {
+  Paramecia: { desc: "Awakened: your power seizes the ground around you — harder hits, and your surroundings can pin the foe", dmg: 1.2, onHit: ["stun", 0.2] },
+  Zoan: { desc: "Awakened: a Zoan's endurance and recovery — blows hurt less and you heal every round", dmg: 1.1, taken: 0.85, regen: 0.04 },
+  Logia: { desc: "Awakened: total mastery of your element — every attack hits harder", dmg: 1.25 },
+};
 export function fruitPassive(player) {
-  const out = { resist: {}, dodge: 0, regen: 0, dmg: 1, reflect: 0, barrier: 0, revive: false, intangible: false, hitsLogia: null, onHit: [], fx: null, desc: [] };
-  for (const f of [player.fruit, ...(player.extraFruits || [])].filter(Boolean)) {
-    const p = FRUIT_PASSIVES[fruitKey(f)];
+  const out = { resist: {}, dodge: 0, regen: 0, dmg: 1, taken: 1, reflect: 0, barrier: 0, revive: false, intangible: false, hitsLogia: null, onHit: [], fx: null, desc: [] };
+  const all = [player.fruit, ...(player.extraFruits || [])].filter(Boolean);
+  for (const p of [...all.map((f) => FRUIT_PASSIVES[fruitKey(f)]), player.awakened && player.fruit && AWAKENED[fruitKind(player.fruit)]]) {
     if (!p) continue;
+    out.taken *= p.taken || 1;
     for (const [k, v] of Object.entries(p.resist || {})) out.resist[k] = k in out.resist ? Math.min(out.resist[k], v) : v;
     out.dodge += p.dodge || 0; out.regen += p.regen || 0; out.dmg *= p.dmg || 1;
     out.reflect = Math.max(out.reflect, p.reflect || 0); out.barrier = Math.max(out.barrier, p.barrier || 0);
@@ -85,6 +95,29 @@ export function fruitPassive(player) {
   }
   return out;
 }
+// ── Transformations: a Zoan's forms, a Mink's Sulong, a Lunarian putting out their flames (canon). Switching takes
+// your turn and the form lasts the fight. dmg/taken scale damage, dodge adds to defence, drain = share of max HP
+// lost each round (you drop out of the form before it can knock you out). off = why it can't be used now.
+// The moon is full on days 14-16 of every 30; 0 means it's full tonight.
+export const fullMoonIn = (day) => (day % 30 >= 14 && day % 30 <= 16 ? 0 : (44 - (day % 30)) % 30);
+export function transformations(state) {
+  const p = state.player, out = [];
+  const zoan = [p.fruit, ...(p.extraFruits || [])].find((f) => f && fruitKind(f) === "Zoan");
+  if (zoan) {
+    const animal = (zoan.match(/Model: ([^(,]+)/)?.[1] || "beast").trim();
+    out.push({ id: "hybrid", name: "Hybrid Form", desc: `Half human, half ${animal}: stronger and quicker.`, dmg: 1.2, dodge: 1 });
+    out.push({ id: "beast", name: "Full Beast Form", desc: `Become the ${animal}: heavier blows and a tougher hide, but a bigger target.`, dmg: 1.3, taken: 0.85, dodge: -1 });
+    if (p.awakened && zoan === p.fruit) out.push({ id: "awakened", name: "Awakened Form", desc: "Your awakened Zoan's full power: crushing blows and an iron body, but it burns through your stamina.", dmg: 1.55, taken: 0.75, dodge: 1, drain: 0.03 });
+  }
+  if (p.race === "mink" && p.level >= 15) {
+    const wait = fullMoonIn(state.day || 0);
+    out.push({ id: "sulong", name: "Sulong", desc: "Look at the full moon: the white-haired beast form of legend. Enormous power and speed, but it exhausts you fast.", dmg: 1.6, dodge: 3, drain: 0.05,
+      off: wait ? `Needs the full moon (in ${wait === 1 ? "1 day" : `${wait} days`})` : "" });
+  }
+  if (p.race === "lunarian") out.push({ id: "flamesout", name: "Put Out Your Flames", desc: "Like King: without your back-flames you're far faster, but no longer shielded by them.", dmg: 1.1, dodge: 3 });
+  return out;
+}
+
 // What a fruit's on-hit effect does to the foe.
 function applyStatus(c, kind, dmg, pl, pPow, log) {
   if (kind === "burn" || kind === "poison") { c.dot = { kind, rounds: 3, dmg: Math.round(3 + pPow / 8) }; log.push(`${c.opponent} is ${kind === "burn" ? "burning" : "poisoned"}!`); }
@@ -223,7 +256,9 @@ export function combatRound(state, moveId, rng = Math.random) {
   const pPow = powerOf(pl);
   const log = [];
   const tech = moveId.startsWith("tech:") ? knownTechniques(s).find((t) => t.name === moveId.slice(5)) : null;
-  const move = tech ? { label: tech.name } : moveId.startsWith("item:") ? { label: moveId.slice(5) } : MOVES.find((m) => m.id === moveId);
+  const form = moveId.startsWith("form:") ? transformations(s).find((f) => f.id === moveId.slice(5) && !f.off && f.id !== c.form?.id) : null;
+  if (moveId.startsWith("form:") && !form) return state;
+  const move = tech ? { label: tech.name } : form ? { label: form.name } : moveId.startsWith("item:") ? { label: moveId.slice(5) } : MOVES.find((m) => m.id === moveId);
   if (!move || (move.needs && !move.needs(pl)) || (tech && (c.used[tech.name] || 0) >= tech.uses)) return state;
 
   if (moveId === "flee") {
@@ -242,6 +277,10 @@ export function combatRound(state, moveId, rng = Math.random) {
       if (d.escape) { log.push(`You hurl the ${d.name} — by the time the smoke clears, you're gone!`); c.over = "fled"; }
       else { pl.hp = Math.min(pl.maxHp, pl.hp + d.heal); log.push(`You use the ${d.name}: +${d.heal} HP.`); }
     }
+  } else if (form) {
+    c.form = form;
+    if (form.id === "flamesout") c.flamesOut = true;
+    log.push(`You transform — ${form.name}! ${form.desc}`);
   } else if (moveId === "defend") {
     pl.hp = Math.min(pl.maxHp, pl.hp + 3);
     log.push("You brace yourself and catch your breath.");
@@ -269,7 +308,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
     } else if (crit || atk >= def) {
       let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1)) * (1 + gear.dmg);
-      dmg *= sm.dmg * armamentCoat(pl) * conquerorCoat(pl) * (rc.dealt || 1) * (will ? 1.15 : 1) * gapScale(pPow - c.oppPower);
+      dmg *= sm.dmg * armamentCoat(pl) * conquerorCoat(pl) * (rc.dealt || 1) * (c.form?.dmg || 1) * (will ? 1.15 : 1) * gapScale(pPow - c.oppPower);
       if (crit) dmg *= 2;
       const shock = rc.electro && c.round % 3 === 0 ? Math.round(4 + pPow / 10) : 0;
       dmg += shock;
@@ -380,7 +419,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     const squadUp = (c.squad || []).filter((m) => m.hp > 0);
     const target = intent !== "charge" && intent !== "guard" && intent !== "skip" && squadUp.length && rng() < 0.3 ? squadUp[Math.floor(rng() * squadUp.length)] : null;
     const race = RACE_COMBAT[pl.race] || {};
-    const def = d20(rng) + pPow / 5 + dodge + obs + (futureSight ? 1 : 0) + (guard ? 3 : 0) + statEffects(pl).dodge + (race.dodge || 0);
+    const def = d20(rng) + pPow / 5 + dodge + obs + (futureSight ? 1 : 0) + (guard ? 3 : 0) + statEffects(pl).dodge + (race.dodge || 0) + (c.form?.dodge || 0);
     if (intent === "skip") {
       c.skip -= 1;
       log.push(`${c.opponent} can't move this turn!`);
@@ -400,8 +439,8 @@ export function combatRound(state, moveId, rng = Math.random) {
     } else if (roll !== 1 && (roll === 20 || atk >= def)) {
       let dmg = enemyBase(c.oppPower) * diff.enemyDmg * (heavy ? UNLEASH : 1) * (counter ? 1.6 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage) * gapScale(c.oppPower - pPow) * ENEMY_DMG;
       if (guard) dmg *= heavy ? 0.2 : 0.5;
-      dmg *= statEffects(pl).taken * (race.taken || 1);
-      const burning = race.flames && pl.hp > pl.maxHp / 2;
+      dmg *= statEffects(pl).taken * (race.taken || 1) * pv.taken * (c.form?.taken || 1);
+      const burning = race.flames && pl.hp > pl.maxHp / 2 && c.form?.id !== "flamesout";
       if (burning) dmg *= 0.7;
       // Fruit passives: a Logia body lets weaker foes' hits pass through (stronger ones use Haki).
       let note = "";
@@ -453,6 +492,11 @@ export function combatRound(state, moveId, rng = Math.random) {
   }
 
   if (!c.over && pv.regen && pl.hp > 0 && pl.hp < pl.maxHp) { const h = Math.max(1, Math.round(pl.maxHp * pv.regen)); pl.hp = Math.min(pl.maxHp, pl.hp + h); log.push(`Your fruit mends you: +${h} HP.`); }
+  if (!c.over && c.form?.drain && pl.hp > 0) {
+    const d = Math.max(1, Math.round(pl.maxHp * c.form.drain));
+    if (pl.hp <= d) { log.push(`Exhausted, you drop out of ${c.form.name}.`); c.form = null; }
+    else { pl.hp -= d; log.push(`${c.form.name} burns your stamina: -${d} HP.`); }
+  }
   awakenOnTheBrink(s, log);
   c.round += 1;
   c.log = [...c.log, ...log].slice(-40);

@@ -1534,7 +1534,7 @@ test("races fight differently: canon techniques and passives", async () => {
   const mk = (race, level = 12) => { const s = migrate(newGame({ ...randomCharacter(), race, fruit: "", style: "brawler", affiliation: "Pirate" })); s.player.level = level; return s; };
   const names = (race, level) => knownTechniques(mk(race, level)).filter((t) => t.source === "race").map((t) => t.name);
   assert.deepEqual(names("fishman", 1), ["Uchimizu"]);
-  assert.ok(names("mink", 15).includes("Sulong") && !names("mink", 14).includes("Sulong"));
+  assert.ok(names("mink", 5).includes("Electrical Charge") && !names("mink", 20).includes("Sulong"), "Sulong is a transformation now");
   assert.ok(names("cyborg", 12).includes("Radical Beam"));
   assert.deepEqual(names("human", 20), []);
   // Same dice, same foe: a Lunarian above half HP takes 30% less than a Cyborg-free human would.

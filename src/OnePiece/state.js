@@ -155,7 +155,7 @@ export function powerOf(player) {
   const race = RACES.find((r) => r.id === player.race)?.power || 0; // a Lunarian or Giant starts ahead of a human
   const haki = HAKI_KEYS.reduce((s, k) => s + num(player.haki?.[k]), 0);
   const fruits = (player.fruit ? 1 : 0) + (player.extraFruits?.length || 0);
-  return clamp(Math.round(10 + race + (player.level || 1) * 2.5 + mods * 1.5 + haki * 1.5 + fruits * 3), 1, 100);
+  return clamp(Math.round(10 + race + (player.level || 1) * 2.5 + mods * 1.5 + haki * 1.5 + fruits * 3 + (player.awakened ? 6 : 0)), 1, 100);
 }
 
 // ── Levels (1-20). XP comes only from achievements: fights against strong foes, arcs, quests, events. ──
@@ -378,6 +378,7 @@ export function migrate(raw) {
   s.rival = s.rival && typeof s.rival.name === "string" ? s.rival : null;
   const t = s.training || {};
   s.training = { armament: num(t.armament), observation: num(t.observation), conqueror: num(t.conqueror), fruit: clamp(num(t.fruit), 0, 100), awakened: t.awakened === true };
+  if (s.training.awakened) s.player.awakened = true; // the player's own flag (power and passives) came later
   s.poneglyphs = Object.fromEntries(ROAD_PONEGLYPHS.map((r) => [r.id, s.poneglyphs?.[r.id] === true]));
   if (!s.whereabouts || typeof s.whereabouts !== "object") s.whereabouts = {};
   s.lastWorldTick = num(s.lastWorldTick) || num(s.day) || 1;
@@ -661,7 +662,14 @@ export function applyResult(state, result, actionText) {
     s.training.fruit = clamp(s.training.fruit + clamp(Math.round(num(result.fruit_mastery)), 0, 20), 0, 100);
     if (!s.training.awakened && s.training.fruit >= 100 && powerOf(p) >= 55) {
       s.training.awakened = true;
-      s.deeds.push({ day: s.day, text: `Awakened the ${p.fruit}`, kind: "other", targets: [], notoriety: 2, location: s.location });
+      p.awakened = true;
+      p.hp = p.maxHp;
+      s.deeds.push({ day: s.day, text: `Awakened the ${p.fruit}`, kind: "other", targets: [], notoriety: 4, location: s.location });
+      const type = FRUIT_BOOK.find((b) => b.id === p.fruit)?.type || p.fruit;
+      const how = /Zoan/.test(type) ? "your body surges with a beast's endurance, and a new Awakened Form is yours to take in battle"
+        : /Logia/.test(type) ? "you and your element become one, and it answers you as never before"
+          : "your power spills out of your body into the world around you, and the ground itself obeys you";
+      notes.push(`_**AWAKENING!** The ${p.fruit} awakens: ${how}. You're fully healed, stronger (+6 power), and the fruit gains new powers in battle. Few in history ever reach this._`);
     }
   }
 
