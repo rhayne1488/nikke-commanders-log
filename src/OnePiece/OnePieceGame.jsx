@@ -21,7 +21,7 @@ import { Checkpoints, Epilogue, HallOfLegends, Medal, Recap } from "./legends.js
 import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, recordRun } from "./legacy.js";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
-  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings,
+  rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath,
   answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
@@ -426,6 +426,7 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
     return m;
   }, [state]);
   // What's worth sailing for: fruit rumors, and quests (marked where their giver is now).
+  const voyage = voyagePath(state);
   const marks = {};
   const mark = (loc, icon, text) => LOCATIONS[loc] && (marks[loc] = [...(marks[loc] || []), { icon, text }]);
   for (const r of state.fruitRumors) mark(r.location, "fruit", `Devil Fruit rumor: ${r.fruit}`);
@@ -438,6 +439,14 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
       <rect width="1000" height="600" fill="#1f6f8b" />
       <rect y="232" width="1000" height="38" fill="#185a72" /><rect y="330" width="1000" height="38" fill="#185a72" />
       <rect y="270" width="1000" height="60" fill="#3c8fb0" />
+      {voyage && voyage.path.slice(1).map((id, i) => {
+        const a = LOCATIONS[voyage.path[i]], b = LOCATIONS[id];
+        // The chart wraps east-west: a leg across the edge is drawn as two pieces running off each side.
+        const bx = Math.abs(a.x - b.x) > 500 ? b.x + (a.x > b.x ? 1000 : -1000) : b.x;
+        const ax = Math.abs(a.x - b.x) > 500 ? a.x + (b.x > a.x ? 1000 : -1000) : a.x;
+        const props = i < voyage.at ? { stroke: "#ffd166", strokeWidth: 4 } : { stroke: "#f4ead2", strokeWidth: 3, strokeDasharray: "8 6" };
+        return <g key={id} aria-hidden="true" pointerEvents="none"><line x1={a.x} y1={a.y} x2={bx} y2={b.y} {...props} />{ax !== a.x && <line x1={ax} y1={a.y} x2={b.x} y2={b.y} {...props} />}</g>;
+      })}
       <rect x="490" width="20" height="600" fill="#9a4a2a" /><rect x="0" width="12" height="600" fill="#9a4a2a" /><rect x="988" width="12" height="600" fill="#9a4a2a" />
       <g transform="translate(940 540)" opacity="0.7" aria-hidden="true" pointerEvents="none">
         <circle r="34" fill="none" stroke="#f4ead2" strokeWidth="2" />
@@ -1087,6 +1096,19 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
           <span title="Wallet" className="op-num">{berries(p.berries)}</span>
           <span title="Day" className="op-num">Day {state.day}</span>
         </div>
+        {voyagePath(state) && (() => {
+          const v = voyagePath(state);
+          return (
+            <div className="op-voyage">
+              <h3><Sym name="wheel" /> Bound for {LOCATIONS[state.voyage.to].name.split(" (")[0]}</h3>
+              <SeaChart state={state} selected={state.voyage.to} onSelect={() => setTab("chart")} />
+              <ol className="op-voyage-stops">{v.path.map((id, i) => (
+                <li key={id} className={i < v.at ? "op-done" : i === v.at ? "op-here" : ""}>{i < v.at ? "✓ " : ""}{LOCATIONS[id].name.split(" (")[0]}</li>
+              ))}</ol>
+              <small className="op-muted op-num">Leg {v.at} of {v.path.length - 1} · about {travelDays(state.location, state.voyage.to)} days to go</small>
+            </div>
+          );
+        })()}
         <nav className="op-nav" aria-label="Screens">{TABS.map(([t, label, icon], i) => (
           <button key={t} title={`${label} (${i + 1}${t === "chart" ? " or M" : ""})`} aria-keyshortcuts={`${i + 1}`} className={tab === t ? "op-active" : ""} aria-pressed={tab === t} onClick={() => setTab(tab === t ? null : t)}><Sym name={icon} /> {label}</button>
         ))}</nav>

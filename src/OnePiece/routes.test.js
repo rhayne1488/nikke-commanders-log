@@ -47,10 +47,21 @@ test("the Calm Belt's Sea Kings go for any ship without a seastone keel; Governm
 test("a far destination is remembered until you arrive", () => {
   let s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
   s = applyResult(s, { narration: "x", location: "alabasta" }, "I sail to Alabasta");
-  assert.deepEqual(s.voyage, { to: "alabasta" });
+  assert.deepEqual(s.voyage, { to: "alabasta", from: "dawn" });
   for (let i = 0; i < 5 && s.location !== "alabasta"; i++) s = applyResult(s, { narration: "x", location: "alabasta" }, "I sail on");
   assert.equal(s.location, "alabasta");
   assert.equal(s.voyage, null, "arriving ends the voyage");
   const off = applyResult({ ...s, voyage: { to: "wano" } }, { narration: "x", location: "drum" }, "detour");
   assert.equal(off.voyage, null, "sailing somewhere else drops the course");
+});
+
+test("the voyage map: where it started, the islands on the way, and how far along you are", async () => {
+  const { voyagePath } = await import("./state.js");
+  let s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  s = applyResult(s, { narration: "x", location: "wano" }, "I sail to Wano");
+  s = applyResult(s, { narration: "x", location: "wano" }, "sail on");
+  const v = voyagePath(s);
+  assert.deepEqual(v.path, ["dawn", ...route("dawn", "wano")]);
+  assert.equal(v.at, 2, "two legs sailed");
+  assert.equal(voyagePath({ ...s, voyage: null }), null);
 });

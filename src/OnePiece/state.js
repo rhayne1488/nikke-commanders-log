@@ -560,11 +560,12 @@ export function applyResult(state, result, actionText) {
     const sail = sailLeg(s, s.location, way[0]);
     sailNote = sail.note;
     if (sail.ok) {
+      const fromLoc = s.location;
       leg = sail.days;
       if (way.length > 1) farther = way;
       s.location = way[0];
       // Remember where you're bound, so you can just sail on next time; arriving ends the voyage.
-      s.voyage = way.length > 1 ? { to: way.at(-1) } : null;
+      s.voyage = way.length > 1 ? { to: way.at(-1), from: state.voyage?.to === way.at(-1) && state.voyage.from || fromLoc } : null;
       // Long voyages wear on the crew without a proper galley.
       if (leg >= 5 && !s.ship.upgrades.includes("kitchen")) for (const m of s.crew) m.morale = clamp(m.morale - 3, 0, 100);
     }
@@ -1349,6 +1350,15 @@ export function sailLeg(s, from, to) {
     else if (!hasEternal(s)) days += 1; // waiting for the Log Pose to set
   }
   return { ok: true, days, note };
+}
+
+// The voyage under way: every island from where it started to where it's bound, and how far along you are.
+// Off the planned course (a detour), it's replanned from here.
+export function voyagePath(s) {
+  if (!s.voyage) return null;
+  const planned = LOCATIONS[s.voyage.from] ? [s.voyage.from, ...route(s.voyage.from, s.voyage.to)] : [];
+  const path = planned.includes(s.location) ? planned : [s.location, ...route(s.location, s.voyage.to)];
+  return { path, at: path.indexOf(s.location) };
 }
 
 // What the route to an island needs that your ship doesn't have.
