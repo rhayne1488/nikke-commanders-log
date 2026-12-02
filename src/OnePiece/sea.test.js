@@ -76,3 +76,16 @@ test("Vivre Cards point to their owner; Poneglyph readers are wanted ONLY ALIVE"
   assert.equal(onlyAlive(s), false);
   assert.equal(onlyAlive({ ...s, player: { ...s.player, voice: true } }), true);
 });
+
+test("Navy ships: only the Government side gets them, at any port, each with a seastone keel", async () => {
+  const { buyShip, hasKeel } = await import("./state.js");
+  const pirate = { ...fresh(), player: { ...fresh().player, berries: 1e9 } };
+  assert.throws(() => buyShip(pirate, "battleship"), /Navy/);
+  const marine = { ...pirate, location: "dawn", allegiance: { ...pirate.allegiance, faction: "marines", rank: "Captain" } };
+  const s = buyShip(marine, "battleship");
+  assert.equal(s.ship.type, "battleship");
+  assert.equal(s.ship.maxHull, 400);
+  const defector = { ...s, allegiance: { ...s.allegiance, faction: "own" } };
+  assert.ok(hasKeel(defector), "the keel is built into the ship");
+  assert.ok(!hasKeel(pirate));
+});

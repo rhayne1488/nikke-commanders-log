@@ -420,6 +420,10 @@ export const SHIPS = [
   { id: "sloop", name: "Sloop", cost: 3000000, hull: 100, note: "A small sailing ship like the Going Merry's cousins." },
   { id: "caravel", name: "Caravel", cost: 30000000, hull: 180, note: "The Going Merry was a caravel." },
   { id: "brig", name: "Brig", cost: 120000000, hull: 260, note: "A proper Grand Line ship." },
+  // Navy ships: issued to the Government side at any port (no Water 7 needed), every one with a seastone keel.
+  { id: "patrol", name: "Marine Patrol Ship", cost: 2000000, hull: 120, gov: true, keel: true, note: "A small Navy cutter for coastal patrols." },
+  { id: "warship", name: "Marine Warship", cost: 80000000, hull: 300, gov: true, keel: true, note: "The Navy's standard gull-prowed warship, cannons on every deck." },
+  { id: "battleship", name: "Marine Battleship", cost: 300000000, hull: 400, gov: true, keel: true, note: "A Vice Admiral's flagship, the Navy's best, built by its own shipwrights." },
   { id: "adam", name: "Adam Wood Brig", cost: 400000000, hull: 400, note: "Built from the Treasure Tree Adam, like the Thousand Sunny. Only at Water 7.", at: "water7" },
 ];
 

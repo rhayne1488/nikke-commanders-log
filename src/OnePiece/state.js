@@ -1008,9 +1008,13 @@ function spend(state, cost, what) {
   return s;
 }
 
+// A seastone keel hides a ship from Sea Kings: bought as an upgrade, built into every Navy ship, and every
+// Government ship has one.
+export const hasKeel = (s) => s.ship.upgrades.includes("seastone") || !!SHIPS.find((x) => x.id === s.ship.type)?.keel || isWorldGov(s);
 export function buyShip(state, id) {
   const ship = SHIPS.find((x) => x.id === id);
   if (!ship || ship.id === state.ship.type) throw new Error("You already have that ship.");
+  if (ship.gov && !isWorldGov(state)) throw new Error(`Only the Navy issues a ${ship.name}.`);
   if (ship.at && ship.at !== state.location) throw new Error(`${ship.name} can only be built at ${LOCATIONS[ship.at].name}.`);
   const s = spend(state, ship.cost, ship.name);
   s.ship = { ...s.ship, type: ship.id, hull: ship.hull, maxHull: ship.hull };
@@ -1020,7 +1024,7 @@ export function buyShip(state, id) {
 
 export function buyUpgrade(state, id) {
   const up = SHIP_UPGRADES.find((x) => x.id === id);
-  if (!up || state.ship.upgrades.includes(id)) throw new Error("Already installed.");
+  if (!up || state.ship.upgrades.includes(id) || (id === "seastone" && hasKeel(state))) throw new Error("Already installed.");
   if (up.at && up.at !== state.location) throw new Error(`${up.name} is only available at ${LOCATIONS[up.at].name}.`);
   const s = spend(state, up.cost, up.name);
   s.ship.upgrades.push(id);
@@ -1418,7 +1422,7 @@ export function routeWarnings(s, to) {
   const legs = way.slice(1).map((b, i) => [way[i], b]);
   const out = [];
   if (legs.some(([a, b]) => !sailLeg(s, a, b).ok)) out.push("Needs a Bubble Coating (only at Sabaody) to sail to or from Fish-Man Island");
-  if (way.some((id) => LOCATIONS[id].sea === "calmbelt") && !s.ship.upgrades.includes("seastone") && !isWorldGov(s)) out.push("Calm Belt: Sea Kings hunt ships with no Seastone Keel");
+  if (way.some((id) => LOCATIONS[id].sea === "calmbelt") && !hasKeel(s)) out.push("Calm Belt: Sea Kings hunt ships with no Seastone Keel");
   if (!hasLogPose(s) && legs.some(([a, b]) => GRAND_LINE.has(LOCATIONS[a].sea) && GRAND_LINE.has(LOCATIONS[b].sea))) out.push("No Log Pose: Grand Line voyages take twice as long");
   return out;
 }

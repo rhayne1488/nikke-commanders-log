@@ -7,7 +7,7 @@ import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
-import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader, hasKeel } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -561,9 +561,9 @@ export function CrewShip({ state, setState, act, busy, people }) {
         </div>
         <p className="op-error" aria-live="polite">{msg}</p>
         <h4>Shipyard</h4>
-        {SHIPS.filter((x) => x.cost > (ship?.cost ?? 0)).map((x) => (
+        {SHIPS.filter((x) => x.cost > (ship?.cost ?? 0) && (!x.gov || isWorldGov(state))).map((x) => (
           <div key={x.id} className="op-shop">
-            <span><b>{x.name}</b> <small className="op-muted">hull {x.hull} · {x.note}</small></span>
+            <span><b>{x.name}</b> <small className="op-muted">hull {x.hull}{x.keel ? " · seastone keel" : ""} · {x.note}</small></span>
             <button onClick={() => tryBuy((s) => buyShip(s, x.id))}>{berries(x.cost)}</button>
           </div>
         ))}
@@ -571,7 +571,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
         {SHIP_UPGRADES.map((u) => (
           <div key={u.id} className="op-shop">
             <span><b>{u.name}</b> <small className="op-muted">{u.note}</small></span>
-            {state.ship.upgrades.includes(u.id) ? <span className="op-good">Installed</span> : <button onClick={() => tryBuy((s) => buyUpgrade(s, u.id))}>{berries(u.cost)}</button>}
+            {state.ship.upgrades.includes(u.id) || (u.id === "seastone" && hasKeel(state)) ? <span className="op-good">Installed</span> : <button onClick={() => tryBuy((s) => buyUpgrade(s, u.id))}>{berries(u.cost)}</button>}
           </div>
         ))}
       </div>
