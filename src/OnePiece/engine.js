@@ -30,7 +30,7 @@ function allegianceText(state) {
 
 const rulerName = (state, loc) => {
   const who = controlOf(state, loc);
-  return who === null ? "nobody" : who === "own" ? `the player's crew${state.crewName ? ` (${state.crewName})` : ""}` : FACTIONS[who]?.name || who;
+  return who === null ? "nobody" : who === "own" ? (isWorldGov(state) ? "the player, as its Government protector" : `the player's crew${state.crewName ? ` (${state.crewName})` : ""}`) : FACTIONS[who]?.name || who;
 };
 
 function buildSystemPrompt(state) {

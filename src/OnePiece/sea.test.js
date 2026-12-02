@@ -110,3 +110,15 @@ test("anyone can name or rename their ship, Marines on a Navy ship included", as
   assert.equal(renameShip(marine, "  Sea Hawk  ").ship.name, "Sea Hawk");
   assert.throws(() => renameShip(marine, "   "), /name/);
 });
+
+test("a Marine who frees an island takes it under their protection: it counts as territory but pays nothing", async () => {
+  const { claimIsland, territories, tributeOf, ruleOf, setRule } = await import("./state.js");
+  const g = fresh();
+  const s = structuredClone({ ...g, location: "shells", allegiance: { ...g.allegiance, faction: "marines", rank: "Captain" }, arc: { villain: "Axe-Hand Morgan", location: "shells", beaten: false }, control: { shells: "independent" } });
+  assert.ok(claimIsland(s, "Axe-Hand Morgan"));
+  assert.deepEqual(territories(s), ["shells"]);
+  assert.equal(ruleOf(s, "shells"), "protect");
+  assert.equal(tributeOf(s, "shells"), 0);
+  assert.equal(s.allegiance.faction, "marines", "still a Marine, not a pirate captain");
+  assert.equal(setRule(s, "shells", "tyrant"), s, "no tyrant Marines");
+});

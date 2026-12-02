@@ -964,24 +964,25 @@ export function Territory({ state, setState }) {
   const total = mine.reduce((n, l) => n + tributeOf(state, l), 0);
   return (
     <div>
-      <h3>Your Territory</h3>
+      <h3>{isWorldGov(state) ? "Under Your Protection" : "Your Territory"}</h3>
       {mine.length ? (
         <>
-          <p className="op-muted op-num"><small>{mine.length} island{mine.length > 1 ? "s" : ""} · {berries(total)} a week</small></p>
+          <p className="op-muted op-num"><small>{mine.length} island{mine.length > 1 ? "s" : ""} · {isWorldGov(state) ? "you guard them; they pay nothing" : `${berries(total)} a week`}</small></p>
           {mine.map((loc) => (
             <div key={loc} className="op-card">
               <b>{LOCATIONS[loc].name}</b>
               <div className="op-row op-wrap">
-                {Object.entries(RULE_STYLES).map(([id, r]) => (
+                {!isWorldGov(state) && Object.entries(RULE_STYLES).map(([id, r]) => (
                   <button key={id} className={`op-mini ${ruleOf(state, loc) === id ? "op-active" : ""}`} aria-pressed={ruleOf(state, loc) === id} onClick={() => setState(setRule(state, loc, id))}>{r.label}</button>
                 ))}
                 <button className="op-mini" onClick={() => window.confirm(`Give up ${LOCATIONS[loc].name}? It will govern itself again.`) && setState(releaseIsland(state, loc))}>Release</button>
               </div>
-              <p className="op-muted"><small>{RULE_STYLES[ruleOf(state, loc)].desc} <span className="op-num">{berries(tributeOf(state, loc))}/week.</span></small></p>
+              <p className="op-muted"><small>{isWorldGov(state) ? "Under your protection: its people trust you and help fight off raiders." : <>{RULE_STYLES[ruleOf(state, loc)].desc} <span className="op-num">{berries(tributeOf(state, loc))}/week.</span></>}</small></p>
             </div>
           ))}
         </>
-      ) : <p className="op-muted">You hold no islands yet. Beat the villain who holds an island, or a strong member of the crew that rules it, and it's yours. An Emperor's lands fall only with the Emperor and their top commanders.</p>}
+      ) : isWorldGov(state) ? <p className="op-muted">No islands under your protection yet. Free an island from the villain or crew that holds it (beat them in a fight) and it comes under your protection. Government islands are already the Government's.</p>
+        : <p className="op-muted">You hold no islands yet. Beat the villain who holds an island, or a strong member of the crew that rules it, and it's yours. An Emperor's lands fall only with the Emperor and their top commanders.</p>}
     </div>
   );
 }

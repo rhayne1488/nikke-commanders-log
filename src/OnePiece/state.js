@@ -1861,10 +1861,11 @@ export const RULE_STYLES = {
   tyrant: { label: "Tyrant", desc: "Squeeze it dry: triple tribute, but the people fear and hate you and may revolt.", pay: 15e6 },
 };
 export const territories = (s) => Object.keys(LOCATIONS).filter((l) => controlOf(s, l) === "own");
-export const ruleOf = (s, loc) => (RULE_STYLES[s.rule?.[loc]] ? s.rule[loc] : "tribute");
-export const tributeOf = (s, loc) => RULE_STYLES[ruleOf(s, loc)].pay * (isEmperor(s) ? 2 : 1);
+// The Government side doesn't rule islands, it protects them: always Protector, and they pay nothing.
+export const ruleOf = (s, loc) => (isWorldGov(s) ? "protect" : RULE_STYLES[s.rule?.[loc]] ? s.rule[loc] : "tribute");
+export const tributeOf = (s, loc) => (isWorldGov(s) ? 0 : RULE_STYLES[ruleOf(s, loc)].pay * (isEmperor(s) ? 2 : 1));
 export function setRule(state, loc, style) {
-  if (controlOf(state, loc) !== "own" || !RULE_STYLES[style]) return state;
+  if (controlOf(state, loc) !== "own" || !RULE_STYLES[style] || isWorldGov(state)) return state;
   return { ...state, rule: { ...state.rule, [loc]: style } };
 }
 export function releaseIsland(state, loc) {
@@ -1879,13 +1880,19 @@ const emperorFactions = (s) => new Set(s.seats.emperor.filter((n) => n !== s.pla
 // Beating whoever holds the island you're on takes it: the island arc's villain (liberation) or a strong
 // member (power 50+) of the crew or group ruling it. Government islands, and an Emperor's lands (they fall
 // only with the Emperor), don't change hands this way. Returns the island's name if taken. Mutates s.
+// On the Government side, the island comes under the player's protection instead (no tribute).
 export function claimIsland(s, foe) {
   const loc = s.location, f = controlOf(s, loc);
-  if (isWorldGov(s) || !LOCATIONS[loc] || f === "own" || WG_MEMBERS.has(f) || emperorFactions(s).has(f)) return "";
+  if (!LOCATIONS[loc] || f === "own" || WG_MEMBERS.has(f) || emperorFactions(s).has(f)) return "";
   const c = findCharacter(foe, s.era);
   const villain = s.arc?.villain === foe && s.arc.location === loc;
   if (!villain && !(c && f && c.faction === f && c.power >= 50)) return "";
   s.control[loc] = "own";
+  if (isWorldGov(s)) {
+    s.rule = { ...s.rule, [loc]: "protect" };
+    s.news.push({ day: s.day, text: `${LOCATIONS[loc].name.toUpperCase()} COMES UNDER THE PROTECTION OF ${s.player.name.toUpperCase()} OF THE ${(FACTIONS[s.allegiance.faction]?.name || "Marines").toUpperCase()} AFTER ${foe.toUpperCase()}'S DEFEAT!` });
+    return LOCATIONS[loc].name;
+  }
   becomeCaptain(s);
   s.news.push({ day: s.day, text: `${LOCATIONS[loc].name.toUpperCase()} NOW FLIES THE FLAG OF ${s.player.name.toUpperCase()} AFTER ${foe.toUpperCase()}'S DEFEAT!` });
   return LOCATIONS[loc].name;
