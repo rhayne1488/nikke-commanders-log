@@ -6,8 +6,8 @@ import { newGame, powerOf, randomCharacter } from "./state.js";
 // Small seeded RNG (mulberry32) so every run is repeatable.
 export const seeded = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-// The moves you could use this round, strongest first.
-const ready = (s) => knownTechniques(s).filter((t) => (s.combat.used?.[t.name] || 0) < t.uses && (!t.ready || t.ready(s.combat))).sort((a, b) => b.dmg - a.dmg);
+// The attacks you could use this round, strongest first (support moves are left to real players).
+const ready = (s) => knownTechniques(s).filter((t) => !t.support && (s.combat.used?.[t.name] || 0) < t.uses && (!t.ready || t.ready(s.combat))).sort((a, b) => b.dmg - a.dmg);
 const heal = (s) => { const p = s.player; return p.hp < p.maxHp * 0.35 && ["Medical Kit", "Meat on the Bone"].find((i) => p.items.includes(i)); };
 
 export const POLICIES = {

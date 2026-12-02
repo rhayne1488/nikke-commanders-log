@@ -1,6 +1,6 @@
 // Turn-based dice combat, resolved locally so fights follow the power scale instead of the AI's mood.
 // The AI only narrates the aftermath. rng is injectable for tests.
-import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_TECHNIQUES } from "./data/techniques.js";
+import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_SUPPORT, STYLE_TECHNIQUES } from "./data/techniques.js";
 import { TACTICS } from "./data/world.js";
 import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
 import { CANON_FRUITS, FACTIONS, LOOT } from "./data/world.js";
@@ -33,7 +33,8 @@ const SPECIAL_TIER = { "Hardened Fist": 0, "Ryuo: Emission": 1, "Internal Destru
 export function knownTechniques(state) {
   const p = state.player;
   const out = [];
-  (STYLE_TECHNIQUES[p.style] || []).forEach(([n, lvl], i) => { if (p.level >= lvl) out.push(tier(n, i, "style")); });
+  (STYLE_TECHNIQUES[p.style] || []).forEach(([n, lvl, effect], i) => { if (p.level >= lvl) out.push({ ...tier(n, i, "style", effect ? `50% chance to ${EFFECTS[effect].label.toLowerCase()} on a hit.` : ""), effect }); });
+  for (const [n, lvl, effect, desc] of STYLE_SUPPORT[p.style] || []) if (p.level >= lvl) out.push({ name: n, source: "style", desc, effect, support: true, dmg: 0, hit: 0, uses: 2 });
   for (const fruit of [p.fruit, ...(p.extraFruits || [])].filter(Boolean)) {
     const short = fruit.split(" (")[0].replace(/ no Mi.*$/, "");
     const list = FRUIT_TECHNIQUES[fruit] || [[`${short} Strike`, 1], [`${short} Burst`, 5], [`${short}: Full Power`, 10]];
@@ -118,6 +119,25 @@ export function transformations(state) {
   return out;
 }
 
+// Effects of support moves (and of style attacks that carry one). Buffs and debuffs last 3 rounds.
+export const EFFECTS = {
+  pump: { label: "Power up", buff: "your blows hit 35% harder" },
+  brace: { label: "Guard up", buff: "you take 40% less damage" },
+  focus: { label: "Focus", buff: "+4 to hit and to dodge" },
+  heal: { label: "Heal" },
+  blind: { label: "Blind" },
+  expose: { label: "Expose" },
+  weaken: { label: "Weaken" }, stun: { label: "Stun" }, freeze: { label: "Freeze" }, burn: { label: "Burn" }, poison: { label: "Poison" },
+};
+function applyEffect(c, kind, pl, pPow, log) {
+  c.buffs ??= {};
+  if (EFFECTS[kind]?.buff) { c.buffs[kind] = 4; log.push(`For the next 3 rounds ${EFFECTS[kind].buff}.`); } // 4: it ticks down after this round's enemy turn
+  else if (kind === "heal") { const h = Math.round(pl.maxHp * 0.25); pl.hp = Math.min(pl.maxHp, pl.hp + h); log.push(`You recover ${h} HP.`); }
+  else if (kind === "blind") { c.blind = 4; log.push(`${c.opponent} can barely see you — their attacks will miss more.`); }
+  else if (kind === "expose") { c.exposed = 4; log.push(`${c.opponent}'s guard is open — they'll take 30% more damage.`); }
+  else applyStatus(c, kind, 0, pl, pPow, log);
+}
+
 // What a fruit's on-hit effect does to the foe.
 function applyStatus(c, kind, dmg, pl, pPow, log) {
   if (kind === "burn" || kind === "poison") { c.dot = { kind, rounds: 3, dmg: Math.round(3 + pPow / 8) }; log.push(`${c.opponent} is ${kind === "burn" ? "burning" : "poisoned"}!`); }
@@ -130,7 +150,7 @@ function applyStatus(c, kind, dmg, pl, pPow, log) {
 // moves (Strike, unlimited techniques) are quick. A guard blocks and counters heavy moves but breaks under
 // light ones; a heavy hit interrupts a charge; an unbraced release hurts badly; a move you keep repeating
 // gets read and countered.
-export const isHeavy = (moveId, tech) => moveId === "conqueror" || !!(tech && tech.uses < 99);
+export const isHeavy = (moveId, tech) => moveId === "conqueror" || !!(tech && tech.uses < 99 && !tech.support);
 const moveLabel = (id) => (id?.startsWith("tech:") ? id.slice(5) : MOVES.find((m) => m.id === id)?.label || id);
 const INTENT_TEXT = {
   attack: () => "Getting ready to attack.",
@@ -284,6 +304,10 @@ export function combatRound(state, moveId, rng = Math.random) {
   } else if (moveId === "defend") {
     pl.hp = Math.min(pl.maxHp, pl.hp + 3);
     log.push("You brace yourself and catch your breath.");
+  } else if (tech?.support) {
+    c.used[tech.name] = (c.used[tech.name] || 0) + 1;
+    log.push(`${tech.name}!`);
+    applyEffect(c, tech.effect, pl, pPow, log);
   } else if (c.intent === "read" && c.readMove === moveId) {
     if (tech) c.used[tech.name] = (c.used[tech.name] || 0) + 1;
     log.push(`${c.opponent} saw ${move.label} coming and slips it — they counter!`);
@@ -298,7 +322,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     const sm = statEffects(pl);
     const rc = RACE_COMBAT[pl.race] || {};
     const will = rc.will && pl.hp > 0 && pl.hp < pl.maxHp / 3;
-    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0) + gear.hit + sm.hit + (will ? 2 : 0) + (opening ? 2 : 0) + (c.intent === "read" ? 3 : 0);
+    const atk = roll + pPow / 5 + (tech?.hit || 0) + (moveId === "conqueror" ? 1 : 0) + gear.hit + sm.hit + (will ? 2 : 0) + (opening ? 2 : 0) + (c.intent === "read" ? 3 : 0) + (c.buffs?.focus > 0 ? 4 : 0);
     const crit = roll >= sm.critOn;
     const def = d20(rng) + c.oppPower / 5;
     const hakiHit = pl.haki.armament >= 1 || tech?.source === "haki" || moveId === "conqueror" || pv.hitsLogia === "all" || (pv.hitsLogia && pv.hitsLogia === c.dmgType);
@@ -308,7 +332,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       log.push(`${move.label} passes straight through ${c.opponent}'s Logia body! You need Armament Haki.`);
     } else if (crit || atk >= def) {
       let dmg = baseDamage(pPow) * (tech?.dmg || (moveId === "conqueror" ? 1.2 + pl.haki.conqueror * 0.15 : 1)) * (1 + gear.dmg);
-      dmg *= sm.dmg * armamentCoat(pl) * conquerorCoat(pl) * (rc.dealt || 1) * (c.form?.dmg || 1) * (will ? 1.15 : 1) * gapScale(pPow - c.oppPower);
+      dmg *= sm.dmg * armamentCoat(pl) * conquerorCoat(pl) * (rc.dealt || 1) * (c.form?.dmg || 1) * (c.buffs?.pump > 0 ? 1.35 : 1) * (c.exposed > 0 ? 1.3 : 1) * (will ? 1.15 : 1) * gapScale(pPow - c.oppPower);
       if (crit) dmg *= 2;
       const shock = rc.electro && c.round % 3 === 0 ? Math.round(4 + pPow / 10) : 0;
       dmg += shock;
@@ -324,6 +348,7 @@ export function combatRound(state, moveId, rng = Math.random) {
       c.oppHp = Math.max(0, c.oppHp - dmg);
       log.push(`${crit ? "CRITICAL! " : ""}${move.label} lands for ${dmg} damage${blocked ? " — but they BLOCK it and counter" : broke ? " — GUARD BROKEN, they're staggered" : opening ? " into the opening" : ""}!${interrupt ? ` You break their focus — ${c.signature} fizzles!` : ""}${conquerorCoat(pl) > 1 ? " Black lightning crackles around the blow — it's coated in Conqueror's Haki." : ""}${shock ? ` Electro crackles through it (+${shock}).` : ""}${will ? " Your will refuses to break." : ""}`);
       for (const [kind, chance] of pv.onHit) if (c.oppHp > 0 && rng() < chance) applyStatus(c, kind, dmg, pl, pPow, log);
+      if (tech?.effect && c.oppHp > 0 && rng() < 0.5) applyEffect(c, tech.effect, pl, pPow, log);
     } else {
       log.push(`${move.label} misses — ${c.opponent} is too quick.`);
     }
@@ -415,11 +440,11 @@ export function combatRound(state, moveId, rng = Math.random) {
     const heavy = intent === "unleash";
     const roll = d20(rng);
     const rage = c.enraged || 0;
-    const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0) + rage * 2 + (counter ? 4 : 0);
+    const atk = roll + c.oppPower / 5 + (c.oppHitRounds > 0 ? c.oppHit : 0) + diff.enemyHit + (heavy ? 2 : 0) + rage * 2 + (counter ? 4 : 0) - (c.blind > 0 ? 4 : 0);
     const squadUp = (c.squad || []).filter((m) => m.hp > 0);
     const target = intent !== "charge" && intent !== "guard" && intent !== "skip" && squadUp.length && rng() < 0.3 ? squadUp[Math.floor(rng() * squadUp.length)] : null;
     const race = RACE_COMBAT[pl.race] || {};
-    const def = d20(rng) + pPow / 5 + dodge + obs + (futureSight ? 1 : 0) + (guard ? 3 : 0) + statEffects(pl).dodge + (race.dodge || 0) + (c.form?.dodge || 0);
+    const def = d20(rng) + pPow / 5 + dodge + obs + (futureSight ? 1 : 0) + (guard ? 3 : 0) + statEffects(pl).dodge + (race.dodge || 0) + (c.form?.dodge || 0) + (c.buffs?.focus > 0 ? 4 : 0);
     if (intent === "skip") {
       c.skip -= 1;
       log.push(`${c.opponent} can't move this turn!`);
@@ -439,7 +464,7 @@ export function combatRound(state, moveId, rng = Math.random) {
     } else if (roll !== 1 && (roll === 20 || atk >= def)) {
       let dmg = enemyBase(c.oppPower) * diff.enemyDmg * (heavy ? UNLEASH : 1) * (counter ? 1.6 : 1) * (roll === 20 ? 1.5 : 1) * (1 + 0.2 * rage) * gapScale(c.oppPower - pPow) * ENEMY_DMG;
       if (guard) dmg *= heavy ? 0.2 : 0.5;
-      dmg *= statEffects(pl).taken * (race.taken || 1) * pv.taken * (c.form?.taken || 1);
+      dmg *= statEffects(pl).taken * (race.taken || 1) * pv.taken * (c.form?.taken || 1) * (c.buffs?.brace > 0 ? 0.6 : 1);
       const burning = race.flames && pl.hp > pl.maxHp / 2 && c.form?.id !== "flamesout";
       if (burning) dmg *= 0.7;
       // Fruit passives: a Logia body lets weaker foes' hits pass through (stronger ones use Haki).
@@ -469,6 +494,9 @@ export function combatRound(state, moveId, rng = Math.random) {
       }
     }
     if (c.weak > 0) c.weak -= 1;
+    if (c.blind > 0) c.blind -= 1;
+    if (c.exposed > 0) c.exposed -= 1;
+    for (const k of Object.keys(c.buffs || {})) if (c.buffs[k] > 0) c.buffs[k] -= 1;
     c.intent = nextIntent(c, rng);
     if (c.foresight > 0) c.foresight -= 1;
     if (c.oppHitRounds > 0) c.oppHitRounds -= 1;

@@ -990,7 +990,8 @@ test("titles: beat an Emperor to take their seat; Marines take Admiral seats; Wa
   const { titlesOf, isWarlord, warlordOfferDue, answerWarlordOffer, controlOf, fameOf } = await import("./state.js");
   const win = (s, name, power) => { // Emperors get back up: keep hitting until they stay down
     let r = startCombat(s, { name, power });
-    for (let i = 0; i < 12 && r.combat && !r.combat.over; i++) r = combatRound({ ...r, player: { ...r.player, hp: r.player.maxHp }, combat: { ...r.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
+    // Plenty of HP: these dice always crit, so a counter could otherwise one-shot a small random character.
+    for (let i = 0; i < 12 && r.combat && !r.combat.over; i++) r = combatRound({ ...r, player: { ...r.player, hp: 1000, maxHp: 1000 }, combat: { ...r.combat, oppHp: 1, squad: [] } }, "strike", () => 0.99);
     return r;
   };
   // A pirate beats Buggy (an Emperor in 1524): takes the seat, territory and a 1B+ bounty.

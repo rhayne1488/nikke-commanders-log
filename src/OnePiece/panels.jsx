@@ -5,7 +5,7 @@ import { sideChat } from "./engine.js";
 import { MUSIC_SLOTS, addTracks, exportMusic, importMusic, nextSong, refreshMusic, removeTrack, saveSoundSettings, sfx, soundSettings, trackNames } from "./audio.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
-import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
+import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
 import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
@@ -189,7 +189,7 @@ export function Combat({ state, setState, onFinish, busy }) {
                 const left = t.uses - (c.used?.[t.name] || 0);
                 return (
                   <button key={t.name} className="op-tech" disabled={left <= 0} title={t.desc || t.name} onClick={() => setState(combatRound(state, `tech:${t.name}`))}>
-                    {t.name}<small>{t.uses >= 99 ? "Light" : "Heavy"} · ×{t.dmg.toFixed(2)} dmg · {t.uses >= 99 ? "unlimited" : `${left} left`}</small>
+                    {t.name}<small>{t.support ? `Support · ${EFFECTS[t.effect].label}` : `${t.uses >= 99 ? "Light" : "Heavy"} · ×${t.dmg.toFixed(2)} dmg${t.effect ? ` · ${EFFECTS[t.effect].label.toLowerCase()}` : ""}`} · {t.uses >= 99 ? "unlimited" : `${left} left`}</small>
                   </button>
                 );
               })}

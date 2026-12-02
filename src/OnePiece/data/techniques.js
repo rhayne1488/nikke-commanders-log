@@ -1,21 +1,41 @@
 // Named attacks. They unlock by level and requirements; bigger ones have few uses per fight.
 // Tier i: damage ×(1.2 + 0.35·i), +(1 + i) to hit, uses: tier 0 unlimited, tier 1 twice, tier 2+ once.
 
-// Per fighting style: [name, min level].
+// Per fighting style: [name, min level, effect?]. An effect has a 50% chance to land on a hit (see EFFECTS in
+// combat.js). The styles that aren't built for fighting get a fourth, late attack.
 export const STYLE_TECHNIQUES = {
   swordsman: [["Iai Slash", 1], ["Flying Slash Attack", 5], ["Lion's Song", 9]],
-  brawler: [["Iron Fist Barrage", 1], ["Jet Hammer", 5], ["Meteor Fist", 9]],
-  kicker: [["Collier Kick", 1], ["Concassé", 5], ["Flame Leg: Hell's Memories", 9]],
-  sniper: [["Lead Star", 1], ["Exploding Star", 5], ["Sniper King's Bombardment", 9]],
-  navigator: [["Weather Ball", 1], ["Thunder Lance Tempo", 5], ["Thunderbolt Tempo", 9]],
-  doctor: [["Pressure Point Strike", 1], ["Anesthetic Dart", 5], ["Scalpel Storm", 9]],
-  cook: [["Kitchen Kick", 1], ["Flambé Shot", 5], ["Chef's Final Course", 9]],
-  shipwright: [["Hammer Blow", 1], ["Nail Gun Barrage", 5], ["Dock Crusher", 9]],
-  musician: [["Sonic Note", 1], ["Soul Melody", 5], ["Requiem Crescendo", 9]],
-  archaeologist: [["Grappling Hold", 1], ["Ancient Pressure Point", 5], ["Ruin Collapse", 9]],
-  rokushiki: [["Shigan", 1], ["Rankyaku", 5], ["Rokuogan", 10]],
-  fishmankarate: [["Thousand Brick Fist", 1], ["Water Shot", 5], ["Ocean Current Throw", 9]],
+  brawler: [["Iron Fist Barrage", 1], ["Jet Hammer", 5, "stun"], ["Meteor Fist", 9]],
+  kicker: [["Collier Kick", 1], ["Concassé", 5, "stun"], ["Flame Leg: Hell's Memories", 9, "burn"]],
+  sniper: [["Lead Star", 1], ["Exploding Star", 5, "burn"], ["Sniper King's Bombardment", 9]],
+  navigator: [["Weather Ball", 1], ["Thunder Lance Tempo", 5, "stun"], ["Thunderbolt Tempo", 9, "stun"], ["Zeus Breeze Tempo", 13, "stun"]],
+  doctor: [["Pressure Point Strike", 1, "weaken"], ["Anesthetic Dart", 5, "stun"], ["Scalpel Storm", 9], ["Vital Point Overload", 13, "weaken"]],
+  cook: [["Kitchen Kick", 1], ["Flambé Shot", 5, "burn"], ["Chef's Final Course", 9], ["Searing Grill Shot", 13, "burn"]],
+  shipwright: [["Hammer Blow", 1], ["Nail Gun Barrage", 5], ["Dock Crusher", 9, "stun"], ["Radical Rivet Cannon", 13]],
+  musician: [["Sonic Note", 1], ["Soul Melody", 5, "weaken"], ["Requiem Crescendo", 9, "freeze"], ["Soul Solid", 11, "freeze"], ["Hanauta Sancho: Yahazu Giri", 14]],
+  archaeologist: [["Grappling Hold", 1, "stun"], ["Ancient Pressure Point", 5, "weaken"], ["Ruin Collapse", 9, "stun"], ["Buried Ruins Trap", 13, "stun"]],
+  rokushiki: [["Shigan", 1], ["Rankyaku", 5], ["Rokuogan", 10, "stun"]],
+  fishmankarate: [["Thousand Brick Fist", 1], ["Water Shot", 5], ["Ocean Current Throw", 9, "stun"]],
   gunslinger: [["Rapid Fire", 1], ["Ricochet Shot", 5], ["Dead Eye Volley", 9]],
+};
+
+// Support moves per style: [name, min level, effect, desc]. They deal no damage, always work, and can be
+// used twice a fight. Effects: pump, brace, focus, heal (on you); blind, expose, weaken, stun, freeze,
+// burn, poison (on the foe). See EFFECTS in combat.js.
+export const STYLE_SUPPORT = {
+  swordsman: [["Sword Stance", 1, "focus", "Settle into a stance: +4 to hit and to dodge."], ["Armor-Splitting Cut", 7, "expose", "Cut through their guard: they take 30% more."]],
+  brawler: [["War Cry", 1, "pump", "Roar yourself up: your blows hit 35% harder."], ["Liver Blow", 6, "weaken", "A body shot that saps their strength."]],
+  kicker: [["Sky Walk", 3, "focus", "Kick off the air itself: +4 to hit and to dodge."], ["Diable Jambe", 7, "pump", "Heat your leg red-hot: your blows hit 35% harder."]],
+  sniper: [["Smoke Star", 1, "blind", "A smoke pellet: they struggle to see you."], ["Pop Green Trap", 6, "stun", "Plants burst out and tie them up."]],
+  navigator: [["Mirage Tempo", 1, "blind", "Bend the light: they swing at copies of you."], ["Cool Ball", 4, "focus", "Read the weather around you: +4 to hit and to dodge."]],
+  doctor: [["First Aid", 1, "heal", "Patch yourself up mid-fight."], ["Toxin Dart", 4, "poison", "A dart of your own poison."]],
+  cook: [["Hearty Meal", 1, "heal", "A quick bite from your pack: heal up."], ["Pepper Bomb", 4, "blind", "Ground pepper in the eyes."]],
+  shipwright: [["Iron Plating", 1, "brace", "Bolt on plating: you take 40% less."], ["Rust Breaker", 6, "expose", "Find the weak joint: they take 30% more."]],
+  musician: [["Battle March", 1, "pump", "A rousing tune: your blows hit 35% harder."], ["Lullaby", 3, "stun", "A soft song that puts them to sleep for a moment."], ["Dissonant Chord", 6, "weaken", "A sour note that rattles them: they hit softer."], ["Soothing Melody", 8, "heal", "A gentle melody that mends you."]],
+  archaeologist: [["Study the Foe", 1, "focus", "Read them like an old text: +4 to hit and to dodge."], ["Dust Cloud", 4, "blind", "Kick up ancient dust."]],
+  rokushiki: [["Tekkai", 1, "brace", "Iron Body: you take 40% less."], ["Soru", 3, "focus", "Shave: +4 to hit and to dodge."]],
+  fishmankarate: [["Karate Kiai", 1, "pump", "Focus your strength: your blows hit 35% harder."], ["Uchimizu Spray", 4, "blind", "Water droplets in the eyes."]],
+  gunslinger: [["Smoke Grenade", 1, "blind", "They can't see where you are."], ["Kneecap Shot", 6, "weaken", "A shot to the leg: they hit softer."]],
 };
 
 // Canon fruits get their canon attacks: [name, min level].
