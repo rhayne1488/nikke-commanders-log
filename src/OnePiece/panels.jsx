@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { sideChat } from "./engine.js";
-import { MUSIC_SLOTS, addTracks, nextSong, refreshMusic, removeTrack, saveSoundSettings, sfx, soundSettings, trackNames } from "./audio.js";
+import { MUSIC_SLOTS, addTracks, exportMusic, importMusic, nextSong, refreshMusic, removeTrack, saveSoundSettings, sfx, soundSettings, trackNames } from "./audio.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques } from "./combat.js";
@@ -936,6 +936,24 @@ export function SoundSettings({ onClose }) {
     try { await addTracks(id, files); await reload(); setErr(""); } catch (e) { setErr(`Couldn't keep those files: ${e.message}`); }
   };
   const remove = async (id, i) => { await removeTrack(id, i).catch(() => {}); reload(); };
+  const [packMsg, setPackMsg] = useState("");
+  const exportPack = async () => {
+    setPackMsg("Packing your songs…");
+    try {
+      const blob = await exportMusic();
+      if (!blob) { setPackMsg("No songs to export yet."); return; }
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href; a.download = "grand-line-music.opmusic"; a.click();
+      setTimeout(() => URL.revokeObjectURL(href), 10000);
+      setPackMsg(`Exported ${(blob.size / 1048576).toFixed(0)} MB of music.`);
+    } catch (e) { setPackMsg(`Couldn't export: ${e.message}`); }
+  };
+  const importPack = async (file) => {
+    if (!file) return;
+    setPackMsg("Adding songs…");
+    try { const n = await importMusic(file); await reload(); setPackMsg(n ? `Added ${n} song${n === 1 ? "" : "s"}.` : "You already have every song in that pack."); } catch (e) { setPackMsg(e.message); }
+  };
   return (
     <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-sound-title" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="op-modal-body op-sound">
@@ -945,6 +963,11 @@ export function SoundSettings({ onClose }) {
         <label className="op-row">Effects <input type="range" min="0" max="1" step="0.05" value={set.sfx} onChange={(e) => change("sfx", e.target.value)} onPointerUp={() => sfx("crit")} /></label>
         <h3>Music</h3>
         <p className="op-muted"><small>One Piece's soundtrack is copyrighted, so the game can't include it. Add your own audio files for each moment (several at once is fine): they stay on this device and play one after another.</small></p>
+        <div className="op-row op-wrap">
+          <button className="op-mini op-file" onClick={exportPack}>Export Music</button>
+          <label className="op-mini op-file">Import Music…<input type="file" accept=".opmusic" className="op-sr" onChange={(e) => { importPack(e.target.files[0]); e.target.value = ""; }} /></label>
+        </div>
+        <p className="op-muted" aria-live="polite"><small>{packMsg || "Export saves every song and where it plays as one file; import adds a pack's songs here (songs you already have are skipped)."}</small></p>
         {MUSIC_SLOTS.map((m) => (
           <div key={m.id} className="op-card">
             <b>{m.label}</b>

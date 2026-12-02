@@ -41,6 +41,48 @@ const run = async (mode, fn) => {
 const loadTracks = async (id) => [].concat((await run("readonly", (st) => st.get(id))) || []);
 export const addTracks = async (id, files) => { const list = [...(await loadTracks(id)), ...files]; await run("readwrite", (st) => st.put(list, id)); };
 export const removeTrack = async (id, i) => { const list = (await loadTracks(id)).filter((_, k) => k !== i); await run("readwrite", (st) => (list.length ? st.put(list, id) : st.delete(id))); };
+// ── Music packs: every situation's songs in one file, to move them to another device or app.
+// Layout: "OPMUSIC1", a 4-byte header length, a JSON header ({ slots: { id: [{ name, type, size }] } }),
+// then each song's bytes in header order. Songs are copied as they are (no base64), so big packs stay fast.
+const MAGIC = "OPMUSIC1";
+export async function exportMusic() {
+  const slots = {}, parts = [];
+  for (const m of MUSIC_SLOTS) {
+    const files = await loadTracks(m.id);
+    if (!files.length) continue;
+    slots[m.id] = files.map((f) => ({ name: f.name || "song", type: f.type, size: f.size }));
+    parts.push(...files);
+  }
+  if (!parts.length) return null;
+  const header = new TextEncoder().encode(JSON.stringify({ slots }));
+  const len = new Uint8Array(4);
+  new DataView(len.buffer).setUint32(0, header.length);
+  return new Blob([MAGIC, len, header, ...parts], { type: "application/octet-stream" });
+}
+// Adds a pack's songs to each situation, skipping any song that's already there (same name and size).
+// Returns how many songs were added. Throws if the file isn't a music pack.
+export async function importMusic(file) {
+  const notPack = new Error("That file isn't a music pack exported from this game.");
+  if (await file.slice(0, 8).text() !== MAGIC) throw notPack;
+  const len = new DataView(await file.slice(8, 12).arrayBuffer()).getUint32(0);
+  let head;
+  try { head = JSON.parse(await file.slice(12, 12 + len).text()); } catch { throw notPack; }
+  let at = 12 + len, added = 0;
+  for (const [id, songs] of Object.entries(head?.slots || {})) {
+    if (!Array.isArray(songs)) throw notPack;
+    const have = await loadTracks(id).catch(() => []);
+    const fresh = [];
+    for (const { name, type, size } of songs) {
+      const bytes = file.slice(at, at + size, type);
+      at += size;
+      if (bytes.size !== size) throw notPack; // cut off
+      if (MUSIC_SLOTS.some((m) => m.id === id) && !have.some((f) => f.name === name && f.size === size)) fresh.push(new File([bytes], name, { type }));
+    }
+    if (fresh.length) { await addTracks(id, fresh); added += fresh.length; }
+  }
+  return added;
+}
+
 export const trackNames = async () => Object.fromEntries(await Promise.all(MUSIC_SLOTS.map(async (m) => [m.id, (await loadTracks(m.id)).map((f) => f.name)])));
 
 // ── Music player: the current situation's songs, one after another, starting at a random one.
