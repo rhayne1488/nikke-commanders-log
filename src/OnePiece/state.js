@@ -1037,6 +1037,13 @@ export function buyUpgrade(state, id) {
   return s;
 }
 
+// Naming or renaming your ship is your call (Navy ships included), settled by the game, no turn needed.
+export function renameShip(state, name) {
+  const n = str(name, 60);
+  if (!n) throw new Error("Give your ship a name.");
+  return { ...state, ship: { ...state.ship, name: n }, log: [...state.log, { role: "gm", text: `_Your ship is now the **${n}**._` }] };
+}
+
 export const repairCost = (state) => (state.ship.maxHull - state.ship.hull) * 20000;
 export function repairShip(state) {
   const s = spend(state, repairCost(state), "repairs");

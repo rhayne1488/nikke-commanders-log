@@ -102,3 +102,11 @@ test("the same Devil Fruit can't be eaten twice, however it's spelled; saves tha
   const broken = { ...s, player: { ...s.player, extraFruits: ["Kaze Kaze no Mi", "Gomu Gomu no Mi", "Gomu Gomu no Mi"] } };
   assert.equal(migrate(structuredClone(broken)).player.extraFruits.length, 1, "only the Gomu Gomu no Mi, once");
 });
+
+test("anyone can name or rename their ship, Marines on a Navy ship included", async () => {
+  const { renameShip } = await import("./state.js");
+  const g = fresh();
+  const marine = { ...g, allegiance: { ...g.allegiance, faction: "marines", rank: "Captain" }, ship: { ...g.ship, type: "warship", name: "Old Gull" } };
+  assert.equal(renameShip(marine, "  Sea Hawk  ").ship.name, "Sea Hawk");
+  assert.throws(() => renameShip(marine, "   "), /name/);
+});
