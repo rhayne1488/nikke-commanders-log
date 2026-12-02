@@ -565,7 +565,7 @@ export function applyResult(state, result, actionText) {
   const target = state.voyage?.go ? state.voyage.to : result.location;
   if (s.voyage?.go) delete s.voyage.go;
   if (target && LOCATIONS[target] && target !== s.location && (target !== "laughtale" || allPoneglyphs(s))) {
-    const way = route(s.location, target);
+    const way = route(s.location, target, s);
     const sail = sailLeg(s, s.location, way[0]);
     sailNote = sail.note;
     if (sail.ok) {
@@ -1345,8 +1345,13 @@ export function legDays(from, to) {
   const calm = a.sea !== b.sea && [a.sea, b.sea].includes("calmbelt") ? 6 : 0; // windless: you row past the Sea Kings
   return Math.max(1, Math.ceil(Math.hypot(Math.min(dx, 1000 - dx), a.y - b.y) / 70)) + redLine + calm;
 }
+// Fish-Man Island lies 10,000 m down: the legs to it from Sabaody or the New World are undersea, and a ship
+// needs a Bubble Coating for them (fish-men and merfolk without a fruit just swim).
+const undersea = (a, b) => [a, b].includes("fishman") && [a, b].some((id) => id === "sabaody" || LOCATIONS[id].sea === "newworld");
+const canDive = (s) => s.ship.upgrades.includes("coating") || (["fishman", "merfolk"].includes(s.player.race) && !s.player.fruit);
 // The quickest way from one island to another: the islands you pass, ending at `to` ([] if you're there).
-export function route(from, to) {
+// Given the player's state, it keeps to the surface (the Calm Belt) when their ship can't dive.
+export function route(from, to, s = null) {
   if (!LOCATIONS[from] || !LOCATIONS[to] || from === to) return [];
   const ids = Object.keys(LOCATIONS);
   const dist = { [from]: 0 }, prev = {}, done = new Set();
@@ -1354,7 +1359,7 @@ export function route(from, to) {
     const u = ids.filter((i) => !done.has(i) && i in dist).sort((a, b) => dist[a] - dist[b])[0];
     if (!u || u === to) break;
     done.add(u);
-    for (const v of ids) if (!done.has(v) && linked(u, v) && dist[u] + legDays(u, v) < (dist[v] ?? Infinity)) { dist[v] = dist[u] + legDays(u, v); prev[v] = u; }
+    for (const v of ids) if (!done.has(v) && linked(u, v) && !(s && undersea(u, v) && !canDive(s)) && dist[u] + legDays(u, v) < (dist[v] ?? Infinity)) { dist[v] = dist[u] + legDays(u, v); prev[v] = u; }
   }
   const path = [];
   for (let at = to; at && at !== from; at = prev[at]) path.unshift(at);
@@ -1367,9 +1372,8 @@ const hasLogPose = (s) => s.ship.upgrades.some((u) => u === "logpose" || u === "
 const hasEternal = (s) => s.ship.upgrades.includes("eternal") || s.player.items.includes("Eternal Pose");
 // Can you sail this one leg, and how long does it take? { ok, days, note }
 export function sailLeg(s, from, to) {
-  const swimmer = ["fishman", "merfolk"].includes(s.player.race);
-  if ([from, to].includes("fishman") && [from, to].includes("sabaody") && !s.ship.upgrades.includes("coating") && !swimmer) {
-    return { ok: false, days: 0, note: "_⛵ The way to Fish-Man Island runs 10,000 meters down. Your ship needs a **Bubble Coating** first (only Sabaody's coaters can do it, in the Ship tab)._" };
+  if (undersea(from, to) && !canDive(s)) {
+    return { ok: false, days: 0, note: "_⛵ Fish-Man Island lies 10,000 meters underwater: your ship needs a **Bubble Coating** to sail there or back up (only Sabaody's coaters do it, in the Ship tab). Without one, go round by the Calm Belt._" };
   }
   let days = legDays(from, to);
   let note = "";
@@ -1384,8 +1388,8 @@ export function sailLeg(s, from, to) {
 // Off the planned course (a detour), it's replanned from here.
 export function voyagePath(s) {
   if (!s.voyage) return null;
-  const planned = LOCATIONS[s.voyage.from] ? [s.voyage.from, ...route(s.voyage.from, s.voyage.to)] : [];
-  const path = planned.includes(s.location) ? planned : [s.location, ...route(s.location, s.voyage.to)];
+  const planned = LOCATIONS[s.voyage.from] ? [s.voyage.from, ...route(s.voyage.from, s.voyage.to, s)] : [];
+  const path = planned.includes(s.location) ? planned : [s.location, ...route(s.location, s.voyage.to, s)];
   return { path, at: path.indexOf(s.location) };
 }
 
@@ -1400,7 +1404,7 @@ export function setCourse(state, to) {
 // The words for setting sail toward an island, so every "go there" button starts the same voyage
 // (the game sails the first leg and Sail On does the rest). "" if you're already there.
 export function sailOrder(s, to) {
-  const way = route(s.location, to);
+  const way = route(s.location, to, s);
   if (!way.length) return "";
   const short = (id) => LOCATIONS[id].name.split(" (")[0];
   return way.length > 1
@@ -1410,10 +1414,10 @@ export function sailOrder(s, to) {
 
 // What the route to an island needs that your ship doesn't have.
 export function routeWarnings(s, to) {
-  const way = [s.location, ...route(s.location, to)];
+  const way = [s.location, ...route(s.location, to, s)];
   const legs = way.slice(1).map((b, i) => [way[i], b]);
   const out = [];
-  if (legs.some(([a, b]) => !sailLeg(s, a, b).ok)) out.push("Needs a Bubble Coating (only at Sabaody) to dive to Fish-Man Island");
+  if (legs.some(([a, b]) => !sailLeg(s, a, b).ok)) out.push("Needs a Bubble Coating (only at Sabaody) to sail to or from Fish-Man Island");
   if (way.some((id) => LOCATIONS[id].sea === "calmbelt") && !s.ship.upgrades.includes("seastone") && !isWorldGov(s)) out.push("Calm Belt: Sea Kings hunt ships with no Seastone Keel");
   if (!hasLogPose(s) && legs.some(([a, b]) => GRAND_LINE.has(LOCATIONS[a].sea) && GRAND_LINE.has(LOCATIONS[b].sea))) out.push("No Log Pose: Grand Line voyages take twice as long");
   return out;
@@ -1432,10 +1436,10 @@ export function vivreCard(s, item) {
 export const onlyAlive = (s) => !!(s.player.voice || s.player.poneglyphReader);
 
 // Travel time between islands: the sum of every leg on the route.
-export function travelDays(from, to) {
+export function travelDays(from, to, s = null) {
   if (!LOCATIONS[from] || !LOCATIONS[to] || from === to) return 0;
   let at = from;
-  return route(from, to).reduce((sum, next) => { const d = legDays(at, next); at = next; return sum + d; }, 0);
+  return route(from, to, s).reduce((sum, next) => { const d = legDays(at, next); at = next; return sum + d; }, 0);
 }
 
 // Puts a character on the way to an island; they arrive after the travel days. Mutates s.

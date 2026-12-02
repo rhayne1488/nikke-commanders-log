@@ -20,7 +20,7 @@ test("from the East Blue the New World is several voyages away, through a gatewa
 test("the narrator can only move you one leg; the leg's days pass", () => {
   const s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
   const r = applyResult(s, { narration: "x", location: "wano", day_advance: 0 }, "I set sail for Wano");
-  const first = route("dawn", "wano")[0];
+  const first = route("dawn", "wano", s)[0];
   assert.equal(r.location, first);
   assert.ok(r.day - s.day >= travelDays("dawn", first));
   assert.match(r.log.map((l) => l.text).join("\n"), /farther than one voyage/);
@@ -58,11 +58,11 @@ test("a far destination is remembered until you arrive", () => {
 test("the voyage map: where it started, the islands on the way, and how far along you are", async () => {
   const { voyagePath } = await import("./state.js");
   let s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  const way = route("dawn", "wano", s);
   s = applyResult(s, { narration: "x", location: "wano" }, "I sail to Wano");
-  s = applyResult(s, { narration: "x", location: "wano" }, "sail on");
   const v = voyagePath(s);
-  assert.deepEqual(v.path, ["dawn", ...route("dawn", "wano")]);
-  assert.equal(v.at, 2, "two legs sailed");
+  assert.deepEqual(v.path, ["dawn", ...way]);
+  assert.equal(v.at, 1, "one leg sailed");
   assert.equal(voyagePath({ ...s, voyage: null }), null);
 });
 
@@ -71,9 +71,10 @@ test("every go-there button sails the first leg of the route", async () => {
   const s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
   assert.equal(sailOrder(s, "dawn"), "");
   assert.equal(sailOrder(s, "shells"), `I set sail for ${LOCATIONS.shells.name}.`);
-  assert.match(sailOrder(s, "newmarineford"), /first leg of the voyage to New Marine HQ \(route: Reverse Mountain → /);
+  const first = route("dawn", "newmarineford", s)[0];
+  assert.ok(sailOrder(s, "newmarineford").includes(`first leg of the voyage to New Marine HQ (route: ${LOCATIONS[first].name.split(" (")[0]} → `));
   const r = applyResult(s, { narration: "x", location: "newmarineford" }, sailOrder(s, "newmarineford"));
-  assert.equal(r.location, "reverse");
+  assert.equal(r.location, first);
   assert.equal(r.voyage.to, "newmarineford");
 });
 
@@ -82,7 +83,7 @@ test("a set course sails even if the narrator keeps you put, and no arcs start a
   const { applyEventResult } = await import("./events.js");
   const s = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
   const r = applyResult(setCourse(s, "newmarineford"), { narration: "You stay for the festival." }, "Hunt It");
-  assert.equal(r.location, "reverse", "the game sailed the first leg");
+  assert.equal(r.location, route("dawn", "newmarineford", s)[0], "the game sailed the first leg");
   assert.equal(r.voyage.to, "newmarineford");
   assert.ok(!r.voyage.go);
   const arc = { arc_start: { title: "Trouble", villain: "Someone", villain_power: 20, hook: "x" } };
@@ -118,4 +119,19 @@ test("a crewmate assigned to a captive raises the win-over chance a little each 
   assert.equal(persuasion({ ...s, day: s.day + 100 }, "Alvida").bonus, 45, "capped");
   assert.equal(persuasion({ ...later, crew: [] }, "Alvida"), null, "only while the crewmate is aboard");
   assert.equal(persuasion(assignPersuader(later, "Alvida", ""), "Alvida"), null);
+});
+
+test("no Bubble Coating: both undersea legs are closed, and the route goes round by the Calm Belt", async () => {
+  const { sailLeg, routeWarnings } = await import("./state.js");
+  const g = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  const s = { ...g, location: "wano" };
+  assert.ok(!sailLeg(s, "wano", "fishman").ok, "the New World side is undersea too");
+  assert.ok(!sailLeg(s, "fishman", "sabaody").ok);
+  const way = route("wano", "sabaody", s);
+  assert.ok(!way.includes("fishman") && way.some((id) => LOCATIONS[id].sea === "calmbelt"), way.join(" → "));
+  assert.match(routeWarnings(s, "sabaody").join(" "), /Calm Belt/);
+  const coated = { ...s, ship: { ...s.ship, upgrades: [...s.ship.upgrades, "coating"] } };
+  assert.deepEqual(route("wano", "sabaody", coated), route("wano", "sabaody"), "with a coating, the dive is quicker");
+  const r = applyResult({ ...s, voyage: { to: "sabaody", from: "wano", go: true } }, { narration: "x" }, "sail");
+  assert.equal(LOCATIONS[r.location].sea, "calmbelt", "Sail On takes the surface route");
 });

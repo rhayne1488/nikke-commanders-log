@@ -1108,7 +1108,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
       <p>{sel.desc}</p>
       <p className="op-muted"><small>Ruled by {controlOf(state, sel.id) === null ? "nobody" : controlOf(state, sel.id) === "own" ? state.crewName || "your crew" : FACTIONS[controlOf(state, sel.id)]?.name}</small></p>
       <p className="op-muted">{rosterFor(state.era).filter((c) => whereOf(state, c) === sel.id).map((c) => c.name).join(", ") || "No famous residents."}</p>
-      {sel.id !== state.location && <p className="op-muted"><small>Route: {route(state.location, sel.id).map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")} · about {travelDays(state.location, sel.id)} days</small></p>}
+      {sel.id !== state.location && <p className="op-muted"><small>Route: {route(state.location, sel.id, state).map((id) => LOCATIONS[id].name.split(" (")[0]).join(" → ")} · about {travelDays(state.location, sel.id, state)} days</small></p>}
       {sel.id !== state.location && routeWarnings(state, sel.id).map((w) => <p key={w} className="op-bad"><small>⚠ {w}</small></p>)}
       {sel.id !== state.location ? <button className="op-primary op-sail" disabled={busy} onClick={() => { setChartBig(false); stage(sailOrder(state, sel.id), (s) => setCourse(s, sel.id)); }}><Sym name="wheel" /> Set Sail for {sel.name.split(" (")[0]}{route(state.location, sel.id).length > 1 && ` (via ${LOCATIONS[route(state.location, sel.id)[0]].name.split(" (")[0]})`}</button>
         : <p className="op-good"><Sym name="logpose" /> You are here.</p>}
@@ -1256,7 +1256,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
         <div className="op-suggest">
           {state.voyage && !state.combat && (() => {
             const dest = LOCATIONS[state.voyage.to].name.split(" (")[0];
-            const hop = LOCATIONS[route(state.location, state.voyage.to)[0]].name.split(" (")[0];
+            const hop = LOCATIONS[route(state.location, state.voyage.to, state)[0]].name.split(" (")[0];
             return <>
               <button className="op-chip op-primary" disabled={busy} onClick={() => act(`I sail on toward ${dest}: next stop, ${hop}.`, setCourse(state, state.voyage.to))}><Sym name="wheel" /> Sail On to {hop}{hop !== dest && ` (bound for ${dest})`}</button>
               <button className="op-chip" aria-label="Drop the course" disabled={busy} onClick={() => setState({ ...state, voyage: null })}>✕ Drop course</button>

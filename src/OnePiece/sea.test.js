@@ -14,7 +14,8 @@ test("Fish-Man Island needs a Bubble Coating, unless you can swim down", () => {
   assert.match(r.log.map((l) => l.text).join("\n"), /Bubble Coating/);
   assert.equal(applyResult(withUp(s, "coating"), { narration: "x", location: "fishman" }, "dive").location, "fishman");
   assert.ok(sailLeg({ ...s, player: { ...s.player, race: "fishman", fruit: "" } }, "sabaody", "fishman").ok);
-  assert.ok(routeWarnings(s, "wano").some((w) => /Coating/.test(w)));
+  assert.ok(routeWarnings(s, "wano").some((w) => /Calm Belt/.test(w)), "no coating: round by the Calm Belt");
+  assert.ok(routeWarnings(s, "fishman").some((w) => /Coating/.test(w)));
 });
 
 test("Log Pose: without one Grand Line voyages take twice as long; Grand Line starters get one", () => {
@@ -68,6 +69,7 @@ test("combat: seastone saps fruit users; fruit users fight warily at sea; cannon
 
 test("Vivre Cards point to their owner; Poneglyph readers are wanted ONLY ALIVE", () => {
   const s = { ...fresh(), whereabouts: { Shanks: "elbaf" } };
+  s.player = { ...s.player, voice: false, poneglyphReader: false }; // a new game hides the Voice 3% of the time
   assert.match(vivreCard(s, "Vivre Card: Shanks"), /Elbaf/);
   assert.match(vivreCard({ ...s, fates: { Shanks: { status: "dead" } } }, "Vivre Card: Shanks"), /ash/);
   assert.equal(vivreCard(s, "Log Pose"), "");
