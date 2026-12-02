@@ -56,7 +56,7 @@ function spawnRumor(s, rng) {
   const taken = new Set([s.player.fruit, ...s.fruitRumors.map((r) => r.fruit), ...s.player.items, ...(s.fruitsForSale || []).map((f) => f.fruit)]);
   const fruits = RANDOM_FRUITS.filter((f) => !taken.has(f) && !taken.has(`Devil Fruit: ${f}`));
   if (!fruits.length) return "";
-  const places = Object.keys(LOCATIONS).filter((id) => id !== "laughtale" && id !== s.location);
+  const places = Object.keys(LOCATIONS).filter((id) => !["laughtale", "maryGeoise"].includes(id) && id !== s.location); // Mary Geoise: a fruit there is out of anyone's reach
   const fruit = pickWith(fruits, rng);
   const location = pickWith(places, rng);
   const seeker = pickWith(fruitHunters(s, location, fruit), rng);
@@ -357,7 +357,17 @@ export function applyVoyage(state, from, rng = Math.random) {
   const a = LOCATIONS[from];
   const b = LOCATIONS[state.location];
   if (!a || !b || from === state.location) return state;
-  const crossing = [a.sea, b.sea].includes("calmbelt") || (a.sea === "newworld") !== (b.sea === "newworld");
+  const calm = [a.sea, b.sea].includes("calmbelt");
+  // Sea Kings nest in the Calm Belt and sense any hull without a seastone keel (every Government ship has one).
+  const keel = state.ship.upgrades.includes("seastone") || isWorldGov(state);
+  const crossing = calm || (a.sea === "newworld") !== (b.sea === "newworld");
+  const seaKingPower = () => clamp(Math.max(30, seaFoes(state.location)[0]) + Math.floor(rng() * 30), 1, 100);
+  if (calm && !keel && rng() < 0.7) {
+    const s = structuredClone(state);
+    s.pendingCombat = { atSea: true, name: "Sea King", power: seaKingPower() };
+    s.log.push({ role: "gm", text: "_⛵ At sea: the Calm Belt goes still… and a Sea King senses your hull and rises beneath the ship! (A Seastone Keel would hide you from them.)_" });
+    return s;
+  }
   const chance = (crossing ? 0.3 : 0.2) * (difficultyOf(state).id === "easy" ? 0.6 : 1);
   if (rng() >= chance) return state;
   const s = structuredClone(state);
@@ -378,8 +388,8 @@ export function applyVoyage(state, from, rng = Math.random) {
   } else if (r < 0.55 && wild && s.player.voice) {
     s.player.voiceKnown = true;
     note("a Sea King rose beside the ship — and you HEARD it speak. It looked at you, and sank away. (You hear the Voice of All Things.)");
-  } else if (r < 0.55 && wild) {
-    s.pendingCombat = { atSea: true, name: "Sea King", power: clamp(Math.max(30, seaFoes(state.location)[0]) + Math.floor(rng() * 30), 1, 100) };
+  } else if (r < 0.55 && wild && !(calm && keel)) {
+    s.pendingCombat = { atSea: true, name: "Sea King", power: seaKingPower() };
     note("a Sea King rises from the deep and lunges at the ship!");
   } else if (r < 0.75) {
     const [lo, hi] = seaFoes(state.location); // the sea decides, not you: the New World doesn't go easy on rookies

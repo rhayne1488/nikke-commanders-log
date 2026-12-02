@@ -32,3 +32,14 @@ test("characters take the whole route's time", () => {
   assert.equal(s.enroute.Shanks.arrive, s.day + travelDays("wano", "dawn"));
   assert.ok(travelDays("wano", "dawn") >= 10);
 });
+
+test("the Calm Belt's Sea Kings go for any ship without a seastone keel; Government ships have one", async () => {
+  const { applyVoyage } = await import("./events.js");
+  const g = newGame({ name: "T", origin: "east", start: "dawn", race: "human" });
+  const s = { ...g, location: "amazonlily", player: { ...g.player, voice: false } };
+  assert.equal(applyVoyage(s, "shells", () => 0.5).pendingCombat?.name, "Sea King", "no keel: a Sea King rises");
+  const keel = { ...s, ship: { ...s.ship, upgrades: [...s.ship.upgrades, "seastone"] } };
+  assert.equal(applyVoyage(keel, "shells", () => 0.5), keel, "a keel hides the ship");
+  const marine = { ...s, allegiance: { ...s.allegiance, faction: "marines", rank: "Captain" } };
+  assert.ok(!applyVoyage(marine, "shells", () => 0.5).pendingCombat, "Government ships have keels");
+});
