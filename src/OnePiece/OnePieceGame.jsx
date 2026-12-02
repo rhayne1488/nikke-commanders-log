@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import "./onepiece.css";
+import { playMusic, sfx } from "./audio.js";
 import {
   AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, ORGS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, SEAS, STYLES, TACTICS, WG_SIDE,
 } from "./data/world.js";
@@ -15,7 +16,7 @@ import { Sym } from "./symbols.jsx";
 import { castIn, splitBeats } from "./story.js";
 import { LOOK, SHIP_H, SHIP_W, cleanLook, shipPaths } from "./sprites.js";
 import { KIT, KIT_OUTFITS, KIT_TO_SPRITE, kitBody, kitHairFor, kitOutfitFor } from "./portraitKit.js";
-import { Combat, CrewShip, HakiDrill, Quests, SideChat, Territory, Training, berries, downloadPoster } from "./panels.jsx";
+import { Combat, CrewShip, HakiDrill, Quests, SideChat, SoundSettings, Territory, Training, berries, downloadPoster } from "./panels.jsx";
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit,
@@ -834,8 +835,18 @@ function News({ state }) {
 const TABS = [["character", "Character", "haki"], ["here", "Here", "anchor"], ["chart", "Map", "logpose"], ["quests", "Quests", "scroll"], ["crew", "Crew", "roger"], ["world", "World", "gull"]];
 const QUICK_ACTIONS = ["Explore the area", "Train hard", "Rest and recover", "Look for bounties or work", "Read the newspaper"];
 
-function Play({ state, setState, onMenu, onSettings, saveError }) {
+function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
   const [input, setInput] = useState("");
+  // Sounds for what just changed: a level, money coming in, a new wanted poster.
+  const prevPlayer = useRef(state.player);
+  useEffect(() => {
+    const was = prevPlayer.current, now = state.player;
+    prevPlayer.current = now;
+    if (now.level > was.level) sfx("level");
+    else if (now.berries > was.berries) sfx("coin");
+  }, [state.player]);
+  const posterUp = !!(state.bountyJump && !state.bountyJump.seen && !state.combat);
+  useEffect(() => { if (posterUp) sfx("poster"); }, [posterUp]);
   // Chosen button actions waiting for Act, so you can stack several and add your own words.
   // base: undefined (plain), a game-resolved state, or a function applied to the state on Act.
   const [staged, setStaged] = useState([]);
@@ -908,6 +919,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
   useEffect(() => { if (staged.some((i) => typeof i.base === "object") && stagedFrom.current !== state) setStaged((cur) => cur.filter((i) => typeof i.base !== "object")); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = () => {
     const extra = input.trim();
+    if (extra || staged.length) sfx("act");
     if (!staged.length) { if (extra) act(extra); return; }
     let s = staged.find((i) => typeof i.base === "object")?.base ?? state;
     const texts = [];
@@ -972,6 +984,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
             <div className="op-menu-body">
               <button onClick={() => exportSave(state)}>Export Save</button>
               <button onClick={onSettings}>AI Settings</button>
+              <button onClick={onSound}>Sound</button>
               <button onClick={onMenu}>Save &amp; Exit</button>
             </div>
           </details>
@@ -1106,7 +1119,7 @@ function Play({ state, setState, onMenu, onSettings, saveError }) {
 
       {tab && (
       <div className="op-screen-back" onClick={(e) => e.target === e.currentTarget && setTab(null)}>
-      <section className="op-panel op-side op-screen" role="dialog" aria-modal="true" aria-label={TABS.find((x) => x[0] === tab)?.[1]}>
+      <section className="op-panel op-side op-tabscreen" role="dialog" aria-modal="true" aria-label={TABS.find((x) => x[0] === tab)?.[1]}>
         <header className="op-screen-head">
           <div className="op-tabs" role="tablist">{TABS.map(([t, label, icon]) => (
             <button key={t} role="tab" aria-selected={tab === t} aria-label={label} title={label} className={tab === t ? "op-active" : ""} onClick={() => setTab(t)}><Sym name={icon} /> <span>{label}</span></button>
@@ -1347,6 +1360,7 @@ export default function OnePieceGame() {
   const [state, setState] = useState(null);
   const [screen, setScreen] = useState("menu");
   const [showSettings, setShowSettings] = useState(false);
+  const [showSound, setShowSound] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [menuMsg, setMenuMsg] = useState("");
   const [, bump] = useState(0);
@@ -1364,6 +1378,11 @@ export default function OnePieceGame() {
       setSaveError("Couldn't save — browser storage is full. Export your save, then delete old ones.");
     }
   }, [state]);
+
+  // Music for the situation: menus, exploring, a fight, or a boss (an Emperor, an arc villain, someone far stronger).
+  const fightNow = screen === "play" ? state?.combat : null;
+  const situation = screen !== "play" || !state ? "menu" : !fightNow ? "explore" : fightNow.phases || fightNow.oppPower - powerOf(state.player) >= 15 ? "boss" : "battle";
+  useEffect(() => { playMusic(situation); }, [situation]);
 
   const open = (id) => {
     try {
@@ -1418,6 +1437,7 @@ export default function OnePieceGame() {
             <button onClick={() => fileRef.current?.click()}><Sym name="anchor" /> Import Save File</button>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-hidden="true" onChange={onImport} />
             <button onClick={() => setShowSettings(true)}><Sym name="snail" /> AI Settings</button>
+            <button onClick={() => setShowSound(true)}><Sym name="shell" /> Sound</button>
           </div>
           <p className="op-muted" aria-live="polite">{menuMsg}</p>
           <p className="op-muted op-small">Non-commercial fan project. ONE PIECE © Eiichiro Oda / Shueisha / Toei Animation.</p>
@@ -1438,9 +1458,10 @@ export default function OnePieceGame() {
       )}
       {screen === "play" && state && (
         <Play state={state} setState={setState} saveError={saveError}
-          onSettings={() => setShowSettings(true)} onMenu={() => setScreen("menu")} />
+          onSettings={() => setShowSettings(true)} onSound={() => setShowSound(true)} onMenu={() => setScreen("menu")} />
       )}
       {showSettings && <AISettings onClose={() => setShowSettings(false)} />}
+      {showSound && <SoundSettings onClose={() => setShowSound(false)} />}
     </div>
   );
 }

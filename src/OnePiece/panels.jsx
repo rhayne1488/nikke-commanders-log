@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ANCIENT_WEAPONS, CREW_ROLES, FACTIONS, FLEET_ORDERS, LOCATIONS, MISSIONS, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, SHOP, STYLES } from "./data/world.js";
 import { sideChat } from "./engine.js";
+import { MUSIC_SLOTS, clearTrack, refreshMusic, saveSoundSettings, saveTrack, sfx, soundSettings, trackNames } from "./audio.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, fruitPassive, intentText, knownTechniques } from "./combat.js";
@@ -77,6 +78,13 @@ function FightStage({ state }) {
   const you = c.over === "lost" ? "op-ko" : c.over === "fled" ? "op-flee" : fx?.dealt ? "op-lunge-r" : "";
   const them = c.over === "won" ? "op-ko" : fx?.taken ? "op-lunge-l" : "";
   const shake = fx && (fx.crit || fx.conq || fx.foeCrit) ? " op-shake" : "";
+  useEffect(() => {
+    if (!fx) return;
+    if (fx.dealt) sfx(fx.crit || fx.conq ? "crit" : "hit");
+    else if (fx.miss) sfx("miss");
+    if (fx.taken) setTimeout(() => sfx("hurt"), 180);
+    if (fx.heal) setTimeout(() => sfx("heal"), 320);
+  }, [fx?.id]);
   return (
     <div key={`stage-${fx?.id}`} className={`op-stage${shake}`} style={{ background: `linear-gradient(${skyTop}, ${skyBottom} 62%, ${sea} 62%, ${sea} 74%, ${land} 74%)` }} aria-hidden="true">
       {fx?.conq && <span className="op-conq" />}
@@ -905,6 +913,43 @@ export function Territory({ state, setState }) {
           ))}
         </>
       ) : <p className="op-muted">You hold no islands yet. Beat the villain who holds an island, or a strong member of the crew that rules it, and it's yours. An Emperor's lands fall only with the Emperor and their top commanders.</p>}
+    </div>
+  );
+}
+
+// Volume, and your own music file for each situation (kept on this device; the game ships no songs).
+export function SoundSettings({ onClose }) {
+  const [set, setSet] = useState(soundSettings);
+  const [names, setNames] = useState({});
+  const [err, setErr] = useState("");
+  useEffect(() => { trackNames().then(setNames).catch(() => setErr("This browser can't store music files.")); }, []);
+  const change = (k, v) => { const n = { ...set, [k]: Number(v) }; setSet(n); saveSoundSettings(n); };
+  const pick = async (id, file) => {
+    if (!file) return;
+    try { await saveTrack(id, file); setNames((x) => ({ ...x, [id]: file.name })); await refreshMusic(); setErr(""); } catch (e) { setErr(`Couldn't keep that file: ${e.message}`); }
+  };
+  const remove = async (id) => { await clearTrack(id).catch(() => {}); setNames((x) => ({ ...x, [id]: "" })); refreshMusic(); };
+  return (
+    <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-sound-title" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="op-modal-body op-sound">
+        <h2 id="op-sound-title">Sound</h2>
+        <label className="op-row">Music <input type="range" min="0" max="1" step="0.05" value={set.music} onChange={(e) => change("music", e.target.value)} /></label>
+        <label className="op-row">Effects <input type="range" min="0" max="1" step="0.05" value={set.sfx} onChange={(e) => change("sfx", e.target.value)} onPointerUp={() => sfx("crit")} /></label>
+        <h3>Music</h3>
+        <p className="op-muted"><small>One Piece's soundtrack is copyrighted, so the game can't include it. Pick your own audio file for each moment: it stays on this device and plays on a loop.</small></p>
+        {MUSIC_SLOTS.map((m) => (
+          <div key={m.id} className="op-card">
+            <b>{m.label}</b>
+            <small className="op-muted">Suggested: {m.suggest}</small>
+            <div className="op-row op-wrap">
+              <label className="op-mini op-file">{names[m.id] ? `♪ ${names[m.id]}` : "Choose a file…"}<input type="file" accept="audio/*" className="op-sr" onChange={(e) => pick(m.id, e.target.files[0])} /></label>
+              {names[m.id] && <button className="op-mini" onClick={() => remove(m.id)}>Remove</button>}
+            </div>
+          </div>
+        ))}
+        {err && <small className="op-error">{err}</small>}
+        <button className="op-primary" onClick={onClose}>Done</button>
+      </div>
     </div>
   );
 }
