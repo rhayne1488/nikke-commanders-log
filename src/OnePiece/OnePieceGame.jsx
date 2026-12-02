@@ -22,7 +22,7 @@ import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, re
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -224,7 +224,8 @@ function Creator({ onStart, onBack }) {
           const isles = islandsFor(origin);
           setForm((f) => ({ ...f, origin, start: isles[Math.floor(Math.random() * isles.length)] }));
         }}>{ORIGINS.map((o) => <option key={o} value={o}>{o === "fishman" ? "Fish-Man Island" : SEAS[o].name}</option>)}</select></label>
-        <label>Starting Island<select value={form.start} onChange={set("start")}>{islandsFor(form.origin).map((id) => <option key={id} value={id}>{LOCATIONS[id].name}</option>)}</select></label>
+        <label>Starting Island<select value={form.start} onChange={set("start")}>{islandsFor(form.origin).map((id) => <option key={id} value={id}>{LOCATIONS[id].name}</option>)}</select>
+          {hardStartPoints(form.start) > 0 && <small className="op-muted">Harsh waters: start with +{hardStartPoints(form.start)} stat points, and earn ×{dangerXp({ location: form.start }).toFixed(2)} XP while you're there.</small>}</label>
         <label>Background<select value={form.vows?.marine ? "Marine Recruit" : form.affiliation} disabled={!!form.vows?.marine} onChange={set("affiliation")}>{AFFILIATIONS.map((a) => {
           const lock = lockedBackground(a, hall);
           return <option key={a} value={a} disabled={lock}>{lock ? `🔒 ${a} — unlock: ${featName(BACKGROUNDS[a].unlock)}` : a}</option>;

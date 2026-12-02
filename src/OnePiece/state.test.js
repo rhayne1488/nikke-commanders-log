@@ -498,7 +498,7 @@ test("levels: XP only from achievements, stat points on level-up, Haki capped by
   assert.equal(lv.player.maxHp, hp0 + 10);
   const spent = spendStatPoint(lv, "strength");
   assert.equal(spent.player.stats.strength, lv.player.stats.strength + 1);
-  assert.equal(spent.player.statPoints, 0);
+  assert.equal(spent.player.statPoints, lv.player.statPoints - 1); // a harsh starting sea gives a few extra
   assert.equal(spendStatPoint(spent, "strength").player.stats.strength, spent.player.stats.strength, "no points left");
   // Beating a stronger foe teaches more than beating a weaker one.
   const win = (power) => {
@@ -2292,8 +2292,8 @@ test("training several Hakis together: all grow, each slower; body training turn
   const ready = trainHakiDays(s, ["armament", "observation"], daysToTrial(s, ["armament", "observation"])).state;
   assert.ok(ready.hakiTrial, "a trial opens");
   assert.throws(() => trainHakiDays(s, [], 3), /Pick a Haki/);
-  // Body training: XP by the day, levels up.
-  const b = trainBody(s, 12);
+  // Body training: XP by the day, levels up (in the New World, so the training ceiling doesn't stop it).
+  const b = trainBody({ ...s, location: "wano" }, 12);
   assert.equal(b.state.day, s.day + 12);
   assert.ok(b.state.player.level > s.player.level || b.state.player.xp > s.player.xp);
   assert.match(b.summary, /\+\d+ XP/);

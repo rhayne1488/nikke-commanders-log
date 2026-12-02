@@ -175,10 +175,18 @@ export function addHakiXp(s, k, xp) {
 }
 
 // Adds XP and levels up as needed (+10 max HP and one stat point per level). Mutates s.
+// Danger pays: XP grows with how dangerous the current sea is (East Blue ×1, Paradise ×1.25, New World ×1.6).
+export const dangerXp = (s) => 1 + Math.max(0, seaFoes(s.location)[1] - 20) / 100;
+// Starting somewhere harsher than the Blues gives stat points to survive it (Paradise +2, New World +4).
+export const hardStartPoints = (loc) => Math.max(0, Math.round((seaFoes(loc)[1] - 25) / 14));
+// Training only takes you a little past the toughest fighters around (or as far as your strongest crewmate);
+// past that you have to fight stronger foes or sail to a harsher sea.
+export const trainingCeiling = (s) => Math.max(seaFoes(s.location)[1] + 10, ...s.crew.map((m) => m.power ?? 0));
+
 export function gainXp(s, amount) {
   const p = s.player;
   if (amount <= 0 || p.level >= MAX_LEVEL) return 0;
-  p.xp += Math.round(amount * difficultyOf(s).xp);
+  p.xp += Math.round(amount * difficultyOf(s).xp * dangerXp(s));
   let gained = 0;
   while (p.level < MAX_LEVEL && p.xp >= xpToNext(p.level)) {
     p.xp -= xpToNext(p.level);
@@ -298,6 +306,7 @@ export function newGame(form) {
   });
   // The background's head start.
   const p = s.player;
+  p.statPoints += hardStartPoints(s.location);
   p.berries += bg.berries || 0;
   p.bounty = bg.bounty || 0;
   p.items.push(...(bg.items || []));
@@ -2279,13 +2288,19 @@ export function daysToTrial(state, keys) {
 export const bodyDailyXp = (state) => 8 * state.player.level * (state.crew.some((m) => (m.power ?? 0) > powerOf(state.player)) ? 1.5 : 1);
 export function trainBody(state, days) {
   if (state.player.level >= MAX_LEVEL) throw new Error("You're at the highest level.");
+  if (powerOf(state.player) >= trainingCeiling(state)) throw new Error(`Nobody around here can push you further (power ${trainingCeiling(state)}). Fight stronger foes or sail to a harsher sea.`);
   const n = clamp(Math.round(num(days)), 1, 30);
   const s = structuredClone(state);
-  const xp = Math.round(n * bodyDailyXp(state));
-  s.day += n;
   const before = s.player.level;
-  const levels = gainXp(s, xp);
-  return { state: s, summary: `[BODY TRAINING — resolved by the game] I trained my body for ${n} days: +${xp} XP${levels ? `; I reached level ${s.player.level} (from ${before})` : ""}. Narrate the training briefly; don't advance days (the game already did).` };
+  let xp = 0, levels = 0, d = 0;
+  // Day by day, so training stops once you outgrow this place.
+  for (; d < n && powerOf(s.player) < trainingCeiling(s) && s.player.level < MAX_LEVEL; d++) {
+    const today = Math.round(bodyDailyXp(s));
+    xp += today;
+    levels += gainXp(s, today);
+  }
+  s.day += d;
+  return { state: s, summary: `[BODY TRAINING — resolved by the game] I trained my body for ${d} days: +${xp} XP${levels ? `; I reached level ${s.player.level} (from ${before})` : ""}${d < n ? `; after that nobody around here could push me further (power ${trainingCeiling(s)}), so I stopped` : ""}. Narrate the training briefly; don't advance days (the game already did).` };
 }
 
 // A training day with the whole crew: everyone who can trains, morale rises, and you sharpen your
