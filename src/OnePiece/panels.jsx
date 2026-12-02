@@ -5,7 +5,7 @@ import { sideChat } from "./engine.js";
 import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, intentText, knownTechniques } from "./combat.js";
-import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, assignRole, buyItem, dissolveUnit, hakiCap, setFleetUnit, trainAllCrew, trainHakiDays, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -263,8 +263,8 @@ export function CrewShip({ state, setState, act, busy, people }) {
               {state.fates[n]?.day ? <small className="op-muted"> · held since Day {state.fates[n].day}</small> : null}
               <div className="op-row op-wrap">
                 <button className="op-mini" disabled={busy} onClick={() => act(`I interrogate my captive ${n}.`)}>Interrogate</button>
-                <button className="op-mini" disabled={busy} onClick={() => act(`I ransom my captive ${n}.`)}>Ransom</button>
-                <button className="op-mini" disabled={busy} onClick={() => act(`I set my captive ${n} free.`)}>Set Free</button>
+                <button className="op-mini op-num" disabled={busy} title="Settled by the game: they go free and you're paid" onClick={() => { const r = ransomCaptive(state, n); act(`[RANSOM — resolved by the game: ${n} is released and I was paid ฿${r.amount.toLocaleString()}; use berries_change 0 for it] I ransom my captive ${n}. Narrate the exchange: who pays and how.`, r.state); }}>Ransom ฿{ransomFor(state, n).toLocaleString()}</button>
+                <button className="op-mini" disabled={busy} onClick={() => act(`[RELEASE — resolved by the game: ${n} is free] I set my captive ${n} free. Narrate it.`, freeCaptive(state, n))}>Set Free</button>
                 <button className="op-mini" disabled={busy} onClick={() => act(`I try to win my captive ${n} over to my side.`)}>Win Over</button>
                 <button className="op-mini op-danger" disabled={busy} onClick={() => window.confirm(`Execute ${n}? There's no undoing a death.`) && act(`[EXECUTION — resolved by the game: ${n} is dead] I execute my captive ${n}. Narrate it true to the moment, and how the world reacts.`, (s) => executeCaptive(s, n))}>Execute</button>
               </div>

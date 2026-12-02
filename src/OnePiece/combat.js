@@ -87,6 +87,14 @@ export const duelChance = (mine, theirs) => clamp(Math.round(50 + (mine - theirs
 
 // Starts a fight. The chosen battle preparation is rolled first: d20 + stat modifier + half level
 // against 10 + foe power / 8. It helps on success and hurts on failure; the foe's power never changes.
+// Allies who can fight with you: on this island (or in the scene), not your crew, not on the other side, alive and free.
+export function alliesHere(state, foes = []) {
+  return (state.allies || []).filter((n) => !foes.includes(n) && !state.crew.some((m) => m.name === n)
+    && !["dead", "dying", "captured"].includes(state.fates?.[n]?.status) && !["deceased", "captured"].includes(state.whereabouts?.[n])
+    && (state.present.includes(n) || (() => { const c = findCharacter(n, state.era); return c && (state.whereabouts?.[n] || c.loc) === state.location; })()))
+    .map((n) => ({ name: n, power: findCharacter(n, state.era)?.power ?? 30, ally: true }));
+}
+
 export function startCombat(state, { name, power, others = [], duels = {} }, tacticId = "headon", rng = Math.random) {
   const s = structuredClone(state);
   const pw = clamp(Math.round(Number(power) || 20), 1, 100);
@@ -99,17 +107,19 @@ export function startCombat(state, { name, power, others = [], duels = {} }, tac
   // Several foes: crewmates you sent duel theirs first (dice on the power gap); everyone else waits
   // their turn in your fight and gets hits in meanwhile.
   const dueling = new Set();
+  const allies = alliesHere(s, [name, ...others.map((o) => o.name)]);
   c.duels = []; c.queue = []; c.downed = [];
   for (const o of others) {
     const op = { name: o.name, power: clamp(Math.round(Number(o.power) || 20), 1, 100) };
     if (!op.name || op.name === name) continue;
-    const m = s.crew.find((x) => x.name === duels[op.name] && !isAway(s, x.name) && !dueling.has(x.name));
+    // A crewmate or an ally on the island can take the duel.
+    const m = s.crew.find((x) => x.name === duels[op.name] && !isAway(s, x.name) && !dueling.has(x.name)) || allies.find((a) => a.name === duels[op.name] && !dueling.has(a.name));
     if (!m) { c.queue.push(op); continue; }
     dueling.add(m.name);
-    const chance = duelChance((m.power ?? 20) + Math.round(gearBonus(m, s.hone).dmg * 20), op.power);
+    const chance = duelChance((m.power ?? 20) + (m.ally ? 0 : Math.round(gearBonus(m, s.hone).dmg * 20)), op.power);
     const won = rng() * 100 < chance;
-    c.duels.push({ crew: m.name, foe: op.name, power: op.power, chance, won });
-    m.morale = clamp(m.morale + (won ? 5 : -10), 0, 100);
+    c.duels.push({ crew: m.name, foe: op.name, power: op.power, chance, won, ...(m.ally ? { ally: true } : {}) });
+    if (!m.ally) m.morale = clamp(m.morale + (won ? 5 : -10), 0, 100);
     c.log.push(won ? `${m.name} takes on ${op.name} (${chance}% odds) — and wins!` : `${m.name} takes on ${op.name} (${chance}% odds) — and is beaten! ${op.name} joins the fight against you.`);
     if (!won) c.queue.push(op);
   }
@@ -117,9 +127,9 @@ export function startCombat(state, { name, power, others = [], duels = {} }, tac
   // Your two strongest crewmates (not off dueling) fight alongside you.
   const crewFighters = s.crew.filter((m) => !isAway(s, m.name) && !dueling.has(m.name) && s.fates[m.name]?.status !== "dying").map((m) => ({ name: m.name, power: m.power ?? findCharacter(m.name, s.era)?.power ?? 20, haki: m.haki || {}, style: m.style || "", gearDmg: gearBonus(m, s.hone).dmg }))
     .sort((a, b) => b.power - a.power).slice(0, 2);
-  // Allies standing in the scene fight beside you too.
-  const allyFighters = s.allies.filter((n) => s.present.includes(n) && n !== name && !others.some((o) => o.name === n) && !s.crew.some((m) => m.name === n))
-    .map((n) => { const a = findCharacter(n, s.era); return { name: n, power: a?.power ?? 30, haki: { armament: (a?.power ?? 0) >= 60 ? 3 : 0 }, style: "", ally: true }; }).slice(0, 1);
+  // Allies on the island who aren't off duelling fight beside you too (the two strongest).
+  const allyFighters = allies.filter((a) => !dueling.has(a.name)).sort((a, b) => b.power - a.power).slice(0, 2)
+    .map((a) => ({ ...a, haki: { armament: a.power >= 60 ? 3 : 0 }, style: "" }));
   // A fleet unit on escort duty sends its fighters too.
   const escort = (s.fleet || []).filter((u) => u.order === "escort").sort((a, b) => b.power - a.power)[0];
   const escortFighters = escort ? [{ name: `${escort.name} (${escort.leader})`, power: escort.power, haki: {}, style: "" }] : [];
@@ -495,7 +505,7 @@ export function combatSummary(state) {
   const outcome = c.died ? `I was KILLED by ${c.opponent} — narrate my death and set game_over true`
     : { won: `I defeated ${c.opponent}`, lost: `I was defeated by ${c.opponent}`, fled: `I escaped from ${c.opponent}` }[c.over] || `The fight with ${c.opponent} was interrupted`;
   const used = Object.keys(c.used || {});
-  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.award?.bounty ? ` The game already raised my bounty by ${c.award.bounty.toLocaleString()} for this win — don't add more for it.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dying: `${c.opponent} is MORTALLY WOUNDED and will die within a day unless a doctor saves them — don't decide it in the narration, the game does${c.fate.reward ? `; I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""}${c.fate?.loot ? ` I took their ${c.fate.loot} as a spoil of war — they no longer have it.` : ""} ${c.downed?.length > 1 ? ` In all I beat ${c.downed.map((d) => d.name).join(", ")} one after another.` : ""}${c.queue?.length ? ` Still standing on their side: ${c.queue.map((q) => q.name).join(", ")}.` : ""}${c.duels?.length ? ` My crewmates fought their own duels: ${c.duels.map((d) => `${d.crew} ${d.won ? "beat" : "lost to"} ${d.foe}`).join("; ")}.` : ""}${c.fateAll?.length > 1 ? ` Fates: ${c.fateAll.map((f) => `${f.name} ${f.status}`).join(", ")}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
+  return `[FIGHT RESULT — already resolved with dice; my HP is already applied, so use hp_change 0] ${outcome} after ${c.round - 1} rounds. ${c.opponent} ended at ${c.oppHp}/${c.oppMaxHp} HP.${c.tactic ? ` Battle plan: ${c.tactic}.` : ""}${used.length ? ` Techniques I used: ${used.join(", ")}.` : ""}${c.ally ? ` ${c.ally.name} fought on the flank.` : ""}${c.squad?.length ? ` My crewmates ${c.squad.map((m) => `${m.name}${m.hp === 0 ? " (knocked out)" : ""}`).join(" and ")} fought beside me.` : ""}${c.award?.bounty ? ` The game already raised my bounty by ${c.award.bounty.toLocaleString()} for this win — don't add more for it.` : ""}${c.seats?.length ? ` By defeating them I TOOK THEIR SEAT as ${c.seats.map((x) => ({ emperor: "one of the Four Emperors", admiral: "an Admiral", fleetAdmiral: "Fleet Admiral" }[x])).join(" and ")} — the whole world reacts.` : ""}${c.phases ? ` ${c.opponent} rose again ${c.phase - 1} time(s) during the fight.` : ""}${c.fate ? ` Afterward I chose to ${FATES.find((f) => f.id === c.fate.choice)?.label.toLowerCase()} (${c.fate.chance}% chance): ${{ "knocked out": `${c.opponent} is knocked out and will wake up later`, captured: `${c.opponent} is now my captive${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dead: `${c.opponent} is DEAD — permanently${c.fate.reward ? ` and I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, dying: `${c.opponent} is MORTALLY WOUNDED and will die within a day unless a doctor saves them — don't decide it in the narration, the game does${c.fate.reward ? `; I collected their ${c.fate.reward.toLocaleString()} berry bounty` : ""}`, escaped: `${c.opponent} broke free and escaped, swearing revenge` }[c.fate.status]}.` : ""}${c.fate?.loot ? ` I took their ${c.fate.loot} as a spoil of war — they no longer have it.` : ""} ${c.downed?.length > 1 ? ` In all I beat ${c.downed.map((d) => d.name).join(", ")} one after another.` : ""}${c.queue?.length ? ` Still standing on their side: ${c.queue.map((q) => q.name).join(", ")}.` : ""}${c.duels?.length ? ` My side fought their own duels: ${c.duels.map((d) => `${d.crew}${d.ally ? " (my ally)" : ""} ${d.won ? "beat" : "lost to"} ${d.foe}`).join("; ")}.` : ""}${c.fateAll?.length > 1 ? ` Fates: ${c.fateAll.map((f) => `${f.name} ${f.status}`).join(", ")}.` : ""} Narrate the aftermath and its consequences (deeds, relationships, bounty, how onlookers react).`;
 }
 
 // ── Haki trials: a fight against someone stronger; winning raises the Haki level. ──

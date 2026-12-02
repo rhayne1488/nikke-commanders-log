@@ -632,9 +632,16 @@ export function applyResult(state, result, actionText) {
     const from = c ? whereOf(s, c) : null;
     if (!name || !(LOCATIONS[loc] || loc === "unknown" || loc === "deceased")) continue;
     // A captive the story moves (ransomed, released, handed over, escaped) is out of your hands.
-    if (captives(s).includes(name)) s.fates[name] = { ...s.fates[name], status: "released", day: s.day };
+    if (captives(s).includes(name)) release(s, name);
     if (LOCATIONS[loc] && LOCATIONS[from] && from !== loc) sendOnTheWay(s, name, from, loc);
     else s.whereabouts[name] = loc;
+  }
+  // Captives the story lets go, and any captive the player's own words ransom, free or hand over.
+  for (const raw of strList(result.captives_released)) { const n = canonName(raw, s.era); if (captives(s).includes(n)) release(s, n); }
+  const said = String(actionText || "");
+  if (/\b(ransom|releas|free|let .{0,30}\bgo\b|hand(ed|ing)? .{0,30}\bover|trade|exchang)/i.test(said)) {
+    const named = new Set(castIn(said, rosterFor(s.era)));
+    for (const n of captives(s)) if (named.has(n) || said.includes(n)) release(s, n);
   }
   for (const raw of strList(result.character_deaths)) {
     const name = canonName(raw, s.era);
@@ -837,6 +844,22 @@ export const executeCaptive = (state, name) => reincarnateFruit({
   fates: { ...state.fates, [name]: { ...state.fates?.[name], status: "dead", day: state.day, by: "execution" } },
   whereabouts: { ...state.whereabouts, [name]: "deceased" },
 }, { name });
+
+// Let a captive go (ransomed, freed, handed over): no longer held, back where the story puts them. Mutates s.
+function release(s, name) {
+  s.fates[name] = { ...s.fates[name], status: "released", day: s.day };
+  if (s.whereabouts[name] === "captured") delete s.whereabouts[name];
+}
+// What a captive fetches: half their bounty, or by strength for those with none (Marines, nobles).
+export const ransomFor = (state, name) => { const c = findCharacter(name, state.era); return Math.max(Math.round((c?.bounty || 0) / 2), (c?.power ?? 20) * 1000000); };
+// Ransom and release are settled by the game (the story only narrates them), so they always take.
+export function ransomCaptive(state, name) {
+  const s = structuredClone(state), amount = ransomFor(state, name);
+  release(s, name);
+  s.player.berries += amount;
+  return { state: s, amount };
+}
+export function freeCaptive(state, name) { const s = structuredClone(state); release(s, name); return s; }
 
 export const isWorldGov = (state) => WG_SIDE.has(state.allegiance.faction);
 

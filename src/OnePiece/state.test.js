@@ -2173,3 +2173,35 @@ test("portrait kit: nonbinary characters choose their face, which sets their hai
   assert.deepEqual(cleanLook({ body: "female" }), { body: "female" });
   assert.equal(cleanLook({ body: "robot" }), undefined);
 });
+
+test("captives: ransom pays and releases; freeing releases; typed ransoms and the AI's releases take too", async () => {
+  const { captives, ransomCaptive, freeCaptive, ransomFor } = await import("./state.js");
+  const s = { ...newGame(randomCharacter()), fates: { Borsalino: { status: "captured", day: 3 }, Crocodile: { status: "captured", day: 3 } }, whereabouts: { Borsalino: "captured", Crocodile: "captured" } };
+  const { state: r, amount } = ransomCaptive(s, "Borsalino");
+  assert.equal(amount, ransomFor(s, "Borsalino"));
+  assert.ok(amount > 0);
+  assert.equal(r.player.berries, s.player.berries + amount);
+  assert.deepEqual(captives(r), ["Crocodile"]);
+  assert.notEqual(r.whereabouts.Borsalino, "captured", "back where the story puts them");
+  assert.deepEqual(captives(freeCaptive(s, "Crocodile")), ["Borsalino"]);
+  // Typed in the box, with the AI forgetting to say so: still released.
+  const typed = applyResult(s, { narration: "The Marines hand over the chest of gold.", berries_change: 50000000 }, "I ransom Borsalino back to the World Government.");
+  assert.deepEqual(captives(typed), ["Crocodile"]);
+  // Released by the story, by name.
+  assert.deepEqual(captives(applyResult(s, { narration: "x", captives_released: ["Crocodile", "Nobody"] }, "a")), ["Borsalino"]);
+  // Talking about a captive without letting them go keeps them.
+  assert.equal(captives(applyResult(s, { narration: "x" }, "I interrogate Crocodile.")).length, 2);
+});
+
+test("allies on the island fight beside you and can take duels", async () => {
+  const { startCombat, alliesHere } = await import("./combat.js");
+  const s = { ...newGame(randomCharacter()), location: "dressrosa", allies: ["Monkey D. Luffy", "Nobody Real"], present: ["Monkey D. Luffy"], whereabouts: { "Monkey D. Luffy": "dressrosa" } };
+  assert.deepEqual(alliesHere(s, ["Doflamingo"]).map((a) => a.name), ["Monkey D. Luffy"]);
+  const fight = startCombat(s, { name: "Donquixote Doflamingo", power: 80 }, "headon", () => 0.5).combat;
+  assert.ok(fight.squad.some((m) => m.name === "Monkey D. Luffy" && m.ally), "fights beside you");
+  const duel = startCombat(s, { name: "Donquixote Doflamingo", power: 80, others: [{ name: "Trebol", power: 60 }], duels: { Trebol: "Monkey D. Luffy" } }, "headon", () => 0.01).combat;
+  assert.deepEqual(duel.duels.map((d) => [d.crew, d.foe, d.ally]), [["Monkey D. Luffy", "Trebol", true]]);
+  assert.ok(!duel.squad.some((m) => m.name === "Monkey D. Luffy"), "busy with the duel");
+  const away = { ...s, present: [], whereabouts: { "Monkey D. Luffy": "wano" } };
+  assert.deepEqual(alliesHere(away, []), [], "allies elsewhere can't help");
+});
