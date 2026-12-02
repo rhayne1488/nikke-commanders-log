@@ -3,6 +3,7 @@
 import { CHARACTERS } from "./data/characters.js";
 import { ERA_CHANGES } from "./data/eras.js";
 import { cleanLook } from "./sprites.js";
+import { fruitTier } from "./data/fruitPassives.js";
 import { castIn, speakersIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, LEGACY_PERKS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
@@ -1311,6 +1312,98 @@ export const itemDef = (name) => {
 const crewNameOk = (v) => typeof v === "string" && !!v.trim() && !/^(none|n\/?a|null|undefined|unnamed|no name|not yet named|string|unknown|-+)$/i.test(v.trim());
 export const gearDef = (id) => SHOP.find((x) => x.id === id) || Object.values(LOOT).find((x) => x.id === id) || null;
 export const sellPrice = (name) => { const d = itemDef(name); return d ? d.value || Math.round(d.cost / 2) : 0; };
+
+// ── Devil Fruit auctions on the underworld market. In canon a fruit sells for at least ฿100M; the tier sets the rest.
+export const FRUIT_PRICE = { "S+": 3e9, S: 1.2e9, A: 500e6, B: 250e6, C: 150e6, D: 100e6, F: 100e6 };
+export const fruitPrice = (fruit) => FRUIT_PRICE[fruitTier(fruit)] || FRUIT_PRICE.C;
+const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "F"];
+const M = (n) => Math.round(n / 1e6) * 1e6;
+// Who bids: the canon fruit collectors (see FRUIT_MOTIVES), while their boss is alive and free in this era:
+// [bidder, boss, how much they value fruits, the weakest tier they bother with]. CP0 only bids on dangerous fruits.
+const FRUIT_BIDDERS = [
+  ["the Blackbeard Pirates", "Marshall D. Teach", 1.3, "A"],
+  ["the Big Mom Pirates", "Charlotte Linlin", 1.1, "C"],
+  ["the Beasts Pirates", "Kaido", 1, "C"],
+  ["the Donquixote Family", "Donquixote Doflamingo", 0.85, "D"], // brokers: they buy to sell on
+  ["Caesar Clown", "Caesar Clown", 0.8, "F"],
+  ["Germa 66", "Vinsmoke Judge", 0.8, "B"],
+  ["CP0 (World Government)", null, 1.2, "A"],
+];
+const inBusiness = (s, boss) => !!findCharacter(boss, s.era) && !["dead", "dying", "captured"].includes(s.fates?.[boss]?.status) && !s.crew.some((m) => m.name === boss);
+// The bidders for a fruit, each with the most they'll pay.
+export function fruitBidders(s, fruit, rng = Math.random) {
+  const tier = fruitTier(fruit) || "C";
+  return FRUIT_BIDDERS.filter(([, boss, , min]) => TIER_ORDER.indexOf(tier) <= TIER_ORDER.indexOf(min) && (!boss || inBusiness(s, boss)))
+    .map(([who, , want]) => ({ who, max: M(fruitPrice(fruit) * want * (0.75 + rng() * 0.5)) }));
+}
+const fmtB = (n) => `฿${n.toLocaleString()}`;
+// Selling: the bidders outbid each other and the highest bid wins (a private collector pays 60% if nobody comes).
+export function auctionFruit(state, item, rng = Math.random) {
+  if (!canShop(state)) throw new Error("There's no market here to hold an auction.");
+  const i = state.player.items.indexOf(item);
+  if (i < 0 || !item.startsWith("Devil Fruit: ")) throw new Error("You don't have that fruit.");
+  const fruit = item.slice("Devil Fruit: ".length);
+  const bids = fruitBidders(state, fruit, rng).sort((a, b) => a.max - b.max);
+  const top = bids.at(-1) || { who: "a private collector", max: M(fruitPrice(fruit) * 0.6) };
+  const s = structuredClone(state);
+  s.player.items.splice(i, 1);
+  s.player.berries += top.max;
+  const lines = bids.length ? bids.map((b) => `${b.who} bid ${fmtB(b.max)}`).join(", ") : "None of the fruit hunters came";
+  return { state: s, bids, winner: top, summary: `[FRUIT AUCTION — resolved by the game] I auctioned the ${fruit}. ${lines}. ${top.who} won it for ${fmtB(top.max)}, already paid to me; the fruit is theirs now. Narrate the auction and who walks away with it.` };
+}
+// Buying: one fruit comes up each week at any market. One the Donquixote Family hunted down to sell opens 50%
+// higher: they're the underworld's brokers.
+export function fruitOnSale(s) {
+  const week = Math.floor((s.day || 1) / 7);
+  if (s.fruitAuctionWeek === week) return null; // this week's is gone
+  const taken = new Set([s.player.fruit, ...(s.player.extraFruits || []), ...s.player.items.map(fruitId), ...(s.fruitRumors || []).map((r) => r.fruit)]);
+  const pool = RANDOM_FRUITS.filter((f) => !taken.has(f));
+  if (!pool.length) return null;
+  const n = [...`${s.player.name}-${week}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7) >>> 0;
+  const fruit = pool[n % pool.length];
+  const broker = inBusiness(s, "Donquixote Doflamingo") && !(s.beatenFoes || []).includes("Donquixote Doflamingo") && n % 2 === 0;
+  return { week, fruit, tier: fruitTier(fruit) || "C", seller: broker ? "the Donquixote Family" : "a pirate crew that got lucky", price: M(fruitPrice(fruit) * (broker ? 1.5 : 1)), step: M(fruitPrice(fruit) * 0.1) };
+}
+export function startFruitAuction(state, rng = Math.random) {
+  const offer = fruitOnSale(state);
+  if (!offer || !canShop(state)) throw new Error("No Devil Fruit is up for auction here right now.");
+  const s = structuredClone(state);
+  // A broker selling the fruit doesn't bid on it.
+  const rivals = fruitBidders(s, offer.fruit, rng).filter((r) => r.who !== offer.seller);
+  s.auction = { ...offer, leader: null, rivals, log: [`${offer.seller[0].toUpperCase()}${offer.seller.slice(1)} opens the bidding on the ${offer.fruit} (${offer.tier} tier) at ${fmtB(offer.price)}.${rivals.length ? ` Bidding against you: ${rivals.map((r) => r.who).join(", ")}.` : ""}`] };
+  return s;
+}
+// You bid (the opening price, or one step over the leader); the rival willing to pay most answers, until
+// nobody tops you and the fruit is yours.
+export function bidFruit(state) {
+  const a = state.auction;
+  if (!a || a.done) return state;
+  const bid = a.leader ? a.price + a.step : a.price;
+  if (state.player.berries < bid) throw new Error(`You need ${fmtB(bid)} to bid.`);
+  const s = structuredClone(state);
+  const au = s.auction;
+  au.price = bid; au.leader = "you";
+  au.log.push(`You bid ${fmtB(bid)}.`);
+  for (const r of au.rivals) if (!r.out && r.max < bid + au.step) { r.out = true; au.log.push(`${r.who} drop out.`); }
+  const rival = au.rivals.filter((r) => !r.out).sort((x, y) => y.max - x.max)[0];
+  if (rival) {
+    au.price = bid + au.step; au.leader = rival.who;
+    au.log.push(`${rival.who} raise it to ${fmtB(au.price)}.`);
+  } else {
+    s.player.berries -= bid;
+    s.player.items.push(`Devil Fruit: ${au.fruit}`);
+    au.done = true; s.fruitAuctionWeek = au.week;
+    au.log.push(`Nobody tops it — the ${au.fruit} is yours for ${fmtB(bid)}!`);
+  }
+  return s;
+}
+// Leave the auction. If a rival holds the top bid, the fruit goes to them.
+export function leaveFruitAuction(state) {
+  const s = structuredClone(state);
+  if (s.auction && !s.auction.done && s.auction.leader && s.auction.leader !== "you") s.fruitAuctionWeek = s.auction.week;
+  s.auction = null;
+  return s;
+}
 // Uses one consumable outside a fight (heal / crew morale). Returns { state, text }.
 export function useItem(state, name) {
   const d = itemDef(name);

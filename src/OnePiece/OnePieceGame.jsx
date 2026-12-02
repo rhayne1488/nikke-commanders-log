@@ -22,7 +22,7 @@ import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, re
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, useItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -1284,6 +1284,10 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
                               }}>Eat{fruitTier(fruit) && ` (${fruitTier(fruit)} tier)`}</button>
                             )}
                             {sellPrice(i) > 0 && canShop(state) && <button className="op-mini op-num" disabled={off} onClick={() => setState(sellItem(state, i))}>Sell {berries(sellPrice(i))}</button>}
+                            {fruit && canShop(state) && <button className="op-mini" disabled={off} title={`Fruit hunters bid against each other; about ${berries(fruitPrice(fruit))} for a fruit of this tier`} onClick={() => {
+                              if (!window.confirm(`Put the ${fruit} up for auction? The highest bidder gets it.`)) return;
+                              stage(`Auction the ${fruit}`, (s) => { const r = auctionFruit(s, i); return { state: r.state, summary: r.summary }; });
+                            }}>Auction</button>}
                             <button className="op-mini op-drop" disabled={off} aria-label={`Throw away one ${fruit || i}`} title="Throw away one" onClick={() => window.confirm(`Throw away one ${fruit || i}?`) && setState(dropItem(state, i))}>✕</button>
                           </div>
                         </div>

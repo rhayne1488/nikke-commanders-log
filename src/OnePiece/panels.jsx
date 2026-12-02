@@ -7,7 +7,7 @@ import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
-import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, masterCost, bestMentor, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -598,8 +598,37 @@ export function CrewShip({ state, setState, act, busy, people }) {
         )) : <p className="op-muted">No market here — nobody runs this place.</p>}
         <p className="op-error" aria-live="polite">{msg}</p>
       </div>
+      {canShop(state) && <FruitAuction state={state} setState={setState} />}
       </>}
     </>
+  );
+}
+
+// This week's Devil Fruit auction: rivals outbid each other until nobody tops the last bid.
+function FruitAuction({ state, setState }) {
+  const [err, setErr] = useState("");
+  const a = state.auction;
+  const offer = a || fruitOnSale(state);
+  const next = a && !a.done ? (a.leader ? a.price + a.step : a.price) : 0;
+  const run = (fn) => { try { setState(fn(state)); setErr(""); } catch (e) { setErr(e.message); } };
+  return (
+    <div className="op-card">
+      <h4>Devil Fruit Auction</h4>
+      {!offer ? <p className="op-muted"><small>This week's fruit is gone. A new one comes up next week.</small></p> : !a ? <>
+        <p><b>{offer.fruit}</b> <span className="op-tier">{offer.tier} tier</span></p>
+        <p className="op-muted"><small>Sold by {offer.seller}. Bidding opens at {berries(offer.price)}{offer.seller.includes("Donquixote") ? " — brokered fruits cost more" : ""}.</small></p>
+        <button className="op-primary" onClick={() => run(startFruitAuction)}>Join the auction</button>
+      </> : <>
+        <p><b>{a.fruit}</b> <span className="op-tier">{a.tier} tier</span> · top bid {berries(a.price)}{a.leader && ` (${a.leader === "you" ? "you" : a.leader})`}</p>
+        <ol className="op-log" aria-live="polite">{a.log.slice(-6).map((l, i) => <li key={i}><small>{l}</small></li>)}</ol>
+        <div className="op-row op-wrap">
+          {!a.done && <button className="op-primary op-num" disabled={state.player.berries < next} onClick={() => run(bidFruit)}>Bid {berries(next)}</button>}
+          <button className="op-mini" onClick={() => run(leaveFruitAuction)}>{a.done ? "Done" : a.leader && a.leader !== "you" ? `Let ${a.leader} have it` : "Leave"}</button>
+        </div>
+        {!a.done && state.player.berries < next && <p className="op-muted"><small>You can't afford the next bid ({berries(state.player.berries)} on hand).</small></p>}
+      </>}
+      {err && <p className="op-error">{err}</p>}
+    </div>
   );
 }
 
