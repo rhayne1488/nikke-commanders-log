@@ -941,7 +941,7 @@ export function SoundSettings({ onClose }) {
       <div className="op-modal-body op-sound">
         <h2 id="op-sound-title">Sound</h2>
         <label className="op-row">Music <input type="range" min="0" max="1" step="0.05" value={set.music} onChange={(e) => change("music", e.target.value)} /></label>
-        <button className="op-mini" onClick={() => setErr(nextSong() ? "" : "No songs for this moment yet — add some below.")}>⏭ Next song</button>
+        <button className="op-mini" onClick={() => setErr(nextSong() ? "" : "No songs for this moment yet — add some below.")}><Sym name="nextsong" /> Next song</button>
         <label className="op-row">Effects <input type="range" min="0" max="1" step="0.05" value={set.sfx} onChange={(e) => change("sfx", e.target.value)} onPointerUp={() => sfx("crit")} /></label>
         <h3>Music</h3>
         <p className="op-muted"><small>One Piece's soundtrack is copyrighted, so the game can't include it. Add your own audio files for each moment (several at once is fine): they stay on this device and play one after another.</small></p>

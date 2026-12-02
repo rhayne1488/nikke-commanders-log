@@ -19,6 +19,8 @@ const GLYPHS = {
   berry: <><path d="M6 4v8M6 4h3a2 2 0 0 1 0 4H6h3.5a2 2 0 0 1 0 4H6" /><path d="M7.5 2.5v11" /></>,
   cross: <path d="M6.5 2.5h3v4h4v3h-4v4h-3v-4h-4v-3h4z" />,
   smoke: <path d="M4 12.5a2.5 2.5 0 0 1 0-5 3.2 3.2 0 0 1 6-1.4 2.5 2.5 0 0 1 2.6 6.4z" />,
+  // A music note with a chevron: next song.
+  nextsong: <><path d="M4.5 12V3.8l5.5-1.3V10" /><circle className="f" cx="3.2" cy="12.2" r="1.5" /><circle className="f" cx="8.7" cy="10.4" r="1.5" /><path d="M12 5.5l2.3 2.5-2.3 2.5" /></>,
 };
 
 export function Sym({ name, title }) {

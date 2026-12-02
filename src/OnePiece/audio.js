@@ -18,7 +18,7 @@ export function soundSettings() {
 }
 export function saveSoundSettings(s) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode: settings last this session */ }
-  if (audio) audio.volume = s.music;
+  if (audio) { clearInterval(audio.fading); audio.volume = s.music; }
 }
 
 // ── Music files (IndexedDB: localStorage is too small for audio) ──
@@ -43,27 +43,41 @@ export const addTracks = async (id, files) => { const list = [...(await loadTrac
 export const removeTrack = async (id, i) => { const list = (await loadTracks(id)).filter((_, k) => k !== i); await run("readwrite", (st) => (list.length ? st.put(list, id) : st.delete(id))); };
 export const trackNames = async () => Object.fromEntries(await Promise.all(MUSIC_SLOTS.map(async (m) => [m.id, (await loadTracks(m.id)).map((f) => f.name)])));
 
-// ── Music player: the current situation's songs, one after another, starting at a random one ──
+// ── Music player: the current situation's songs, one after another, starting at a random one.
+// Every change crossfades: the old song fades out while the new one fades in. ──
+const FADE_S = 1.5;
 let audio = null, current = "", url = "", list = [], at = 0;
+function fade(el, to, done) {
+  const from = el.volume, t0 = performance.now();
+  clearInterval(el.fading);
+  el.fading = setInterval(() => { // an interval, not animation frames: it keeps going in a background tab
+    const k = Math.min(1, (performance.now() - t0) / (FADE_S * 1000));
+    el.volume = from + (to - from) * k;
+    if (k >= 1) { clearInterval(el.fading); done?.(); }
+  }, 50);
+}
 function startTrack() {
-  if (url) URL.revokeObjectURL(url);
+  const old = audio, oldUrl = url;
+  if (old) fade(old, 0, () => { old.pause(); if (oldUrl) URL.revokeObjectURL(oldUrl); });
+  audio = null;
   url = "";
   if (!list.length) return;
   url = URL.createObjectURL(list[at % list.length]);
-  audio.loop = list.length === 1;
-  audio.src = url;
-  audio.volume = soundSettings().music;
-  const mine = url;
+  const el = new Audio(url);
+  audio = el;
+  el.loop = list.length === 1;
+  el.volume = 0;
+  // Start fading into the next song just before this one ends.
+  el.ontimeupdate = () => { if (audio === el && !el.loop && el.duration - el.currentTime < FADE_S) { at += 1; startTrack(); } };
+  const start = () => el.play().then(() => fade(el, soundSettings().music));
   // Browsers block sound until the player touches the page: start on the first tap.
-  audio.play().catch(() => window.addEventListener("pointerdown", () => { if (url === mine) audio.play().catch(() => {}); }, { once: true }));
+  start().catch(() => window.addEventListener("pointerdown", () => { if (audio === el) start().catch(() => {}); }, { once: true }));
 }
 export async function playMusic(slot) {
   if (slot === current) return;
   current = slot;
   const files = await loadTracks(slot).catch(() => []);
   if (slot !== current) return; // the situation changed while loading
-  if (!audio) { audio = new Audio(); audio.onended = () => { at += 1; startTrack(); }; }
-  audio.pause();
   list = files;
   at = Math.floor(Math.random() * Math.max(1, files.length));
   startTrack();
@@ -71,7 +85,7 @@ export async function playMusic(slot) {
 export const refreshMusic = () => { const s = current; current = ""; return playMusic(s); };
 // Skip to the next song for this situation. Returns its name, or "" when there's nothing to play.
 export function nextSong() {
-  if (!audio || !list.length) return "";
+  if (!list.length) return "";
   at += 1;
   startTrack();
   return list[at % list.length].name;

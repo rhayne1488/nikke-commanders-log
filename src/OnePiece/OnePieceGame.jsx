@@ -979,7 +979,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
             <h2>{p.name}</h2>
             <div className="op-muted"><small>Lv {p.level} · {RACES.find((r) => r.id === p.race)?.name} {STYLES.find((x) => x.id === p.style)?.name}{p.epithet && ` · “${p.epithet}”`}</small></div>
           </div>
-          <button className="op-mini op-next-song" title="Next song" aria-label="Next song" onClick={() => { if (!nextSong()) onSound(); }}>⏭</button>
+          <button className="op-mini op-next-song" title="Next song" aria-label="Next song" onClick={() => { if (!nextSong()) onSound(); }}><Sym name="nextsong" /></button>
           <details className="op-menu">
             <summary aria-label="Game menu">⋮</summary>
             <div className="op-menu-body">
