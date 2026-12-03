@@ -2435,3 +2435,21 @@ test("fights: crewmates pull their weight — real damage, signature moves with 
   assert.ok(log.some((l) => /Nico Robin unleashes/.test(l)), "a signature move every third round");
   assert.ok(log.some((l) => /Chopper patches you up/.test(l)) && c.player.hp > hp - 40, "the doctor heals");
 });
+
+test("dying foes: you can ignore the prompt (they still die at day's end) or end them now, catching their fruit", async () => {
+  const { ignoreDying, endDying, dyingList } = await import("./state.js");
+  const s = newGame({ ...randomCharacter(), era: "present", fruit: "" });
+  s.player.items.push("Apple");
+  s.fates.Crocodile = { status: "dying", day: s.day, until: s.day + 1, killed: true, location: s.location, power: 80 };
+  const quiet = ignoreDying(s, "Crocodile");
+  assert.equal(dyingList(quiet).filter((d) => !d.ignored).length, 0, "the prompt goes away");
+  assert.equal(quiet.fates.Crocodile.status, "dying", "ignoring doesn't kill or save them");
+  const { state: done, summary } = endDying(s, "Crocodile");
+  assert.equal(done.fates.Crocodile.status, "dead");
+  assert.equal(done.whereabouts.Crocodile, "deceased");
+  assert.ok(done.player.items.includes("Devil Fruit: Suna Suna no Mi"), `fruit claimed: ${done.player.items}`);
+  assert.match(summary, /Crocodile/);
+  s.crew.push({ name: "Usopp", role: "Sniper", loyalty: 50, morale: 50 });
+  s.fates.Usopp = { status: "dying", day: s.day, until: s.day + 1 };
+  assert.throws(() => endDying(s, "Usopp"), /crew/);
+});

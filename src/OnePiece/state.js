@@ -2633,21 +2633,37 @@ export const doctorsFor = (s, name) => [
 ];
 // Mutates s: anyone whose day has run out dies.
 export function settleDying(s, notes = []) {
-  for (const d of dyingList(s)) {
-    if (s.day <= d.until) continue;
-    s.fates[d.name] = { ...s.fates[d.name], status: "dead" };
-    s.whereabouts[d.name] = "deceased";
-    s.present = s.present.filter((n) => n !== d.name);
-    const mate = s.crew.find((m) => m.name === d.name);
-    if (mate) { s.crew = s.crew.filter((m) => m !== mate); s.fates[d.name].wasCrew = true; }
-    const canon = findCharacter(d.name, s.era);
-    if (d.killed && canon && FACTIONS[canon.faction]) s.factions[canon.faction] = clamp((s.factions[canon.faction] || 0) - 40, -100, 100);
-    s.deeds.push({ day: s.day, text: mate ? `Lost ${d.name}, who died of their wounds` : `${d.name} died of their wounds`, kind: mate ? "other" : "defeated", targets: [d.name], notoriety: (d.power || 0) >= 70 ? 3 : 2, location: s.location });
-    s.news.push({ day: s.day, text: `${d.name.toUpperCase()} IS DEAD.` });
-    notes.push(`_${d.name} didn't make it — no doctor reached them in time._`);
-    reincarnateFruit(s, d, notes);
-  }
+  for (const d of dyingList(s)) if (s.day > d.until) dies(s, d, notes);
   return s;
+}
+// Mutates s: a dying person dies now (wounds, or finished off), and their fruit may be caught.
+function dies(s, d, notes, finished = false) {
+  s.fates[d.name] = { ...s.fates[d.name], status: "dead" };
+  s.whereabouts[d.name] = "deceased";
+  s.present = s.present.filter((n) => n !== d.name);
+  const mate = s.crew.find((m) => m.name === d.name);
+  if (mate) { s.crew = s.crew.filter((m) => m !== mate); s.fates[d.name].wasCrew = true; }
+  const canon = findCharacter(d.name, s.era);
+  if (d.killed && canon && FACTIONS[canon.faction]) s.factions[canon.faction] = clamp((s.factions[canon.faction] || 0) - 40, -100, 100);
+  s.deeds.push({ day: s.day, text: finished ? `Finished off ${d.name}` : mate ? `Lost ${d.name}, who died of their wounds` : `${d.name} died of their wounds`, kind: mate ? "other" : "defeated", targets: [d.name], notoriety: (d.power || 0) >= 70 ? 3 : 2, location: s.location });
+  s.news.push({ day: s.day, text: `${d.name.toUpperCase()} IS DEAD.` });
+  if (!finished) notes.push(`_${d.name} didn't make it — no doctor reached them in time._`);
+  reincarnateFruit(s, d, notes);
+}
+// Hide a dying person's prompt; nothing else changes (they still die when the day passes).
+export function ignoreDying(state, name) {
+  if (state.fates?.[name]?.status !== "dying") return state;
+  return { ...state, fates: { ...state.fates, [name]: { ...state.fates[name], ignored: true } } };
+}
+// Finish off a dying foe now. A fruit they held is caught by a plain fruit you carry, as at a natural death.
+export function endDying(state, name) {
+  const d = state.fates?.[name];
+  if (d?.status !== "dying") throw new Error(`${name} isn't dying.`);
+  if (state.crew.some((m) => m.name === name)) throw new Error("You won't finish off your own crew.");
+  const s = structuredClone(state);
+  const notes = [];
+  dies(s, { name, ...d }, notes, true);
+  return { state: s, summary: `[RESOLVED by the game] I finished off ${name} as they lay dying; they are dead.${notes.length ? ` ${notes.join(" ")}` : ""} Narrate it briefly and grimly; don't bring them back.` };
 }
 export function saveDying(state, name, doctor) {
   const d = state.fates?.[name];
@@ -2724,7 +2740,7 @@ export const userFruit = (s, name) => {
   const row = CANON_FRUITS.find(([, , owner]) => owner.split(" / ").some((o) => o === name || findCharacter(o, s.era)?.name === name));
   return row?.[0] || (c?.abilities || "").match(/\b[A-Z][a-z]+ [A-Z][a-z]+ no Mi\b/)?.[0] || "";
 };
-const isPlainFruit = (i) => !i.startsWith("Devil Fruit: ") && /\b(fruit|apple|orange|banana|melon|tangerine|peach|pear|grapes?|mango|lemon)s?\b/i.test(i);
+export const isPlainFruit = (i) => !i.startsWith("Devil Fruit: ") && /\b(fruit|apple|orange|banana|melon|tangerine|peach|pear|grapes?|mango|lemon)s?\b/i.test(i);
 export function reincarnateFruit(s, d, notes = []) {
   const fruit = userFruit(s, d.name);
   const held = [s.player.fruit, ...(s.player.extraFruits || [])];

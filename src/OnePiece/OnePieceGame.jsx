@@ -22,7 +22,7 @@ import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, re
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath, sailOrder, sailLeg, legDays, setCourse,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -1246,8 +1246,11 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
             </div>
           </div>
         )}
-        {dyingList(state).map((d) => {
+        {dyingList(state).filter((d) => !d.ignored).map((d) => {
           const docs = doctorsFor(state, d.name);
+          const mate = state.crew.some((m) => m.name === d.name);
+          const fruit = !mate && userFruit(state, d.name);
+          const catchIt = fruit && p.items.some(isPlainFruit);
           return (
             <div key={d.name} className="op-card op-alert" role="alert">
               <b><Sym name="cross" /> {d.name} is dying.</b> <span className="op-muted">{state.day < d.until ? "They'll last until the day ends." : "The day is ending — it's now or never."}</span>
@@ -1257,6 +1260,13 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
                     {doc === "you" ? "Treat them yourself" : `Have ${doc} treat them`}
                   </button>
                 )) : <small className="op-muted">No doctor can reach them: give a crewmate the Doctor role (Crew tab), or let them go.</small>}
+                {!mate && (
+                  <button className="op-danger" disabled={busy || !!state.combat} title={fruit && !catchIt ? `They hold the ${fruit}. Carry a plain fruit to catch it when they die.` : undefined}
+                    onClick={() => window.confirm(`Finish off ${d.name}? They die now.`) && stage(`End ${d.name}`, (s) => endDying(s, d.name))}>
+                    End them{catchIt ? ` (claim the ${fruit})` : ""}
+                  </button>
+                )}
+                <button disabled={busy} onClick={() => setState(ignoreDying(state, d.name))}>{mate ? "Let them go" : "Ignore"}</button>
               </div>
             </div>
           );
