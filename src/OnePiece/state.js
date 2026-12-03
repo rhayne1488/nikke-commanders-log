@@ -959,6 +959,21 @@ export function memoryOf(state, name) {
   };
 }
 
+// A Road Poneglyph is yours to take once you hold its island, or the crew of the one who kept it (Big Mom's
+// treasury comes with the Big Mom Pirates). Settled by the game, so the story can't forget it.
+export const canClaimPoneglyph = (s, id) => {
+  const r = ROAD_PONEGLYPHS.find((x) => x.id === id);
+  return !!r?.loc && !s.poneglyphs[id] && !s.poneglyphRubbings?.[id]
+    && (controlOf(s, r.loc) === "own" || (!!r.keeper && (s.fleet || []).some((u) => u.from === r.keeper)));
+};
+export function claimPoneglyph(state, id) {
+  if (!canClaimPoneglyph(state, id)) return { state, summary: "" };
+  const s = structuredClone(state);
+  const r = ROAD_PONEGLYPHS.find((x) => x.id === id);
+  const read = hasPoneglyphReader(s);
+  if (read) s.poneglyphs[id] = true; else s.poneglyphRubbings[id] = true;
+  return { state: s, summary: `[ROAD PONEGLYPH — resolved by the game: ${r.name} is ${read ? "copied and READ" : "copied as a rubbing nobody aboard can read yet"}; don't list it in poneglyphs_obtained] With ${LOCATIONS[r.loc].name} in my hands, I claim ${r.name} and take a rubbing of it. Narrate it.` };
+}
 export const allPoneglyphs = (state) => Object.values(state.poneglyphs).every(Boolean);
 
 // Where a canon character is now: moves recorded during play override the roster.

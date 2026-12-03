@@ -2725,3 +2725,19 @@ test("a captain's crew is their real crew: no kingdom folk, other crews, spies o
     assert.ok(!crewOf(s, "Neptune").some((o) => o.name === "Hody Jones"), "Hody doesn't fight for Neptune");
   }
 });
+
+test("a beaten Emperor's Road Poneglyph can be claimed once her crew is yours", async () => {
+  const { canClaimPoneglyph, claimPoneglyph } = await import("./state.js");
+  let s = newGame({ ...randomCharacter(), era: "present" });
+  assert.equal(canClaimPoneglyph(s, "wholecake"), false);
+  s.fleet = [{ id: "bm", name: "Big Mom Pirates", from: "Charlotte Linlin", leader: "Charlotte Linlin", size: 500, power: 60, order: "standby" }];
+  assert.equal(canClaimPoneglyph(s, "wholecake"), true);
+  assert.equal(canClaimPoneglyph(s, "onigashima"), false, "Kaido's is still his");
+  s.player.poneglyphReader = false; s.player.voice = false; s.crew = [];
+  const t = claimPoneglyph(s, "wholecake").state;
+  assert.equal(t.poneglyphRubbings.wholecake, true, "no reader: a rubbing");
+  assert.equal(canClaimPoneglyph(t, "wholecake"), false);
+  s.player.poneglyphReader = true;
+  assert.equal(claimPoneglyph(s, "wholecake").state.poneglyphs.wholecake, true);
+  assert.equal(canClaimPoneglyph({ ...s, control: { ...s.control, zou: "own" } }, "zou"), true, "hold the island and it's yours");
+});

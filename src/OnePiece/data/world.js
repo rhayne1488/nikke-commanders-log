@@ -542,8 +542,8 @@ export const SHIP_UPGRADES = [
 // ── Main quest: the Road Poneglyphs that point to Laugh Tale ──
 export const ROAD_PONEGLYPHS = [
   { id: "zou", name: "Zou's Road Poneglyph", loc: "zou", note: "Guarded by the Mink Tribe and the Kozuki clan's allies." },
-  { id: "wholecake", name: "Big Mom's Road Poneglyph", loc: "wholecake", note: "Kept in Big Mom's treasury in the Whole Cake Chateau." },
-  { id: "onigashima", name: "Kaido's Road Poneglyph", loc: "onigashima", note: "Hidden in Onigashima's Treasure Room." },
+  { id: "wholecake", name: "Big Mom's Road Poneglyph", loc: "wholecake", keeper: "Charlotte Linlin", note: "Kept in Big Mom's treasury in the Whole Cake Chateau." },
+  { id: "onigashima", name: "Kaido's Road Poneglyph", loc: "onigashima", keeper: "Kaido", note: "Hidden in Onigashima's Treasure Room." },
   { id: "fourth", name: "The Fourth Road Poneglyph", loc: null, note: "Whereabouts unknown. Rumors point to the Emperors' crews." },
 ];
 
