@@ -2670,3 +2670,17 @@ test("rival crews show what became of each member; auto take-over takes a beaten
   assert.equal(of(s, "Charlotte Smoothie"), "subordinate");
   assert.equal(crewStates(s).find((c) => c.name === "Big Mom Pirates").inFleet, true);
 });
+
+test("a boss's side is their own crew: no East Blue bystanders, no captives", async () => {
+  const { crewOf } = await import("./state.js");
+  let s = newGame({ ...randomCharacter(), era: "romance" });
+  s.location = "baratie";
+  assert.deepEqual(crewOf(s, "Don Krieg"), [], "Zeff and Patty don't fight for Krieg");
+  s = newGame({ ...randomCharacter(), era: "present" });
+  const side = crewOf(s, "Charlotte Linlin").map((o) => o.name);
+  if (side.length) {
+    s.fates[side[0]] = { status: "captured", day: 1 };
+    s.whereabouts[side[0]] = "captured";
+    assert.ok(!crewOf(s, "Charlotte Linlin").some((o) => o.name === side[0]), "a captive stays in the hold");
+  }
+});

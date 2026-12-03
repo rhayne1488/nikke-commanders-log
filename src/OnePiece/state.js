@@ -2396,10 +2396,10 @@ export const canIntimidate = (s, name) => !!(CAPTAINS[name] || ORGS[name]) && BE
   && !s.fleet.some((u) => u.from === name) && !s.crew.some((m) => m.name === name);
 // A boss's people who'd stand with them here: same crew or organization, on this island, able to fight,
 // strongest first. Fighting a crew's leader brings them all into the battle plan.
-const LONERS = new Set(["independent", "civilian", ""]);
+const LONERS = new Set(["independent", "civilian", "eastblue", ""]); // "East Blue folk" is everyone from Zeff to Kuro, not a crew
 export function crewOf(s, name) {
   const boss = findCharacter(name, s.era);
-  if (!boss || LONERS.has(boss.faction)) return [];
+  if (!boss || NOT_A_CREW.has(boss.faction)) return [];
   const friends = new Set([...allAllies(s), ...subordinates(s)]);
   return rosterFor(s.era).filter((c) => c.name !== name && c.faction === boss.faction && c.power >= 10
     && whereOf(s, c) === s.location && !["dead", "dying", "captured"].includes(s.fates?.[c.name]?.status)
@@ -2411,6 +2411,7 @@ export function crewOf(s, name) {
 // spared ones included. They answer to the player without being crewmates. Loose groups like the Worst
 // Generation aren't one crew, so they bring no one else.
 const NOT_A_CREW = new Set([...LONERS, "worstgen", "sword"]);
+export const isCrew = (faction) => !!faction && !NOT_A_CREW.has(faction);
 export function fleetOfficers(s, u) {
   const boss = findCharacter(u.from, s.era);
   if (!boss) return [];

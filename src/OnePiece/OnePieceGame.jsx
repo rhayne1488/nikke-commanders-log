@@ -22,7 +22,7 @@ import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, re
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath, sailOrder, sailLeg, legDays, setCourse,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, fleetBattle, warShips, subordinateOf, subordinates, lovers, alliedCrews, allAllies, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, captives, isCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, fleetBattle, warShips, subordinateOf, subordinates, lovers, alliedCrews, allAllies, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -574,10 +574,13 @@ function SeaChart({ state, selected, onSelect, labels = false, territory = null 
 // Who else is in the fight: add anyone in the scene to their side, and send a crewmate to duel any of
 // them (rolled on the power gap before your fight; whoever your crewmate loses to joins your fight).
 function FightLineup({ state, prep, setPrep }) {
-  const friends = new Set([...allAllies(state), ...subordinates(state)]);
-  const candidates = [...state.present.filter((n) => n !== prep.name && !state.crew.some((m) => m.name === n) && !friends.has(n) && state.fates[n]?.status !== "dead")
+  const friends = new Set([...allAllies(state), ...subordinates(state)]), held = new Set(captives(state));
+  // Only the foe's own people stand with them: bystanders (Sanji at the Baratie when you fight Don Krieg) don't.
+  const side = findCharacter(prep.name, state.era)?.faction;
+  const candidates = [...state.present.filter((n) => n !== prep.name && !state.crew.some((m) => m.name === n) && !friends.has(n)
+    && !["dead", "dying"].includes(state.fates[n]?.status) && isCrew(side) && findCharacter(n, state.era)?.faction === side)
     .map((n) => ({ name: n, power: findCharacter(n, state.era)?.power ?? 20 })), ...crewOf(state, prep.name)];
-  const pool = [...prep.others, ...candidates].filter((o, i, all) => all.findIndex((x) => x.name === o.name) === i);
+  const pool = [...prep.others, ...candidates].filter((o, i, all) => !held.has(o.name) && all.findIndex((x) => x.name === o.name) === i);
   // Crewmates and allies on the island can each take one duel.
   const crew = [...state.crew.filter((m) => !isAway(state, m.name)), ...alliesHere(state, [prep.name, ...pool.map((o) => o.name)])];
   if (!pool.length) return null;
