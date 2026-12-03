@@ -1262,7 +1262,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
                 )) : <small className="op-muted">No doctor can reach them: give a crewmate the Doctor role (Crew tab), or let them go.</small>}
                 {!mate && (
                   <button className="op-danger" disabled={busy || !!state.combat} title={fruit && !catchIt ? `They hold the ${fruit}. Carry a plain fruit to catch it when they die.` : undefined}
-                    onClick={() => window.confirm(`Finish off ${d.name}? They die now.`) && stage(`End ${d.name}`, (s) => endDying(s, d.name))}>
+                    onClick={() => stage(`End ${d.name}`, (s) => endDying(s, d.name))}>
                     End them{catchIt ? ` (claim the ${fruit})` : ""}
                   </button>
                 )}
