@@ -211,7 +211,7 @@ Reply with ONLY one valid JSON object (every key in double quotes), no other tex
   "character_deaths": ["name"], "rival_seen": false,
   "combat_start": { "name": "main opponent", "power": 0, "others": [{ "name": "another fighter on their side", "power": 0 }] },
   "ancient_weapon_progress": [{ "id": "pluton | poseidon | uranus", "status": "rumored | located | claimed" }],
-  "control_changes": [{ "location": "location id", "faction": "faction id | own | none" }], "warlord_revoked": false,
+  "control_changes": [{ "location": "location id", "faction": "faction id | none" }], "warlord_revoked": false,
   "technique_learned": { "name": "string", "desc": "string" },
   "arc_start": { "title": "arc title", "villain": "name", "villain_power": 0, "hook": "the island's problem" },
   "arc_advance": false, "arc_end": "won | lost",

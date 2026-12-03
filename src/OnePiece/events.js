@@ -3,7 +3,7 @@
 // tests); the AI only narrates. Pure JS.
 import { FRUIT_MOTIVES, LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
 import { fruitTier } from "./data/fruitPassives.js";
-import { applyResult, canonName, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue, captives, hasKeel, regionOf, roamWeek, sendOnTheWay, claimFruit } from "./state.js";
+import { applyResult, canonName, fruitId, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue, captives, hasKeel, regionOf, roamWeek, sendOnTheWay, claimFruit } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -283,12 +283,12 @@ export function applyEventResult(state, result) {
 
   const found = str(result?.fruit_found, 80);
   if (found) {
-    s.fruitRumors = s.fruitRumors.filter((r) => r.fruit !== found);
+    s.fruitRumors = s.fruitRumors.filter((r) => fruitId(r.fruit) !== fruitId(found)); // however the story spells it
     s.player.items.push(`Devil Fruit: ${found}`);
     tidyFruits(s.player); // its proper name, and never a second copy
   }
   const lost = str(result?.fruit_lost, 80);
-  const rumor = s.fruitRumors.find((r) => r.fruit === lost);
+  const rumor = lost && s.fruitRumors.find((r) => fruitId(r.fruit) === fruitId(lost));
   if (rumor) {
     s.fruitRumors = s.fruitRumors.filter((r) => r !== rumor);
     claimFruit(s, { ...rumor, seeker: rumor.seeker || "A rival" }); // the player lost the race: someone has it

@@ -4,7 +4,7 @@ import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_SUPPORT, S
 import { TACTICS } from "./data/world.js";
 import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
 import { CANON_FRUITS, FACTIONS, LOOT } from "./data/world.js";
-import { FRUIT_BOOK, HAKI_KEYS, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
+import { FRUIT_BOOK, HAKI_KEYS, fruitId, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(40 + power * 2.5); // keeps pace with player HP (100 + 10/level)
@@ -53,7 +53,7 @@ export function knownTechniques(state) {
 export function enemyProfile(state, name) {
   const c = findCharacter(name, state.era);
   const row = CANON_FRUITS.find(([fruit, , owner]) => owner.split(" / ").includes(name)
-    && fruit !== state.player.fruit && !(state.player.extraFruits || []).includes(fruit));
+    && ![state.player.fruit, ...(state.player.extraFruits || [])].some((f) => f && fruitId(f) === fruitId(fruit)));
   const moves = row && FRUIT_TECHNIQUES[row[0]];
   const head = (c?.abilities || "").split(/[;(]/)[0].trim();
   // Their listed fruit is the one the player ate: they fight without it.

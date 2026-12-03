@@ -666,7 +666,7 @@ export function applyResult(state, result, actionText) {
   for (const m of Array.isArray(result.crew_join) ? result.crew_join : []) {
     const name = canonName(str(m?.name, 60), s.era);
     if (["dead", "dying"].includes(s.fates[name]?.status)) { notes.push(`_${name} can't join — they're ${s.fates[name].status}._`); continue; }
-    if (name && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+    if (name && name.toLowerCase() !== p.name.toLowerCase() && !s.crew.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
       absorbCrew(s, name);
       s.crew.push(newCrewmate(s, name, str(m.role, 40)));
     }
@@ -865,7 +865,8 @@ export function applyResult(state, result, actionText) {
   for (const c of Array.isArray(result.control_changes) ? result.control_changes : []) {
     const where = str(c?.location, 40);
     const who = c?.faction === null || c?.faction === "none" ? null : str(c?.faction, 40);
-    if (LOCATIONS[where] && (who === null || FACTIONS[who] || who === "own")) s.control[where] = who;
+    // Your own islands are the game's call (won in fights, lost to revolts and raids, or released), not the story's.
+    if (LOCATIONS[where] && (who === null || FACTIONS[who]) && controlOf(s, where) !== "own") s.control[where] = who;
   }
   // A named technique the player developed in the story: one more every few levels.
   const tl = result.technique_learned;

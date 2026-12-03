@@ -122,3 +122,17 @@ test("a Marine who frees an island takes it under their protection: it counts as
   assert.equal(s.allegiance.faction, "marines", "still a Marine, not a pirate captain");
   assert.equal(setRule(s, "shells", "tyrant"), s, "no tyrant Marines");
 });
+
+test("audit fixes: you can't join your own crew, rumors match any spelling, and the story can't move your islands", async () => {
+  const { applyEventResult } = await import("./events.js");
+  const { controlOf } = await import("./state.js");
+  const g = fresh();
+  const self = applyResult(g, { narration: "x", crew_join: [{ name: g.player.name, role: "Captain" }] }, "a");
+  assert.ok(!self.crew.some((m) => m.name === g.player.name));
+  const rumor = { ...g, fruitRumors: [{ fruit: "Raku Raku no Mi", location: "dawn", day: 1 }] };
+  assert.equal(applyEventResult(rumor, { fruit_found: "Devil Fruit: raku raku no mi" }).fruitRumors.length, 0, "found it: the rumor is done");
+  const mine = { ...g, control: { ...g.control, shells: "own" } };
+  const r = applyResult(mine, { narration: "x", control_changes: [{ location: "shells", faction: "bigmom" }, { location: "drum", faction: "own" }] }, "a");
+  assert.equal(controlOf(r, "shells"), "own", "the story can't take your island");
+  assert.notEqual(controlOf(r, "drum"), "own", "or hand you one");
+});
