@@ -2393,9 +2393,10 @@ const LONERS = new Set(["independent", "civilian", ""]);
 export function crewOf(s, name) {
   const boss = findCharacter(name, s.era);
   if (!boss || LONERS.has(boss.faction)) return [];
+  const friends = new Set([...allAllies(s), ...subordinates(s)]);
   return rosterFor(s.era).filter((c) => c.name !== name && c.faction === boss.faction && c.power >= 10
     && whereOf(s, c) === s.location && !["dead", "dying", "captured"].includes(s.fates?.[c.name]?.status)
-    && !s.crew.some((m) => m.name === c.name) && !s.allies.includes(c.name) && !subordinateOf(s, c.name))
+    && !s.crew.some((m) => m.name === c.name) && !friends.has(c.name))
     .sort((a, b) => b.power - a.power).slice(0, 8).map((c) => ({ name: c.name, power: c.power }));
 }
 
@@ -2411,6 +2412,20 @@ export function fleetOfficers(s, u) {
     && !["dead", "dying", "captured"].includes(s.fates?.[c.name]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[c.name]))
     .sort((a, b) => b.power - a.power).map((c) => c.name);
 }
+// The crew someone leads: if they're its strongest member (Kaido, Big Mom, Shanks…), its living members.
+// Loose groups and the Government side have no leader to ally with.
+export function crewLed(s, name) {
+  const c = findCharacter(name, s.era);
+  if (!c || NOT_A_CREW.has(c.faction) || WG_SIDE.has(c.faction)) return [];
+  const crew = rosterFor(s.era).filter((x) => x.faction === c.faction);
+  if (crew.some((x) => x.power > c.power)) return [];
+  return crew.filter((x) => x.name !== name && x.name !== s.player.name && !s.crew.some((m) => m.name === x.name)
+    && !["dead", "dying", "captured"].includes(s.fates?.[x.name]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[x.name]))
+    .sort((a, b) => b.power - a.power).map((x) => x.name);
+}
+// Ally with a crew's leader and the whole crew is allied, whatever each member thinks of you.
+export const alliedCrews = (s) => (s.allies || []).map((n) => ({ leader: n, faction: findCharacter(n, s.era)?.faction, members: crewLed(s, n) })).filter((x) => x.members.length);
+export const allAllies = (s) => [...new Set([...(s.allies || []), ...alliedCrews(s).flatMap((x) => x.members)])];
 // The fleet unit someone serves in, if any.
 export const subordinateOf = (s, name) => (s.fleet || []).find((u) => fleetOfficers(s, u).includes(name));
 export const subordinates = (s) => [...new Set((s.fleet || []).flatMap((u) => fleetOfficers(s, u)))];

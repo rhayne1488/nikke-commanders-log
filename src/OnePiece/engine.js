@@ -11,7 +11,7 @@ import {
   linked,
   onlyAlive,
   route,
-  fleetOfficers, subordinates, hierarchyOf,
+  fleetOfficers, subordinates, hierarchyOf, alliedCrews,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, applyVoyage, rollEvents } from "./events.js";
 import { knownTechniques } from "./combat.js";
@@ -128,7 +128,7 @@ ${crew.join("\n") || "- no crew yet"}
 
 RELATIONSHIPS (-100 hate .. +100 devoted; [bond]):
 ${relations.join("\n") || "- none yet"}
-Allies: ${state.allies.join(", ") || "none"}
+Allies: ${state.allies.join(", ") || "none"}${alliedCrews(state).length ? ` | ALLIED CREWS (allied through their leader; every member is the player's ally even if they personally dislike them): ${alliedCrews(state).map((x) => `${x.leader}'s crew: ${x.members.join(", ")}`).join("; ")}` : ""}
 CAPTIVES (held prisoner by the player; they can't fight or leave unless the story frees them — when one is ransomed, released, handed over or escapes, list them in captives_released (and in character_moves if you know where they go)): ${captives(state).map((n) => persuasion(state, n) ? `${n} (${persuasion(state, n).by} has been talking with them since Day ${persuasion(state, n).since}, slowly winning them over)` : n).join(", ") || "none"}
 ${!state.rival ? "" : rivalEnd(state) ? `FORMER RIVAL: ${state.rival.name} "${state.rival.epithet}" is finished (${rivalEnd(state)}). Never bring them back: no return, clone, revival or replacement rival.` : `RIVAL: ${state.rival.name} "${state.rival.epithet}" (an original character, ${state.rival.seen ? "already met" : "not met yet"}) — always slightly stronger than the player. Beaten twice, killed or captured, the rivalry ends for good.`}
 

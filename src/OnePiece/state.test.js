@@ -2631,3 +2631,21 @@ test("lovers: anyone with a romantic bond who's still alive", async () => {
   s.fates["Vinsmoke Reiju"] = { status: "dead", day: 1 };
   assert.deepEqual(lovers(s).map((l) => l.name), ["Boa Hancock", "Nami"]);
 });
+
+test("allying with a crew's leader allies the whole crew, whatever each member thinks", async () => {
+  const { alliedCrews, allAllies, crewLed, crewOf } = await import("./state.js");
+  const { alliesHere } = await import("./combat.js");
+  const s = migrate(newGame({ ...randomCharacter(), name: "Cap", era: "romance" }));
+  s.allies = ["Charlotte Linlin", "Charlotte Katakuri", "Capone Bege"];
+  s.relations["Charlotte Smoothie"] = { attitude: -60, note: "Hates you", bond: "" };
+  s.fates["Charlotte Cracker"] = { status: "dead", day: 1 };
+  const crews = alliedCrews(s);
+  assert.deepEqual(crews.map((x) => x.leader), ["Charlotte Linlin"], "Katakuri doesn't lead; the Worst Generation isn't a crew");
+  assert.ok(allAllies(s).includes("Charlotte Smoothie"), "she dislikes you but follows her captain");
+  assert.ok(!allAllies(s).includes("Charlotte Cracker"), "the dead aren't allies");
+  assert.deepEqual(crewLed(s, "Charlotte Katakuri"), []);
+  // Smoothie on the island fights beside you, and never lines up with a foe from her crew.
+  s.whereabouts["Charlotte Smoothie"] = s.location;
+  assert.ok(alliesHere(s).some((a) => a.name === "Charlotte Smoothie"));
+  assert.ok(!crewOf(s, "Charlotte Oven").some((c) => c.name === "Charlotte Smoothie"));
+});

@@ -22,7 +22,7 @@ import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, re
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath, sailOrder, sailLeg, legDays, setCourse,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, fleetBattle, warShips, subordinateOf, lovers, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, fleetBattle, warShips, subordinateOf, subordinates, lovers, alliedCrews, allAllies, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -574,7 +574,8 @@ function SeaChart({ state, selected, onSelect, labels = false, territory = null 
 // Who else is in the fight: add anyone in the scene to their side, and send a crewmate to duel any of
 // them (rolled on the power gap before your fight; whoever your crewmate loses to joins your fight).
 function FightLineup({ state, prep, setPrep }) {
-  const candidates = [...state.present.filter((n) => n !== prep.name && !state.crew.some((m) => m.name === n) && !state.allies.includes(n) && state.fates[n]?.status !== "dead")
+  const friends = new Set([...allAllies(state), ...subordinates(state)]);
+  const candidates = [...state.present.filter((n) => n !== prep.name && !state.crew.some((m) => m.name === n) && !friends.has(n) && state.fates[n]?.status !== "dead")
     .map((n) => ({ name: n, power: findCharacter(n, state.era)?.power ?? 20 })), ...crewOf(state, prep.name)];
   const pool = [...prep.others, ...candidates].filter((o, i, all) => all.findIndex((x) => x.name === o.name) === i);
   // Crewmates and allies on the island can each take one duel.
@@ -649,7 +650,8 @@ function CharacterCard({ c, state, act, busy, onFight, file = false }) {
         {c.abilities && !file && <p className="op-muted"><Sym name="swords" /> {c.abilities}</p>}
       </details>
       {rel && <p className="op-muted">{attitudeLabel(rel.attitude)} ({rel.attitude}){rel.bond && <b> · {rel.bond}</b>} — {rel.note}</p>}
-      {state.allies.includes(c.name) && <p className="op-muted"><Sym name="anchor" /> Ally</p>}
+      {state.allies.includes(c.name) ? <p className="op-muted"><Sym name="anchor" /> Ally</p>
+        : (() => { const via = alliedCrews(state).find((x) => x.members.includes(c.name)); return via && <p className="op-muted"><Sym name="anchor" /> Ally · through {via.leader}</p>; })()}
       {!isCrew && subordinateOf(state, c.name) && <p className="op-good"><Sym name="anchor" /> Your subordinate · {subordinateOf(state, c.name).name}</p>}
       {fate && <p className={fate.status === "dead" ? "op-bad" : "op-muted"}><small>{fate.status === "dead" && <Sym name="roger" /> }{fate.status === "captured" && <Sym name="chain" /> }{{ "knocked out": "You knocked them out", captured: "Captured by you", dead: "Killed by you", dying: "Mortally wounded — dying", escaped: "Escaped from you — wants revenge", released: "No longer your captive", arrested: "Arrested by the Marines after you beat them", recovered: "Recovered — back on their feet" }[fate.status]} · Day {fate.day}</small></p>}
       {here && CAPTAINS[c.name] && !isCrew && state.crew.length > 0 && !state.fates[c.name] && (
@@ -922,8 +924,6 @@ function People({ state, act, busy }) {
           ))}
         </>
       )}
-      <h3>Allies</h3>
-      <p>{state.allies.join(", ") || <span className="op-muted">None yet.</span>}</p>
       <h3>Relationships</h3>
       {rels.length ? rels.map(([n, r]) => (
         <div key={n} className="op-rel">
