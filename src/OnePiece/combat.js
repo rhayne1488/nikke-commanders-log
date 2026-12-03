@@ -4,7 +4,7 @@ import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_SUPPORT, S
 import { TACTICS } from "./data/world.js";
 import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
 import { CANON_FRUITS, FACTIONS, LOOT } from "./data/world.js";
-import { FRUIT_BOOK, HAKI_KEYS, shipGuns, fruitId, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
+import { FRUIT_BOOK, HAKI_KEYS, shipGuns, subordinates, fruitId, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(40 + power * 2.5); // keeps pace with player HP (100 + 10/level)
@@ -193,7 +193,8 @@ function fighterKit(name, era, fruit, style) {
   return { fruit: f ? fruitId(f) : "", special };
 }
 export function alliesHere(state, foes = []) {
-  return (state.allies || []).filter((n) => !foes.includes(n) && !state.crew.some((m) => m.name === n)
+  // Allies, and the officers of crews in your fleet: both fight beside you when they're here.
+  return [...new Set([...(state.allies || []), ...subordinates(state)])].filter((n) => !foes.includes(n) && !state.crew.some((m) => m.name === n)
     && !["dead", "dying", "captured"].includes(state.fates?.[n]?.status) && !["deceased", "captured"].includes(state.whereabouts?.[n])
     && (state.present.includes(n) || (() => { const c = findCharacter(n, state.era); return c && (state.whereabouts?.[n] || c.loc) === state.location; })()))
     .map((n) => ({ name: n, power: findCharacter(n, state.era)?.power ?? 30, ally: true }));

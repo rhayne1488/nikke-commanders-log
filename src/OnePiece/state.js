@@ -2384,9 +2384,24 @@ export function crewOf(s, name) {
   if (!boss || LONERS.has(boss.faction)) return [];
   return rosterFor(s.era).filter((c) => c.name !== name && c.faction === boss.faction && c.power >= 10
     && whereOf(s, c) === s.location && !["dead", "dying", "captured"].includes(s.fates?.[c.name]?.status)
-    && !s.crew.some((m) => m.name === c.name) && !s.allies.includes(c.name))
+    && !s.crew.some((m) => m.name === c.name) && !s.allies.includes(c.name) && !subordinateOf(s, c.name))
     .sort((a, b) => b.power - a.power).slice(0, 8).map((c) => ({ name: c.name, power: c.power }));
 }
+
+// A fleet unit's officers: the living members of its captain's crew (Big Mom Pirates → Katakuri, Smoothie…),
+// spared ones included. They answer to the player without being crewmates. Loose groups like the Worst
+// Generation aren't one crew, so they bring no one else.
+const NOT_A_CREW = new Set([...LONERS, "worstgen", "sword"]);
+export function fleetOfficers(s, u) {
+  const boss = findCharacter(u.from, s.era);
+  if (!boss || NOT_A_CREW.has(boss.faction) || WG_SIDE.has(boss.faction)) return [];
+  return rosterFor(s.era).filter((c) => c.faction === boss.faction && c.name !== s.player.name && !s.crew.some((m) => m.name === c.name)
+    && !["dead", "dying", "captured"].includes(s.fates?.[c.name]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[c.name]))
+    .sort((a, b) => b.power - a.power).map((c) => c.name);
+}
+// The fleet unit someone serves in, if any.
+export const subordinateOf = (s, name) => (s.fleet || []).find((u) => fleetOfficers(s, u).includes(name));
+export const subordinates = (s) => [...new Set((s.fleet || []).flatMap((u) => fleetOfficers(s, u)))];
 
 // Everyone beaten whose crew or organization you can take — dead bosses included (they're gone from scenes).
 export const takeOverable = (s) => Object.keys(s.fates || {}).filter((n) => canIntimidate(s, n));

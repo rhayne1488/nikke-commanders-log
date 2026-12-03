@@ -2549,3 +2549,25 @@ test("enough islands and strength make you an Emperor; allies sail to war", asyn
   const at = { ...w, location: w.bigEvent.location, bigEvent: { ...w.bigEvent, phase: "active" } };
   assert.match(fleetBattle(at, () => 0.5).summary, /with my allies Jinbe's Sun Pirates/);
 });
+
+test("a crew in your fleet makes its officers your subordinates, spared ones included", async () => {
+  const { intimidateCrew, fleetOfficers, subordinateOf, crewOf } = await import("./state.js");
+  const { alliesHere } = await import("./combat.js");
+  let s = migrate(newGame({ ...randomCharacter(), name: "Cap", era: "romance" }));
+  s.allegiance.faction = "independent";
+  s.fates["Charlotte Linlin"] = { status: "knocked out", day: 1 };
+  s.fates["Charlotte Katakuri"] = { status: "knocked out", day: 1 }; // spared
+  s.fates["Charlotte Cracker"] = { status: "dead", day: 1 };
+  s = intimidateCrew(s, "Charlotte Linlin");
+  const mom = s.fleet.find((u) => u.name === "Big Mom Pirates");
+  const officers = fleetOfficers(s, mom);
+  assert.ok(officers.includes("Charlotte Katakuri") && officers.includes("Charlotte Linlin"), officers.join());
+  assert.ok(!officers.includes("Charlotte Cracker"), "the dead serve no one");
+  assert.equal(subordinateOf(s, "Charlotte Katakuri").name, "Big Mom Pirates");
+  // The Fire Tank Pirates came too, but the Worst Generation isn't one crew: Bonney isn't yours.
+  assert.equal(subordinateOf(s, "Jewelry Bonney"), undefined);
+  // Katakuri on the island fights beside you, and won't line up against you.
+  s.whereabouts["Charlotte Katakuri"] = s.location;
+  assert.ok(alliesHere(s).some((a) => a.name === "Charlotte Katakuri"));
+  assert.ok(!crewOf(s, "Charlotte Smoothie").some((c) => c.name === "Charlotte Katakuri"));
+});
