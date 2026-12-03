@@ -43,25 +43,44 @@ function body(g, r) {
   if (r.blush) { put(g, 6, 10, "#f28b9b"); put(g, 13, 10, "#f28b9b"); }
 }
 
+// Hair. The head is x 5-14, rows 4-11 (eyes at x 7 and 12, rows 8-9). Hair sits one pixel outside it for
+// volume, comes down the sides to the cheeks, and has a fringe with points, a shine and a darker underside.
+const cap = (g, c) => { fill(g, 7, 2, 12, 2, c); fill(g, 5, 3, 14, 3, c); fill(g, 4, 4, 15, 5, c); fill(g, 4, 6, 5, 7, c); fill(g, 14, 6, 15, 7, c); };
+const shine = (g, c) => { const l = tint(c, 0.38); fill(g, 7, 3, 9, 3, l); put(g, 6, 4, l); put(g, 10, 2, l); };
+// Fringe across the forehead (row 6), with points hanging to row 7 at the given columns (between the eyes).
+const fringe = (g, c, tips = [6, 9, 10, 13], gaps = []) => {
+  for (let x = 6; x <= 13; x++) if (!gaps.includes(x)) put(g, x, 6, c);
+  for (const x of tips) put(g, x, 7, tint(c, -0.22));
+};
+const spike = (g, x, c, lean = 0) => { put(g, x + lean, 0, c); fill(g, x, 1, x + 1, 1, c); fill(g, x - 1, 2, x + 1, 2, c); };
 const HAIR = {
-  short(g, c) { fill(g, 6, 3, 13, 3, c); fill(g, 5, 4, 14, 5, c); for (const x of [5, 6, 7, 9, 10, 12, 13, 14]) put(g, x, 6, c); mirror(g, 5, 7, c); },
-  messy(g, c) { HAIR.short(g, c); for (const x of [6, 9, 12]) put(g, x, 2, c); put(g, 4, 5, c); put(g, 15, 5, c); put(g, 8, 7, c); },
-  flat(g, c) { fill(g, 6, 3, 13, 3, c); fill(g, 5, 4, 14, 5, c); mirror(g, 5, 6, c); },
-  slick(g, c) { fill(g, 6, 3, 13, 3, c); fill(g, 5, 4, 14, 4, c); mirror(g, 5, 5, c); },
-  spiky(g, c) { HAIR.short(g, c); for (const x of [5, 7, 9, 11, 13]) fill(g, x, 1, x + 1, 2, c); for (const x of [6, 10, 13]) put(g, x, 0, c); },
-  flame(g, c) { HAIR.flat(g, c); fill(g, 5, 1, 14, 2, c); for (const x of [4, 7, 10, 12, 15]) put(g, x, 0, c); mirror(g, 4, 2, c); mirror(g, 4, 3, c); },
-  long(g, c) { HAIR.short(g, c); fill(g, 4, 5, 4, 15, c); fill(g, 15, 5, 15, 15, c); mirror(g, 5, 8, c); },
-  side(g, c) { HAIR.flat(g, c); fill(g, 5, 6, 9, 9, c); put(g, 5, 10, c); },
-  afro(g, c) { fill(g, 4, 0, 15, 5, c); fill(g, 3, 1, 16, 4, c); mirror(g, 4, 6, c); mirror(g, 4, 7, c); },
-  huge(g, c) { fill(g, 3, 0, 16, 4, c); fill(g, 1, 1, 18, 3, c); fill(g, 2, 4, 4, 13, c); fill(g, 15, 4, 17, 13, c); mirror(g, 5, 5, c); },
-  tuft(g, c) { HAIR.slick(g, c); fill(g, 8, 0, 11, 2, c); put(g, 7, 1, c); put(g, 12, 1, c); }, // pineapple
-  mohawk(g, c) { fill(g, 8, 0, 11, 4, c); put(g, 7, 2, c); put(g, 12, 2, c); },
-  topknot(g, c) { HAIR.slick(g, c); fill(g, 9, 0, 10, 2, c); },
-  curly(g, c) { HAIR.short(g, c); for (const x of [4, 15]) fill(g, x, 4, x, 7, c); for (const x of [5, 8, 11, 14]) put(g, x, 2, c); },
-  ponytail(g, c) { HAIR.short(g, c); fill(g, 15, 4, 16, 12, c); put(g, 17, 6, c); },
-  twin(g, c) { HAIR.short(g, c); fill(g, 3, 4, 4, 13, c); fill(g, 15, 4, 16, 13, c); },
+  short(g, c) { cap(g, c); fringe(g, c, [6, 10], [8, 11]); shine(g, c); },
+  messy(g, c) { cap(g, c); fringe(g, c, [6, 9, 13], [11]); spike(g, 9, c, 1); put(g, 6, 2, c); put(g, 6, 1, c); put(g, 13, 1, c); put(g, 3, 5, c); put(g, 16, 4, c); shine(g, c); },
+  flat(g, c) { fill(g, 6, 3, 13, 3, c); fill(g, 5, 4, 14, 5, c); mirror(g, 5, 6, c); fill(g, 6, 5, 13, 5, tint(c, -0.2)); put(g, 7, 4, tint(c, 0.3)); put(g, 8, 4, tint(c, 0.3)); },
+  slick(g, c) { fill(g, 7, 2, 12, 2, c); fill(g, 5, 3, 14, 4, c); mirror(g, 5, 5, c); mirror(g, 5, 6, c); fill(g, 7, 3, 10, 3, tint(c, 0.35)); fill(g, 6, 4, 13, 4, tint(c, -0.15)); },
+  spiky(g, c) { cap(g, c); for (const x of [6, 9, 12]) spike(g, x, c); put(g, 3, 3, c); put(g, 16, 3, c); put(g, 3, 4, c); put(g, 16, 4, c); fringe(g, c, [6, 9, 13], [8, 11]); shine(g, c); },
+  flame(g, c) { cap(g, c); for (const x of [5, 8, 11, 14]) spike(g, x, c, 1); fill(g, 4, 3, 4, 3, c); fill(g, 15, 3, 15, 3, c); fringe(g, c, [6, 10, 13], [8]); shine(g, c); },
+  long(g, c) { cap(g, c); fringe(g, c, [6, 10, 13], [8, 11]); fill(g, 4, 8, 5, 11, c); fill(g, 14, 8, 15, 11, c); fill(g, 4, 12, 4, 15, c); fill(g, 15, 12, 15, 15, c); fill(g, 3, 6, 3, 13, tint(c, -0.15)); fill(g, 16, 6, 16, 13, tint(c, -0.15)); shine(g, c); },
+  side(g, c) { cap(g, c); fill(g, 5, 6, 11, 6, c); fill(g, 5, 7, 9, 7, c); fill(g, 5, 8, 8, 8, c); fill(g, 5, 9, 7, 9, tint(c, -0.22)); put(g, 13, 6, c); shine(g, c); },
+  afro(g, c) {
+    fill(g, 6, 0, 13, 0, c); fill(g, 4, 1, 15, 1, c); fill(g, 3, 2, 16, 5, c); fill(g, 3, 6, 5, 7, c); fill(g, 14, 6, 16, 7, c); fill(g, 6, 6, 13, 6, c);
+    for (const [x, y] of [[5, 2], [9, 1], [13, 3], [7, 4], [11, 5], [4, 6], [15, 6]]) put(g, x, y, tint(c, -0.25)); // curl texture
+    fill(g, 7, 1, 8, 1, tint(c, 0.35)); put(g, 6, 2, tint(c, 0.35));
+  },
+  huge(g, c) {
+    fill(g, 5, 0, 14, 0, c); fill(g, 3, 1, 16, 1, c); fill(g, 2, 2, 17, 5, c); fill(g, 2, 6, 4, 12, c); fill(g, 15, 6, 17, 12, c); fill(g, 3, 13, 4, 14, c); fill(g, 15, 13, 16, 14, c); fringe(g, c, [6, 10, 13], [8, 11]); put(g, 5, 6, c); put(g, 14, 6, c);
+    for (const [x, y] of [[4, 3], [9, 2], [14, 4], [3, 9], [16, 9]]) put(g, x, y, tint(c, -0.22));
+    fill(g, 6, 1, 8, 1, tint(c, 0.35)); put(g, 5, 2, tint(c, 0.35));
+  },
+  tuft(g, c) { HAIR.slick(g, c); fill(g, 10, 0, 12, 0, c); fill(g, 8, 1, 12, 1, c); fill(g, 9, 1, 10, 1, tint(c, 0.35)); }, // pineapple
+  mohawk(g, c) { fill(g, 6, 3, 13, 4, tint(c, -0.55)); mirror(g, 5, 4, tint(c, -0.55)); fill(g, 8, 0, 11, 4, c); fill(g, 9, 0, 9, 2, tint(c, 0.35)); put(g, 7, 1, c); put(g, 12, 1, c); }, // shaved sides
+  topknot(g, c) { HAIR.slick(g, c); fill(g, 8, 0, 11, 1, c); put(g, 8, 0, null); put(g, 11, 0, null); put(g, 9, 0, tint(c, 0.35)); fill(g, 8, 2, 11, 2, tint(c, -0.3)); }, // bun and its tie
+  curly(g, c) { cap(g, c); for (const x of [6, 9, 12]) put(g, x, 1, c); fill(g, 3, 4, 3, 8, c); fill(g, 16, 4, 16, 8, c); fill(g, 4, 8, 4, 9, c); fill(g, 15, 8, 15, 9, c); put(g, 3, 6, tint(c, -0.25)); put(g, 16, 5, tint(c, -0.25)); fringe(g, c, [6, 9, 13], [8, 11]); for (const [x, y] of [[6, 4], [10, 3], [13, 5], [4, 6]]) put(g, x, y, tint(c, -0.25)); shine(g, c); },
+  ponytail(g, c) { cap(g, c); fringe(g, c, [6, 10], [8, 11]); fill(g, 15, 2, 16, 3, tint(c, -0.4)); fill(g, 16, 4, 17, 9, c); fill(g, 16, 10, 16, 11, c); put(g, 17, 5, tint(c, 0.3)); shine(g, c); }, // tied high, hanging behind
+  twin(g, c) { cap(g, c); fringe(g, c, [6, 10], [8, 11]); for (const x of [2, 16]) { fill(g, x, 4, x + 1, 4, tint(c, -0.4)); fill(g, x, 5, x + 1, 11, c); put(g, x === 2 ? 3 : 16, 12, c); put(g, x, 6, tint(c, 0.3)); } shine(g, c); },
   mask(g) { fill(g, 5, 3, 14, 11, "#f2f2f2"); for (const x of [6, 9, 12]) fill(g, x, 3, x + 1, 11, "#3a6ea5"); fill(g, 6, 8, 13, 10, INK); for (const x of [6, 8, 10, 12]) put(g, x, 9, "#f2f2f2"); fill(g, 3, 6, 4, 14, "#f3d34a"); fill(g, 15, 6, 16, 14, "#f3d34a"); },
-  twotone(g, c, c2) { HAIR.long(g, c); for (let y = 3; y <= 15; y++) for (let x = 10; x <= 15; x++) if (g[y][x] === c) put(g, x, y, c2); },
+  // Long hair split down the middle: the right half in the second colour, shading kept.
+  twotone(g, c, c2) { HAIR.long(g, c); const to = new Map([0, 0.38, -0.22, -0.15].map((f) => [f ? tint(c, f) : c, f ? tint(c2, f) : c2])); for (let y = 0; y < BASE_H; y++) for (let x = 10; x < BASE_W; x++) if (to.has(g[y][x])) g[y][x] = to.get(g[y][x]); },
 };
 
 const HAT = {
