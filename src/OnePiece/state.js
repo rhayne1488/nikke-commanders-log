@@ -1092,10 +1092,12 @@ export function repairShip(state) {
   return s;
 }
 
+// The roles you can give: the standard ones, plus any the story has given a crewmate (a Vegapunk "Scientist"...).
+export const crewRoles = (s) => [...new Set([...CREW_ROLES, ...s.crew.map((m) => m.role).filter(Boolean)])];
 export function assignRole(state, name, role) {
   const s = structuredClone(state);
   const m = s.crew.find((c) => c.name === name);
-  if (m && CREW_ROLES.includes(role)) m.role = role;
+  if (m && crewRoles(state).includes(role)) m.role = role;
   return s;
 }
 

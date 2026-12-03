@@ -2782,3 +2782,12 @@ test("a GM reply with a stray markdown dash before a key still parses", async ()
   assert.equal(fixed.hp_change, -5, "negative numbers keep their sign");
   assert.equal(fixed.journal, "Banquet on the Camelot - a test - done", "dashes inside text stay");
 });
+
+test("crew roles: Scientist and Technician are standard; a role the story gave can be given to others", async () => {
+  const { assignRole, crewRoles } = await import("./state.js");
+  let s = newGame({ ...randomCharacter(), era: "present" });
+  s.crew = [{ name: "York", role: "Satellite" }, { name: "Nami", role: "Navigator" }];
+  assert.ok(crewRoles(s).includes("Scientist") && crewRoles(s).includes("Technician"));
+  assert.equal(assignRole(s, "Nami", "Satellite").crew[1].role, "Satellite");
+  assert.equal(assignRole(s, "Nami", "Emperor").crew[1].role, "Navigator", "no made-up roles from outside");
+});

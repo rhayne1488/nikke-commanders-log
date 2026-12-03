@@ -513,7 +513,7 @@ export const BONDS = ["friend", "nakama", "rival", "romance", "mentor", "student
 export const MINORS = new Set(["Tama", "Kozuki Momonosuke", "Tony Tony Chopper", "Aisa", "Charlotte Pudding", "Shirahoshi", "Carrot", "Rebecca", "Kaya", "Sugar"]);
 
 // ── Crew & ship ──
-export const CREW_ROLES = ["First Mate", "Navigator", "Helmsman", "Cook", "Doctor", "Sniper", "Shipwright", "Musician", "Archaeologist", "Swordsman", "Fighter", "Lookout", "Crewmate"];
+export const CREW_ROLES = ["First Mate", "Navigator", "Helmsman", "Cook", "Doctor", "Sniper", "Shipwright", "Musician", "Archaeologist", "Swordsman", "Fighter", "Lookout", "Scientist", "Technician", "Strategist", "Spy", "Crewmate"];
 
 export const SHIPS = [
   { id: "rowboat", name: "Rowboat", cost: 0, hull: 40, note: "Fine for East Blue, suicide on the Grand Line." },
