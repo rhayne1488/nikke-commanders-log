@@ -258,13 +258,13 @@
 .op-flag { display: block; max-width: 100%; height: auto; border-radius: 4px; }
 
 /* ── 2D fight stage (pixel sprites) ── */
-.op-stage { position: relative; display: flex; align-items: flex-end; justify-content: space-between; height: 150px; padding: 0 14px 10px; border-radius: 8px; overflow: hidden; border: 2px solid #000; }
+.op-stage { position: relative; display: flex; align-items: flex-end; justify-content: space-between; height: 170px; padding: 0 14px 10px; border-radius: 8px; overflow: hidden; border: 2px solid #000; }
 .op-stage-side { display: flex; align-items: flex-end; gap: 2px; }
-.op-pixel { display: block; width: 72px; height: auto; image-rendering: pixelated; }
+.op-pixel { display: block; width: 80px; height: auto; image-rendering: pixelated; }
 .op-squad { width: 44px; opacity: .95; }
 .op-squad.op-down { filter: grayscale(1) brightness(.6); transform: rotate(-80deg) translateX(-12px); }
 .op-fighter { position: relative; animation: op-bob 1.2s steps(2) infinite; }
-.op-boss .op-pixel { width: 96px; }
+.op-boss .op-pixel { width: 104px; }
 .op-vs { align-self: center; font: bold 1.4rem Georgia, serif; color: #ffd166; text-shadow: 2px 2px 0 #000; }
 .op-dmg { position: absolute; top: -6px; left: 50%; transform: translateX(-50%); font: bold 1.1rem Georgia, serif; color: #fff; text-shadow: 2px 2px 0 #c0392b, -1px -1px 0 #000; animation: op-float .9s ease-out forwards; pointer-events: none; }
 
@@ -321,7 +321,7 @@
 /* Look picker: your pixel portrait big, with the full-body sprite (bottoms, skirt) beside it */
 .op-look-preview { display: flex; align-items: flex-end; gap: 6px; flex-shrink: 0; background: linear-gradient(#8fd3fe, #ffe6b3 70%, #c99a5b 70%); border: 2px solid #000; border-radius: 8px; padding: 6px; }
 .op-look-portrait { width: 150px; padding: 0; border: 0; background: none; }
-.op-look-sprite { width: 48px; }
+.op-look-sprite { width: 80px; } /* 2x the 40px-wide sprite, so every outfit pixel shows */
 .op-look-controls { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
 .op-swatches { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .op-swatch-label { width: 100%; font-size: .85rem; }
@@ -662,10 +662,10 @@ svg.op-zoom-fill { height: auto; }
 img.op-kit { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(circle at 50% 35%, #3a7fc0, #12325a); }
 
-/* ── Fight effects (40x44 sprites): a bit bigger on stage, ground shadows, sparks, slashes, callouts ── */
-.op-stage { height: 176px; }
-.op-stage .op-fighter .op-pixel { width: 88px; }
-.op-stage .op-boss .op-pixel { width: 112px; }
+/* ── Fight effects (40x56 sprites): a bit bigger on stage, ground shadows, sparks, slashes, callouts ── */
+.op-stage { height: 190px; }
+.op-stage .op-fighter .op-pixel { width: 96px; }
+.op-stage .op-boss .op-pixel { width: 120px; }
 .op-stage .op-squad { width: 54px; }
 @media (max-width: 420px) { .op-stage .op-fighter .op-pixel { width: 70px; } .op-stage .op-boss .op-pixel { width: 90px; } .op-stage .op-squad { width: 40px; } }
 .op-shadow { position: absolute; left: 12%; right: 12%; bottom: -3px; height: 6px; border-radius: 50%; background: rgba(0, 0, 0, .35); z-index: -1; }

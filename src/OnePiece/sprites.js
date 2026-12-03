@@ -1,12 +1,15 @@
-import { KIT, KIT_OUTFITS } from "./portraitKit.js";
+import { KIT, KIT_OUTFITS, kitBody, kitOutfitFor } from "./portraitKit.js";
 // Original, code-drawn chibi pixel sprites (no copied art). Every sprite shares one 20×22 body;
 // a recipe only picks colors, hair, hat and a few extras. Outlines are added automatically around
 // whatever was drawn, so shapes are plain fills. Minor characters have no recipe (spriteFor → null).
-// Recipes draw on a 20x22 base grid; finished character sprites are 40x44 (Scale2x + a hi-res face).
+// Recipes draw on a 20x22 base grid; the body is then stretched to 28 rows (longer torso, arms and legs,
+// so heads are a third of the height, not half) and finished at 40x56 (Scale2x + a hi-res face).
 const BASE_W = 20, BASE_H = 22;
+// Base row each finished row copies: head rows 0-13 as drawn; hands, hips, knees and shins repeat.
+const TALL_ROWS = [...Array(14).keys(), 14, 14, 15, 16, 17, 17, 18, 18, 19, 19, 19, 19, 20, 21];
 export const SHIP_W = BASE_W, SHIP_H = BASE_H;
 export const SPRITE_W = BASE_W * 2;
-export const SPRITE_H = BASE_H * 2;
+export const SPRITE_H = TALL_ROWS.length * 2;
 const INK = "#1a1a1a";
 const SKIN = "#f6c9a0";
 
@@ -161,6 +164,10 @@ const DETAIL = {
   necklace(g, c) { fill(g, 7, 12, 12, 12, c); put(g, 9, 13, c); put(g, 10, 13, c); },
   slit(g, skin = SKIN) { fill(g, 12, 17, 12, 18, skin); },
   hem(g, c) { fill(g, 6, 18, 13, 18, c); },
+  tie(g, c) { fill(g, 9, 12, 10, 12, c); fill(g, 9, 13, 10, 15, c); put(g, 9, 15, null); },
+  hood(g, c) { fill(g, 5, 11, 5, 12, c); fill(g, 14, 11, 14, 12, c); fill(g, 6, 12, 13, 12, c); for (const x of [8, 11]) fill(g, x, 13, x, 14, "#f2f2f2"); fill(g, 7, 15, 12, 15, tint(g[14][7] || c, -0.2)); },
+  ribs(g, c) { fill(g, 7, 12, 12, 12, tint(c, 0.25)); for (const x of [7, 9, 11]) fill(g, x, 13, x, 15, tint(c, -0.15)); },
+  jacket(g, inner, skin = SKIN) { fill(g, 8, 12, 11, 13, inner); fill(g, 8, 14, 11, 15, skin); fill(g, 7, 12, 7, 15, tint(g[13][6], 0.2)); fill(g, 12, 12, 12, 15, tint(g[13][6], -0.25)); },
   music(g, c) { put(g, 8, 13, c); put(g, 8, 14, c); put(g, 7, 14, c); put(g, 12, 13, c); put(g, 12, 14, c); put(g, 11, 14, c); },
 };
 
@@ -296,8 +303,8 @@ export function drawSprite(r) {
   if (r.coat) coat(g, r.coat, r.coatInner);
   if (r.cravat) EXTRA.cravat(g);
   for (const e of r.extras || []) { const [name, ...a] = [].concat(e); EXTRA[name](g, ...a); }
-  const hi = scale2x(g);
-  hiFace(hi, g, r);
+  const hi = scale2x(TALL_ROWS.map((y) => g[y]));
+  hiFace(hi, g, r); // head rows are unchanged by the stretch
   return outline(shade(hi));
 }
 
@@ -370,7 +377,21 @@ export function playerRecipe(p) {
   if ("coat" in l) r.coat = l.coat || null;
   if (l.skirt) { r.skirt = true; r.legs = r.skin; }
   r.details = (r.details || []).map((d) => d.map((x) => (x === oldSkin ? r.skin : x))); // open necklines follow the chosen skin
+  if (p.gender) outfit(r, kitOutfitFor(p.look, p.gender), kitBody(p.gender, p.look));
   return r;
+}
+// The pixel version of each portrait outfit (portraitKit.js KIT_OUTFITS), in the Top colour.
+function outfit(r, id, body) {
+  const t = r.top, belt = ["belt", "#5b3a1a"];
+  r.open = false;
+  if (id === "vest") { r.open = true; r.details = [["collar", tint(t, 0.3)], belt]; }
+  else if (id === "shirt") r.details = [["collar", "#f2f2f2"], ["tie", INK], belt];
+  else if (id === "hoodie") r.details = [["hood", tint(t, -0.25)]];
+  else if (id === "sweater") r.details = [["ribs", t]];
+  else if (id === "jacket") r.details = [["jacket", INK, r.skin], belt];
+  else if (id === "kimono") r.details = [["kimono", r.skin, tint(t, -0.35)], ["sash", tint(t, 0.45)]];
+  else if (body === "female") { r.top = r.skin; r.details = [["bikini", t], belt]; } // base: bikini top
+  else r.details = [["kimono", r.skin, tint(t, -0.35)], ["sash", "#f2d16b"]]; // male base: wrap robe
 }
 function baseRecipe(h, style) {
   const skin = pick(["#f6c9a0", "#e8b48a", "#c98d5a", "#8d5a3b"], h);
@@ -408,7 +429,7 @@ export function spritePaths(grid) {
 // generated look so every fight has someone on stage. Cached: grids never change for a name.
 const cache = new Map();
 export function spriteOf(name, person) {
-  const key = person ? `player:${person.name}|${person.appearance}|${person.race}|${person.style}|${JSON.stringify(person.look || {})}` : name;
+  const key = person ? `player:${person.name}|${person.appearance}|${person.race}|${person.style}|${person.gender}|${JSON.stringify(person.look || {})}` : name;
   if (!cache.has(key)) cache.set(key, spritePaths(person ? drawSprite(playerRecipe(person)) : RECIPES[name] ? drawSprite(RECIPES[name]) : drawSprite(playerRecipe({ name }))));
   return cache.get(key);
 }

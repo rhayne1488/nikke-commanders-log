@@ -2391,3 +2391,14 @@ test("every Haki at 100 is ready: a missed trial comes back on load, and two are
   assert.equal(won.player.haki.observation, 2);
   assert.equal(won.hakiTrial, null);
 });
+
+test("pixel sprites: taller, less chibi bodies; each portrait outfit gets its own pixel version", async () => {
+  const { drawSprite, playerRecipe, SPRITE_W, SPRITE_H } = await import("./sprites.js");
+  const { KIT_OUTFITS } = await import("./portraitKit.js");
+  assert.ok(SPRITE_H >= SPRITE_W * 1.35, `sprite ${SPRITE_W}x${SPRITE_H}`);
+  for (const [body, list] of Object.entries(KIT_OUTFITS)) {
+    const gender = body === "female" ? "Female" : "Male";
+    const torsos = list.map(([kitTop]) => JSON.stringify(drawSprite(playerRecipe({ name: "Stelle", gender, look: { kitTop, top: "#2b4a8b" } })).slice(24, 40)));
+    assert.equal(new Set(torsos).size, list.length, `${body} outfits all look alike in pixels`);
+  }
+});
