@@ -2420,3 +2420,18 @@ test("fruit codex: series, film and anime-only fruits all have a page with a pow
   }
   assert.equal(fruitId("Supa Supa no Mi (blade body)"), "Supa Supa no Mi");
 });
+
+test("fights: crewmates pull their weight — real damage, signature moves with their fruit, and a doctor who heals", async () => {
+  const { startCombat, combatRound } = await import("./combat.js");
+  const s = { ...newGame({ ...randomCharacter(), race: "human", affiliation: "Pirate", era: "present" }), location: "dawn" };
+  s.crew = [{ name: "Nico Robin", role: "Archaeologist", power: 60, loyalty: 80, morale: 80 }, { name: "Tony Tony Chopper", role: "Doctor", power: 40, loyalty: 80, morale: 80 }];
+  let c = startCombat(s, { name: "Morgan", power: 40 }, "headon", () => 0.5);
+  c.player.hp = Math.round(c.player.maxHp / 3);
+  const hp = c.player.hp;
+  const log = [];
+  for (let i = 0; i < 3 && !c.combat.over; i++) { c = combatRound(c, "defend", () => 0.5); log.push(...c.combat.log); }
+  const robin = log.filter((l) => /^Nico Robin .* for (\d+)!/.test(l)).map((l) => Number(l.match(/for (\d+)!/)[1]));
+  assert.ok(robin.length && Math.max(...robin) >= 30, `Robin's hits: ${robin}`);
+  assert.ok(log.some((l) => /Nico Robin unleashes/.test(l)), "a signature move every third round");
+  assert.ok(log.some((l) => /Chopper patches you up/.test(l)) && c.player.hp > hp - 40, "the doctor heals");
+});

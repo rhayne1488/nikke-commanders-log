@@ -183,6 +183,15 @@ export const duelChance = (mine, theirs) => clamp(Math.round(50 + (mine - theirs
 // Starts a fight. The chosen battle preparation is rolled first: d20 + stat modifier + half level
 // against 10 + foe power / 8. It helps on success and hurts on failure; the foe's power never changes.
 // Allies who can fight with you: on this island (or in the scene), not your crew, not on the other side, alive and free.
+// What a fighter beside you brings: their Devil Fruit (from the crew record or the character's abilities)
+// and a signature move to call out (their fruit, their named style, or their fighting style's first technique).
+function fighterKit(name, era, fruit, style) {
+  const abil = findCharacter(name, era)?.abilities || "";
+  const f = fruit || abil.match(/\b([A-Z]\w+ \w+ no Mi(?:, Model: [\w' -]+)?)/)?.[1] || "";
+  const move = abil.split(/[;(,]/)[0].trim();
+  const special = move && move.length <= 40 && !/no Mi/.test(move) ? move : f ? fruitId(f).split(" (")[0] : STYLE_TECHNIQUES[style]?.[0]?.[0] || "a full-power strike";
+  return { fruit: f ? fruitId(f) : "", special };
+}
 export function alliesHere(state, foes = []) {
   return (state.allies || []).filter((n) => !foes.includes(n) && !state.crew.some((m) => m.name === n)
     && !["dead", "dying", "captured"].includes(state.fates?.[n]?.status) && !["deceased", "captured"].includes(state.whereabouts?.[n])
@@ -234,11 +243,11 @@ export function startCombat(state, { name, power, others = [], duels = {}, atSea
   }
   if (c.queue.length) c.log.push(`Also against you: ${c.queue.map((q) => `${q.name} (${q.power})`).join(", ")}. They'll get hits in while they wait their turn.`);
   // Your two strongest crewmates (not off dueling) fight alongside you.
-  const crewFighters = s.crew.filter((m) => !isAway(s, m.name) && !dueling.has(m.name) && s.fates[m.name]?.status !== "dying").map((m) => ({ name: m.name, power: m.power ?? findCharacter(m.name, s.era)?.power ?? 20, haki: m.haki || {}, style: m.style || "", gearDmg: gearBonus(m, s.hone).dmg }))
+  const crewFighters = s.crew.filter((m) => !isAway(s, m.name) && !dueling.has(m.name) && s.fates[m.name]?.status !== "dying").map((m) => ({ name: m.name, power: m.power ?? findCharacter(m.name, s.era)?.power ?? 20, haki: m.haki || {}, style: m.style || "", role: m.role || "", gearDmg: gearBonus(m, s.hone).dmg, ...fighterKit(m.name, s.era, m.fruit, m.style) }))
     .sort((a, b) => b.power - a.power).slice(0, 2);
   // Allies on the island who aren't off duelling fight beside you too (the two strongest).
   const allyFighters = allies.filter((a) => !dueling.has(a.name)).sort((a, b) => b.power - a.power).slice(0, 2)
-    .map((a) => ({ ...a, haki: { armament: a.power >= 60 ? 3 : 0 }, style: "" }));
+    .map((a) => ({ ...a, haki: { armament: a.power >= 60 ? 3 : 0 }, style: "", ...fighterKit(a.name, s.era) }));
   // A fleet unit on escort duty sends its fighters too.
   const escort = (s.fleet || []).filter((u) => u.order === "escort").sort((a, b) => b.power - a.power)[0];
   const escortFighters = escort ? [{ name: `${escort.name} (${escort.leader})`, power: escort.power, haki: {}, style: "" }] : [];
@@ -388,15 +397,25 @@ export function combatRound(state, moveId, rng = Math.random) {
     log.push(`${c.ally.name} strikes from the flank for ${d}!`);
   }
 
-  // Crewmates take their swing.
+  // Crewmates and allies fight as people, not shields: a doctor patches you up when you're hurt, everyone
+  // hits about as hard as you would at their power, and every third round each lands their signature move
+  // (with their Devil Fruit's effect) without needing to roll.
   for (const m of c.squad || []) {
     if (c.over || c.oppHp <= 0 || m.hp <= 0) continue;
+    if (/doctor/i.test(m.role || "") && pl.hp < pl.maxHp * 0.6) { const h = Math.round(6 + m.power / 5); pl.hp = Math.min(pl.maxHp, pl.hp + h); log.push(`${m.name} patches you up: +${h} HP.`); continue; }
     if (c.logia && !(m.haki?.armament >= 1)) { log.push(`${m.name}'s attack passes through ${c.opponent} — no Armament Haki.`); continue; }
-    if (d20(rng) + m.power / 5 + statEffects(pl).crewHit >= d20(rng) + c.oppPower / 5) {
-      const d = Math.round((3 + m.power / 5) * (1 + 0.1 * (m.haki?.armament || 0)) * (1 + (m.gearDmg || 0)));
+    const big = c.round % 3 === 0;
+    if (big || d20(rng) + m.power / 5 + statEffects(pl).crewHit >= d20(rng) + c.oppPower / 5) {
+      const d = Math.round((6 + m.power / 4.5) * (big ? 1.8 : 1) * (1 + 0.1 * (m.haki?.armament || 0)) * (1 + (m.gearDmg || 0)));
       c.oppHp = Math.max(0, c.oppHp - d);
-      const move = STYLE_TECHNIQUES[m.style]?.[0]?.[0];
-      log.push(`${m.name} ${move ? `uses ${move}` : "hits"} for ${d}!`);
+      if (big) {
+        log.push(`${m.name} unleashes ${m.special || "a full-power strike"} for ${d}!`);
+        const on = FRUIT_PASSIVES[fruitKey(m.fruit)]?.onHit;
+        if (on && c.oppHp > 0 && on[0] !== "drain" && rng() < on[1] + 0.25) applyStatus(c, on[0], d, pl, m.power, log);
+      } else {
+        const move = STYLE_TECHNIQUES[m.style]?.[0]?.[0];
+        log.push(`${m.name} ${move ? `uses ${move}` : "hits"} for ${d}!`);
+      }
     } else log.push(`${m.name}'s attack misses.`);
   }
 

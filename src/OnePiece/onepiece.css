@@ -820,3 +820,14 @@ img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(c
 .op-toast > div + div { margin-top: 0.4rem; }
 @keyframes op-toast-in { from { transform: translateY(20px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .op-toast { animation: none; } }
+
+/* Battle moves: one group at a time behind tabs, in a compact grid that fits a phone without scrolling */
+.op-move-tabs { margin: 6px 0 4px; }
+.op-move-tabs small { opacity: .7; }
+.op-combat .op-moves { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 5px; }
+.op-combat .op-moves button { min-height: 44px; padding: 6px 8px; }
+@media (max-width: 520px) { .op-combat .op-moves { grid-template-columns: 1fr 1fr; } .op-combat .op-moves small { font-size: .7rem; } }
+/* The moves stay docked at the bottom of the fight window; a long list scrolls inside the dock, not the page */
+.op-move-dock { position: sticky; bottom: -1rem; z-index: 2; margin: 0 -4px -1rem; padding: 4px 4px calc(1rem + 2px); background: var(--op-panel, #2a1d14); box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, .6); }
+.op-move-dock .op-moves { max-height: min(42vh, 260px); overflow-y: auto; overscroll-behavior: contain; }
+.op-root .op-move-tabs button { min-height: 44px; }

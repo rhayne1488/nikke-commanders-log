@@ -131,6 +131,8 @@ const KNIGHT_NOTE = "A God's Knight regenerates from any wound — only an attac
 export function Combat({ state, setState, onFinish, busy }) {
   const c = state.combat;
   const p = state.player;
+  // Moves come in groups shown one at a time, so a long list of techniques never pushes the rest off screen.
+  const [group, setGroup] = useState(null);
   return (
     <div className="op-modal" role="dialog" aria-modal="true" aria-labelledby="op-fight-title">
       <div className="op-modal-body op-combat">
@@ -183,43 +185,51 @@ export function Combat({ state, setState, onFinish, busy }) {
             {busy ? "The story continues…" : { won: "Victory! Continue", lost: "Continue…", fled: "Escaped — Continue" }[c.over]}
           </button>
         ) : (
-          <>
-            <div className="op-moves">
-              {knownTechniques(state).map((t) => {
-                const left = t.uses - (c.used?.[t.name] || 0);
-                return (
-                  <button key={t.name} className="op-tech" disabled={left <= 0} title={t.desc || t.name} onClick={() => setState(combatRound(state, `tech:${t.name}`))}>
-                    {t.name}<small>{t.support ? `Support · ${EFFECTS[t.effect].label}` : `${t.uses >= 99 ? "Light" : "Heavy"} · ×${t.dmg.toFixed(2)} dmg${t.effect ? ` · ${EFFECTS[t.effect].label.toLowerCase()}` : ""}`} · {t.uses >= 99 ? "unlimited" : `${left} left`}</small>
-                  </button>
-                );
-              })}
-            </div>
-            {transformations(state).length > 0 && (
-              <div className="op-moves">
-                {transformations(state).map((f) => (
-                  <button key={f.id} className="op-tech" disabled={!!f.off || c.form?.id === f.id} title={f.desc} onClick={() => setState(combatRound(state, `form:${f.id}`))}>
-                    {f.name}<small>{c.form?.id === f.id ? "Active" : f.off || `Transform · ×${f.dmg.toFixed(2)} dmg${f.drain ? " · tiring" : ""}`}</small>
-                  </button>
-                ))}
+          (() => {
+            const fightItems = [...new Set(p.items)].filter((i) => itemDef(i)?.fight);
+            const groups = [["tech", "Techniques", knownTechniques(state).length], ["form", "Forms", transformations(state).length], ["basic", "Basic", 1], ["items", "Items", fightItems.length]].filter(([, , n]) => n);
+            const open = groups.some(([g]) => g === group) ? group : groups[0][0];
+            return (
+              <div className="op-move-dock">
+                <div className="op-tabs op-subtabs op-move-tabs" role="tablist">{groups.map(([g, label, n]) => (
+                  <button key={g} role="tab" aria-selected={open === g} className={open === g ? "op-active" : ""} onClick={() => setGroup(g)}>{label}{g !== "basic" && <small className="op-num"> {n}</small>}</button>
+                ))}</div>
+                <div className="op-moves" role="tabpanel">
+                  {open === "tech" && <>
+                    {knownTechniques(state).map((t) => {
+                    const left = t.uses - (c.used?.[t.name] || 0);
+                    return (
+                      <button key={t.name} className="op-tech" disabled={left <= 0} title={t.desc || t.name} onClick={() => setState(combatRound(state, `tech:${t.name}`))}>
+                        {t.name}<small>{t.support ? `Support · ${EFFECTS[t.effect].label}` : `${t.uses >= 99 ? "Light" : "Heavy"} · ×${t.dmg.toFixed(2)} dmg${t.effect ? ` · ${EFFECTS[t.effect].label.toLowerCase()}` : ""}`} · {t.uses >= 99 ? "unlimited" : `${left} left`}</small>
+                      </button>
+                    );
+                  })}
+                  </>}
+                  {open === "form" && <>
+                    {transformations(state).map((f) => (
+                      <button key={f.id} className="op-tech" disabled={!!f.off || c.form?.id === f.id} title={f.desc} onClick={() => setState(combatRound(state, `form:${f.id}`))}>
+                        {f.name}<small>{c.form?.id === f.id ? "Active" : f.off || `Transform · ×${f.dmg.toFixed(2)} dmg${f.drain ? " · tiring" : ""}`}</small>
+                      </button>
+                    ))}
+                  </>}
+                  {open === "basic" && <>
+                    {MOVES.filter((m) => !m.needs || m.needs(p)).map((m) => (
+                    <button key={m.id} title={m.hint} onClick={() => setState(combatRound(state, m.id))}>
+                      {m.label}<small>{m.hint}</small>
+                    </button>
+                  ))}
+                  </>}
+                  {open === "items" && <>
+                    {fightItems.map((i) => (
+                      <button key={i} title={itemDef(i).desc} disabled={itemDef(i).heal && p.hp >= p.maxHp} onClick={() => setState(combatRound(state, `item:${i}`))}>
+                        <Sym name={itemDef(i).icon} /> {i}<small>×{p.items.filter((x) => x === i).length} · {itemDef(i).heal ? `+${itemDef(i).heal} HP` : "escape"}</small>
+                      </button>
+                    ))}
+                  </>}
+                </div>
               </div>
-            )}
-            <div className="op-moves">
-              {MOVES.filter((m) => !m.needs || m.needs(p)).map((m) => (
-                <button key={m.id} title={m.hint} onClick={() => setState(combatRound(state, m.id))}>
-                  {m.label}<small>{m.hint}</small>
-                </button>
-              ))}
-            </div>
-            {[...new Set(p.items)].some((i) => itemDef(i)?.fight) && (
-              <div className="op-moves">
-                {[...new Set(p.items)].filter((i) => itemDef(i)?.fight).map((i) => (
-                  <button key={i} title={itemDef(i).desc} disabled={itemDef(i).heal && p.hp >= p.maxHp} onClick={() => setState(combatRound(state, `item:${i}`))}>
-                    <Sym name={itemDef(i).icon} /> {i}<small>×{p.items.filter((x) => x === i).length} · {itemDef(i).heal ? `+${itemDef(i).heal} HP` : "escape"}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
+            );
+          })()
         )}
         {!c.over && c.oppPower - powerOf(p) >= 15 && <p className="op-error">They're far stronger than you. Fleeing is no shame.</p>}
       </div>
