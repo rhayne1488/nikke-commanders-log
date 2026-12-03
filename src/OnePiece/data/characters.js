@@ -196,11 +196,11 @@ const C = [
   ["Zala", "Miss Doublefinger", "baroque", "unknown", 0, 25, "Spiky assassin", "Toge Toge no Mi"],
 
   // ── East Blue ──
-  ["Zeff", "Red-Leg", "eastblue", "baratie", 0, 40, "Gruff former pirate chef who gave his leg for Sanji; feeds the hungry", "Kick style (retired)"],
-  ["Patty", "", "eastblue", "baratie", 0, 10, "Brawling cook", ""],
-  ["Kuro", "of a Hundred Plans", "eastblue", "unknown", 16000000, 25, "Calm, scheming butler-pirate", "Cat Claws; Shakushi"],
-  ["Don Krieg", "", "eastblue", "unknown", 17000000, 20, "Dishonorable bully", "Armored weapons"],
-  ["Gin", "Man-Demon", "eastblue", "unknown", 12000000, 25, "Loyal to Krieg but moved by Sanji's kindness", "Tonfas"],
+  ["Zeff", "Red-Leg", "baratie", "baratie", 0, 40, "Gruff former pirate chef who gave his leg for Sanji; feeds the hungry", "Kick style (retired)"],
+  ["Patty", "", "baratie", "baratie", 0, 10, "Brawling cook", ""],
+  ["Kuro", "of a Hundred Plans", "blackcat", "unknown", 16000000, 25, "Calm, scheming butler-pirate", "Cat Claws; Shakushi"],
+  ["Don Krieg", "", "krieg", "unknown", 17000000, 20, "Dishonorable bully", "Armored weapons"],
+  ["Gin", "Man-Demon", "krieg", "unknown", 12000000, 25, "Loyal to Krieg but moved by Sanji's kindness", "Tonfas"],
   ["Arlong", "the Saw", "arlong", "impeldown", 20000000, 30, "Fish-Man supremacist, extorts humans", "Kiribachi; Shark teeth"],
   ["Hatchan", "Hachi", "arlong", "sabaody", 0, 25, "Happy-go-lucky octopus Fish-Man who now sells takoyaki", "Six Sword Style"],
   ["Nojiko", "", "eastblue", "cocoyasi", 0, 5, "Nami's sister, calm tangerine farmer", ""],

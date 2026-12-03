@@ -1280,7 +1280,7 @@ export const COHESION = {
   bigmom: 70, marines: 60, sword: 55, cp: 60, worldgov: 55, knights: 85, celestial: 90, revolutionary: 55,
   donquixote: 55, beasts: 40, blackbeard: 25, crossguild: 40, buggy: 25, baroque: 25, worstgen: 30,
   fishman: 40, elbaf: 45, alabasta: 50, drum: 35, skypiea: 35, dressrosa: 35, germa: 60, sunpirates: 45,
-  vegapunk: 45, impeldown: 40, kamabakka: 35, thriller: 25, arlong: 30, water7: 25, eastblue: 0, independent: 0,
+  vegapunk: 45, impeldown: 40, kamabakka: 35, thriller: 25, arlong: 30, krieg: 20, blackcat: 15, alvida: 20, baratie: 60, water7: 25, eastblue: 0, independent: 0,
 };
 // Your lovers: anyone whose bond with you is romantic, still alive. Just a record; it changes nothing.
 const LOVE = /romance|romantic|lover|love|girlfriend|boyfriend|partner|spouse|wife|husband|beloved|fianc|sweetheart|darling/i;
@@ -2396,7 +2396,7 @@ export const canIntimidate = (s, name) => !!(CAPTAINS[name] || ORGS[name]) && BE
   && !s.fleet.some((u) => u.from === name) && !s.crew.some((m) => m.name === name);
 // A boss's people who'd stand with them here: same crew or organization, on this island, able to fight,
 // strongest first. Fighting a crew's leader brings them all into the battle plan.
-const LONERS = new Set(["independent", "civilian", "eastblue", ""]); // "East Blue folk" is everyone from Zeff to Kuro, not a crew
+const LONERS = new Set(["independent", "civilian", "eastblue", ""]); // "East Blue folk" are villagers and loners, not a crew
 export function crewOf(s, name) {
   const boss = findCharacter(name, s.era);
   if (!boss || NOT_A_CREW.has(boss.faction)) return [];

@@ -2672,10 +2672,14 @@ test("rival crews show what became of each member; auto take-over takes a beaten
 });
 
 test("a boss's side is their own crew: no East Blue bystanders, no captives", async () => {
-  const { crewOf } = await import("./state.js");
+  const { crewOf, intimidateCrew, subordinates } = await import("./state.js");
   let s = newGame({ ...randomCharacter(), era: "romance" });
   s.location = "baratie";
-  assert.deepEqual(crewOf(s, "Don Krieg"), [], "Zeff and Patty don't fight for Krieg");
+  assert.deepEqual(crewOf(s, "Don Krieg").map((o) => o.name), ["Gin"], "Gin fights for Krieg; Zeff, Patty and Sanji don't");
+  s.allegiance = { ...s.allegiance, faction: "own" };
+  s.fates.Kuro = { status: "knocked out", day: 1 };
+  assert.deepEqual(intimidateCrew(s, "Kuro").fleet.map((u) => u.name), ["Black Cat Pirates"]);
+  assert.deepEqual(subordinates(intimidateCrew(s, "Kuro")), ["Kuro"], "no East Blue villagers come with Kuro's crew");
   s = newGame({ ...randomCharacter(), era: "present" });
   const side = crewOf(s, "Charlotte Linlin").map((o) => o.name);
   if (side.length) {

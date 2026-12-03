@@ -116,7 +116,11 @@ export const FACTIONS = {
   kamabakka: { name: "Newkama / Kamabakka", type: "Okama", desc: "Ivankov's okama nation." },
   dressrosa: { name: "Dressrosa & Straw Hat Grand Fleet", type: "Kingdom / Allies", desc: "Riku family and the seven crews sworn to Luffy." },
   thriller: { name: "Thriller Bark Pirates", type: "Pirates", desc: "Gecko Moria's zombie crew." },
-  eastblue: { name: "East Blue folk", type: "Civilians & rogues", desc: "Villagers, chefs and small-time pirates of East Blue." },
+  krieg: { name: "Krieg Pirates", type: "Pirates", desc: "Don Krieg's armada, the largest in East Blue, broken by the Grand Line." },
+  blackcat: { name: "Black Cat Pirates", type: "Pirates", desc: "Captain Kuro's crew of thugs, led in his absence by Jango the hypnotist." },
+  alvida: { name: "Alvida Pirates", type: "Pirates", desc: "Iron Mace Alvida's small crew, raiding off Shells Town." },
+  baratie: { name: "Baratie", type: "Sea restaurant", desc: "Red-Leg Zeff's floating restaurant, whose cooks fight as hard as they cook." },
+  eastblue: { name: "East Blue folk", type: "Civilians & loners", desc: "Villagers, wanderers and would-be heroes of East Blue, belonging to no crew." },
   independent: { name: "Independent", type: "Various", desc: "Unaffiliated people of the world." },
 };
 
