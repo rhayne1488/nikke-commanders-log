@@ -8,7 +8,7 @@ import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColor
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
 import { FLAG_PARTS, FLAG_COLORS, SKULLS, TINTED_HATS } from "./data/flags.js";
-import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, canDeclareWar, declareWar, marineHQ, fleetOfficers, alliedCrews, hierarchyOf, rankable, addRank, renameRank, renameCrew, setFlag, crewFlag, removeRank, moveRank, assignRank, MAX_RANKS, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, userFruit, isPlainFruit, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader, hasKeel, renameShip } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, canDeclareWar, declareWar, marineHQ, fleetOfficers, alliedCrews, hierarchyOf, rankable, addRank, renameRank, renameCrew, setFlag, crewFlag, crewStates, removeRank, moveRank, assignRank, MAX_RANKS, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, userFruit, isPlainFruit, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader, hasKeel, renameShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -341,7 +341,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
   const tryBuy = (fn) => { try { setState(fn(state)); setMsg(""); } catch (e) { setMsg(e.message); } };
   const ladder = RANKS[a.faction] || (FACTIONS[a.faction] ? RANKS.pirate : null);
 
-  const SECS = [["crew", `Crew (${state.crew.length})`], ...(state.fleet?.length ? [["fleet", `Fleet (${state.fleet.length})`]] : []), ...(isEmperor(state) ? [["hierarchy", "Hierarchy"]] : []), ...(state.allies.length ? [["allies", `Allies (${state.allies.length})`]] : []), ["ship", "Ship"], ["market", "Market"], ["standing", "Standing"], ...(captives(state).length ? [["captives", `Captives (${captives(state).length})`]] : [])];
+  const SECS = [["crew", `Crew (${state.crew.length})`], ...(state.fleet?.length ? [["fleet", `Fleet (${state.fleet.length})`]] : []), ...(isEmperor(state) ? [["hierarchy", "Hierarchy"]] : []), ...(state.allies.length ? [["allies", `Allies (${state.allies.length})`]] : []), ["ship", "Ship"], ["market", "Market"], ["standing", "Standing"], ...(captives(state).length ? [["captives", `Captives (${captives(state).length})`]] : []), ...(crewStates(state).length ? [["rivals", "Rival Crews"]] : [])];
   return (
     <>
       <div className="op-tabs op-subtabs" role="tablist">
@@ -349,6 +349,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
       </div>
       {sec === "hierarchy" && isEmperor(state) && <Hierarchy state={state} setState={setState} />}
       {sec === "allies" && <Allies state={state} />}
+      {sec === "rivals" && <RivalCrews state={state} setState={setState} act={act} busy={busy} />}
       {sec === "captives" && <>
         <p className="op-muted"><small>Prisoners in your hold. They can't fight you or leave until the story frees them.</small></p>
         {captives(state).map((n) => {
@@ -458,6 +459,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
         <div className="op-card">
           <b>Spoils of Victory</b>
           <p className="op-muted"><small>Bosses you've beaten — even ones who are dead or captured — leave their people for you to claim.</small></p>
+          <AutoTakeOver state={state} setState={setState} />
           {takeOverable(state).map((n) => (
             <div key={n} className="op-row-between op-wrap">
               <span>{n} <small className="op-muted">({state.fates[n].status})</small></span>
@@ -881,6 +883,43 @@ function FlagEditor({ state, setState }) {
       {skull && (TINTED_HATS.has(f.hat) || f.hat === "crown") && colors("accent", "Hat")}
     </details>
   );
+}
+
+const AutoTakeOver = ({ state, setState }) => (
+  <label className="op-check"><input type="checkbox" checked={!!state.autoTakeOver} onChange={(e) => setState({ ...state, autoTakeOver: e.target.checked })} /> Take over beaten crews automatically</label>
+);
+const MEMBER_STATUS = {
+  crewmate: ["Your crewmate", "op-good"], executed: ["Executed", "op-bad"], killed: ["Killed by you", "op-bad"], dying: ["Dying", "op-bad"],
+  dead: ["Dead", "op-bad"], captive: ["Your captive", ""], subordinate: ["Your subordinate", "op-good"], spared: ["Beaten, spared", ""],
+  released: ["Released", ""], escaped: ["Escaped you", ""], beaten: ["Beaten", ""], active: ["Still at large", "op-muted"],
+};
+// Every crew you've clashed with, and what became of each member. Captives show their faces: free or win over
+// one whose crew sails in your fleet and they serve you; execute them and they never will.
+function RivalCrews({ state, setState, act, busy }) {
+  return <>
+    <p className="op-muted"><small>Crews you've beaten, captured or killed someone from, and what became of each member.</small></p>
+    <AutoTakeOver state={state} setState={setState} />
+    {crewStates(state).map((cr) => {
+      const counts = Object.entries(Object.groupBy(cr.members, (m) => m.status)).map(([k, v]) => `${v.length} ${MEMBER_STATUS[k][0].toLowerCase()}`);
+      const bosses = takeOverable(state).filter((n) => findCharacter(n, state.era)?.faction === cr.faction);
+      return (
+        <details key={cr.faction} className="op-card">
+          <summary><b>{cr.name}</b>{cr.inFleet ? <small className="op-good"> · in your fleet</small> : null}<br /><small className="op-muted">{counts.join(" · ")}</small></summary>
+          {bosses.map((n) => <button key={n} className="op-mini" disabled={busy || !!state.combat} onClick={() => act(takeOverSummary(n), (s) => intimidateCrew(s, n))}>{takeOverLabel(n)}</button>)}
+          <ul className="op-rival-list">
+            {cr.members.map((m) => (
+              <li key={m.name} className="op-row">
+                {m.status === "captive" && <Face name={m.name} era={state.era} />}
+                <span>{m.name} <small className={MEMBER_STATUS[m.status][1]}>· {MEMBER_STATUS[m.status][0]}</small>
+                  {m.status === "captive" && <small className="op-muted"><br />{cr.inFleet ? "Set free or won over, they'd serve you as an officer." : "Take over their crew, then free them, and they'd serve you."}</small>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      );
+    })}
+  </>;
 }
 
 function Allies({ state }) {

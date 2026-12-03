@@ -2649,3 +2649,24 @@ test("allying with a crew's leader allies the whole crew, whatever each member t
   assert.ok(alliesHere(s).some((a) => a.name === "Charlotte Smoothie"));
   assert.ok(!crewOf(s, "Charlotte Oven").some((c) => c.name === "Charlotte Smoothie"));
 });
+
+test("rival crews show what became of each member; auto take-over takes a beaten boss's crew", async () => {
+  const { crewStates, autoTakeOver, executeCaptive } = await import("./state.js");
+  let s = newGame({ ...randomCharacter(), era: "present" });
+  s.allegiance = { ...s.allegiance, faction: "own" };
+  s.fates["Charlotte Katakuri"] = { status: "captured", day: 1 };
+  s.fates["Charlotte Linlin"] = { status: "knocked out", day: 1 };
+  s.fates["Charlotte Cracker"] = { status: "captured", day: 1 };
+  s = executeCaptive(s, "Charlotte Cracker");
+  const of = (st, n) => crewStates(st).find((c) => c.name === "Big Mom Pirates").members.find((m) => m.name === n)?.status;
+  assert.equal(of(s, "Charlotte Katakuri"), "captive");
+  assert.equal(of(s, "Charlotte Cracker"), "executed");
+  assert.equal(of(s, "Charlotte Linlin"), "spared");
+  assert.equal(of(s, "Charlotte Smoothie"), "active");
+  assert.deepEqual(autoTakeOver(s, ["Charlotte Linlin"]), [], "off by default");
+  s.autoTakeOver = true;
+  assert.deepEqual(autoTakeOver(s, ["Charlotte Linlin"]), ["Charlotte Linlin"]);
+  assert.ok(s.fleet.some((u) => u.name === "Big Mom Pirates"));
+  assert.equal(of(s, "Charlotte Smoothie"), "subordinate");
+  assert.equal(crewStates(s).find((c) => c.name === "Big Mom Pirates").inFleet, true);
+});

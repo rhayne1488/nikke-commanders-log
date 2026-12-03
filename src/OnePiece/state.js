@@ -470,6 +470,7 @@ export function migrate(raw) {
   if (s.crew.length) becomeCaptain(s);
   s.flagSeed = num(s.flagSeed);
   s.flag = s.flag ? cleanFlag(s.flag) : null; // null: the flag drawn from the crew name, until the player designs one
+  s.autoTakeOver = !!s.autoTakeOver;
   s.wgPeaceDay = num(s.wgPeaceDay);
   if (!Array.isArray(s.bountyLog)) s.bountyLog = [];
   for (const k of ["relations", "factions", "recruitTries", "fates", "enroute", "persuade"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
@@ -2466,6 +2467,39 @@ export function moveRank(state, id, dir) {
 export function assignRank(state, person, rankId) {
   if (rankId && !rankable(state).includes(person)) return state;
   return { ...state, hierarchy: (state.hierarchy || []).map((r) => ({ ...r, members: r.id === rankId ? [...r.members.filter((n) => n !== person), person] : r.members.filter((n) => n !== person) })) };
+}
+
+// What became of someone from a crew you've fought, as far as you know.
+function memberStatus(s, n, subs, held) {
+  const f = s.fates?.[n];
+  if (s.crew.some((m) => m.name === n)) return "crewmate";
+  if (f?.status === "dead") return f.by === "execution" ? "executed" : "killed";
+  if (f?.status === "dying") return "dying";
+  if (s.whereabouts?.[n] === "deceased") return "dead";
+  if (held.has(n)) return "captive";
+  if (subs.has(n)) return "subordinate";
+  if (f?.status === "knocked out") return "spared";
+  if (f?.status === "released" || f?.status === "escaped") return f.status;
+  return (s.beatenFoes || []).includes(n) ? "beaten" : "active";
+}
+// Every crew you've beaten, captured or killed someone from, member by member, strongest first.
+export function crewStates(s) {
+  const held = new Set(captives(s)), subs = new Set(subordinates(s));
+  const met = [...Object.keys(s.fates || {}), ...(s.beatenFoes || []), ...held];
+  const factions = [...new Set(met.map((n) => findCharacter(n, s.era)?.faction))].filter((f) => f && FACTIONS[f] && !LONERS.has(f));
+  return factions.map((f) => ({
+    faction: f, name: FACTIONS[f].name,
+    inFleet: (s.fleet || []).some((u) => findCharacter(u.from, s.era)?.faction === f),
+    members: rosterFor(s.era).filter((c) => c.faction === f && c.name !== s.player.name).sort((a, b) => b.power - a.power)
+      .map((c) => ({ name: c.name, status: memberStatus(s, c.name, subs, held) })),
+  }));
+}
+// With auto take-over on, beating a captain or boss takes their crew at once. Returns the names taken.
+export function autoTakeOver(s, names) {
+  if (!s.autoTakeOver) return [];
+  const taken = names.filter((n) => canIntimidate(s, n));
+  for (const n of taken) { becomeCaptain(s); takeCrew(s, n); }
+  return taken;
 }
 
 // Everyone beaten whose crew or organization you can take — dead bosses included (they're gone from scenes).
