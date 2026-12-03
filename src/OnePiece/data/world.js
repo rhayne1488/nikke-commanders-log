@@ -684,6 +684,26 @@ export const CAPTAINS = {
   "Shanks": ["Red Hair Pirates", 100, 55], "Edward Newgate": ["Whitebeard Pirates", 300, 55], "Shiki": ["Golden Lion Pirates", 200, 40],
   "Hody Jones": ["New Fishman Pirates", 100, 20], "Foxy": ["Foxy Pirates", 50, 10], "Caribou": ["Caribou Pirates", 30, 12],
 };
+// A captain's actual crew, where their faction says otherwise: a kingdom's people aren't the pirates who
+// attacked it (Hody's crew isn't Fish-Man Island), a captain may now sail elsewhere (Jinbe with the Straw
+// Hats, Buggy and Crocodile in Cross Guild), and spies and defectors never served (Nami, Vivi, Yamato, Corazon).
+// A listed member counts only while, in that era, they're of the captain's faction or the crew's own (Robin is
+// Miss All Sunday in Romance Dawn, a Straw Hat after). Anyone else's crew is everyone of their faction.
+export const CREW_MEMBERS = {
+  "Hody Jones": ["Hody Jones"],
+  "Bartolomeo": ["Bartolomeo"],
+  "Cavendish": ["Cavendish"],
+  "Wapol": ["Wapol"],
+  "Shiki": ["Shiki"],
+  "Marco": ["Marco", "Jozu", "Vista"],
+  "Bellamy": ["Bellamy"],
+  "Jinbe": ["Jinbe", "Aladine"],
+  "Buggy": ["Buggy", "Cabaji", "Mohji"],
+  "Arlong": ["Arlong", "Hatchan"],
+  "Crocodile": ["Crocodile", "Daz Bonez", "Galdino", "Bentham", "Nico Robin", "Zala", "Mr. 5", "Miss Valentine", "Miss Goldenweek"],
+  "Donquixote Doflamingo": ["Donquixote Doflamingo", "Diamante", "Pica", "Trebol", "Monet", "Sugar"],
+  "Kaido": ["Kaido", "King", "Queen", "Jack", "Who's-Who", "Ulti", "Black Maria", "Sasaki", "Page One"],
+};
 // Crews sworn under a captain (canon): take the captain's crew and theirs come too. [crew, leader, members, power]
 export const SUBORDINATES = {
   "Kaido": [["Hawkins Pirates", "Basil Hawkins", 40, 30], ["On Air Pirates", "Scratchmen Apoo", 40, 30], ["Drake Pirates", "X Drake", 40, 30]],

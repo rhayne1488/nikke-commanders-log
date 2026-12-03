@@ -2709,3 +2709,19 @@ test("an Emperor who escapes your capture doesn't serve you; you can execute a s
   assert.ok(!subordinates(t).includes(victim));
   assert.equal(t.fleet.find((x) => x.name === "Big Mom Pirates").leader, "Nami");
 });
+
+test("a captain's crew is their real crew: no kingdom folk, other crews, spies or defectors", async () => {
+  const { fleetOfficers, crewOf } = await import("./state.js");
+  for (const era of ["romance", "present"]) {
+    const s = newGame({ ...randomCharacter(), era });
+    const officers = (n) => fleetOfficers(s, { from: n });
+    assert.deepEqual(officers("Hody Jones"), ["Hody Jones"], "Neptune's family isn't Hody's crew");
+    assert.ok(!officers("Arlong").includes("Nami"));
+    assert.ok(!officers("Kaido").includes("Yamato"));
+    assert.ok(!officers("Jinbe").includes("Monkey D. Luffy"), "the Sun Pirates aren't the Straw Hats");
+    assert.ok(!officers("Buggy").includes("Dracule Mihawk"));
+    assert.ok(!officers("Bartolomeo").includes("Kyros"));
+    s.location = "fishman";
+    assert.ok(!crewOf(s, "Neptune").some((o) => o.name === "Hody Jones"), "Hody doesn't fight for Neptune");
+  }
+});

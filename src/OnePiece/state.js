@@ -8,7 +8,7 @@ import { cleanFlag, flagFromSeed } from "./data/flags.js";
 import { castIn, speakersIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, LEGACY_PERKS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ROAMERS, FRUIT_MOTIVES, TIES, ANCIENT_WEAPONS, MISSIONS, CAPTAINS, SUBORDINATES, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_MEMBERS, WG_SIDE, seaFoes, LOOT,
+  ROAMERS, FRUIT_MOTIVES, TIES, ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CREW_MEMBERS, SUBORDINATES, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_MEMBERS, WG_SIDE, seaFoes, LOOT,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -2404,11 +2404,24 @@ export const canIntimidate = (s, name) => !!(CAPTAINS[name] || ORGS[name]) && BE
 // A boss's people who'd stand with them here: same crew or organization, on this island, able to fight,
 // strongest first. Fighting a crew's leader brings them all into the battle plan.
 const LONERS = new Set(["independent", "civilian", "eastblue", ""]); // "East Blue folk" are villagers and loners, not a crew
+// Someone's crew: their named crew if they have one, else their faction, where a kingdom's own fighters
+// (Neptune's army, Riku's Dressrosa) don't include the pirate crews that share it.
+const IN_NAMED_CREW = new Set(Object.values(CREW_MEMBERS).flat());
+function crewRoster(s, boss) {
+  const named = CREW_MEMBERS[boss.name];
+  if (named) {
+    const crewName = (CAPTAINS[boss.name] || ORGS[boss.name])?.[0];
+    const own = Object.keys(FACTIONS).find((f) => FACTIONS[f].name === crewName); // Buggy Pirates, Baroque Works, Sun Pirates
+    return rosterFor(s.era).filter((c) => named.includes(c.name) && (c.faction === boss.faction || c.faction === own));
+  }
+  const kingdom = /Kingdom|City/.test(FACTIONS[boss.faction]?.type || "");
+  return rosterFor(s.era).filter((c) => c.faction === boss.faction && (c.name === boss.name || !kingdom || !IN_NAMED_CREW.has(c.name)));
+}
 export function crewOf(s, name) {
   const boss = findCharacter(name, s.era);
   if (!boss || NOT_A_CREW.has(boss.faction)) return [];
   const friends = new Set([...allAllies(s), ...subordinates(s)]);
-  return rosterFor(s.era).filter((c) => c.name !== name && c.faction === boss.faction && c.power >= 10
+  return crewRoster(s, boss).filter((c) => c.name !== name && c.power >= 10
     && whereOf(s, c) === s.location && !["dead", "dying", "captured"].includes(s.fates?.[c.name]?.status)
     && !s.crew.some((m) => m.name === c.name) && !friends.has(c.name))
     .sort((a, b) => b.power - a.power).slice(0, 8).map((c) => ({ name: c.name, power: c.power }));
@@ -2422,7 +2435,7 @@ export const isCrew = (faction) => !!faction && !NOT_A_CREW.has(faction);
 export function fleetOfficers(s, u) {
   const boss = findCharacter(u.from, s.era);
   if (!boss) return [];
-  const crew = NOT_A_CREW.has(boss.faction) || WG_SIDE.has(boss.faction) ? [boss] : rosterFor(s.era).filter((c) => c.faction === boss.faction); // a loose group's captain still serves
+  const crew = !CREW_MEMBERS[boss.name] && (NOT_A_CREW.has(boss.faction) || WG_SIDE.has(boss.faction)) ? [boss] : crewRoster(s, boss); // a loose group's captain still serves
   // Anyone who escaped you (swearing revenge) doesn't serve you, even the captain whose crew you took.
   return crew.filter((c) => c.name !== s.player.name && !s.crew.some((m) => m.name === c.name)
     && !["dead", "dying", "captured", "escaped"].includes(s.fates?.[c.name]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[c.name]))
@@ -2433,7 +2446,7 @@ export function fleetOfficers(s, u) {
 export function crewLed(s, name) {
   const c = findCharacter(name, s.era);
   if (!c || NOT_A_CREW.has(c.faction) || WG_SIDE.has(c.faction)) return [];
-  const crew = rosterFor(s.era).filter((x) => x.faction === c.faction);
+  const crew = crewRoster(s, c);
   if (crew.some((x) => x.power > c.power)) return [];
   return crew.filter((x) => x.name !== name && x.name !== s.player.name && !s.crew.some((m) => m.name === x.name)
     && !["dead", "dying", "captured"].includes(s.fates?.[x.name]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[x.name]))
