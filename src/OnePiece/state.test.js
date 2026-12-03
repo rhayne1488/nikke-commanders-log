@@ -2410,3 +2410,13 @@ test("pixel sprites: every mood is drawn differently and every cast mood names a
   const faces = [undefined, ...Object.keys(CAST_MOODS)].map((mood) => JSON.stringify(drawSprite({ ...plain, mood }).slice(12, 24)));
   assert.equal(new Set(faces).size, faces.length);
 });
+
+test("fruit codex: series, film and anime-only fruits all have a page with a power, a user and a battle passive", async () => {
+  const { FRUIT_BOOK, fruitId } = await import("./state.js");
+  const { FRUIT_PASSIVES } = await import("./data/fruitPassives.js");
+  for (const name of ["Supa Supa no Mi", "Baku Baku no Mi", "Fuwa Fuwa no Mi", "Uta Uta no Mi", "Ryu Ryu no Mi, Model: Brachiosaurus"]) {
+    const f = FRUIT_BOOK.find((b) => b.id === fruitId(name));
+    assert.ok(f?.power && f.owner && FRUIT_PASSIVES[f.id]?.desc, name);
+  }
+  assert.equal(fruitId("Supa Supa no Mi (blade body)"), "Supa Supa no Mi");
+});
