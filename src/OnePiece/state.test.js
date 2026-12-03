@@ -2602,3 +2602,18 @@ test("an Emperor's hierarchy: ranks to add, reorder and remove; crew and subordi
   for (let i = 0; i < 10; i++) s = addRank(s, `Rank ${i}`);
   assert.equal(s.hierarchy.length, MAX_RANKS);
 });
+
+test("you can name your crew and rename your ranks", async () => {
+  const { renameCrew, addRank, renameRank } = await import("./state.js");
+  let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  s = renameCrew(s, "  Storm Gull Pirates ");
+  assert.equal(s.crewName, "Storm Gull Pirates");
+  assert.throws(() => renameCrew(s, "none"), /name/);
+  s = addRank(addRank(s, "All-Stars"), "Headliners");
+  const [a, b] = s.hierarchy;
+  s = renameRank(s, a.id, "Calamities");
+  assert.deepEqual(s.hierarchy.map((r) => r.name), ["Calamities", "Headliners"]);
+  assert.equal(renameRank(s, a.id, "headliners"), s, "names stay unique");
+  assert.equal(renameRank(s, b.id, " "), s, "no blank names");
+  assert.equal(renameRank(s, a.id, "CALAMITIES").hierarchy[0].name, "CALAMITIES", "a rank can recase its own name");
+});

@@ -1050,6 +1050,12 @@ export function renameShip(state, name) {
   return { ...state, ship: { ...state.ship, name: n }, log: [...state.log, { role: "gm", text: `_Your ship is now the **${n}**._` }] };
 }
 
+export function renameCrew(state, name) {
+  const n = str(name, 60);
+  if (!crewNameOk(n)) throw new Error("Give your crew a name.");
+  return { ...state, crewName: n, log: [...state.log, { role: "gm", text: `_Your crew is now the **${n}**._` }] };
+}
+
 export const repairCost = (state) => (state.ship.maxHull - state.ship.hull) * 20000;
 export function repairShip(state) {
   const s = spend(state, repairCost(state), "repairs");
@@ -2416,6 +2422,12 @@ export function addRank(state, name) {
   const ranks = state.hierarchy || [];
   if (!title || ranks.length >= MAX_RANKS || ranks.some((r) => r.name.toLowerCase() === title.toLowerCase())) return state;
   return { ...state, hierarchy: [...ranks, { id: `r${1 + Math.max(0, ...ranks.map((r) => Number(r.id.slice(1)) || 0))}`, name: title, members: [] }] };
+}
+export function renameRank(state, id, name) {
+  const title = String(name || "").trim().slice(0, 30);
+  const ranks = state.hierarchy || [];
+  if (!title || ranks.some((r) => r.id !== id && r.name.toLowerCase() === title.toLowerCase())) return state;
+  return { ...state, hierarchy: ranks.map((r) => (r.id === id ? { ...r, name: title } : r)) };
 }
 export const removeRank = (state, id) => ({ ...state, hierarchy: (state.hierarchy || []).filter((r) => r.id !== id) });
 export function moveRank(state, id, dir) {
