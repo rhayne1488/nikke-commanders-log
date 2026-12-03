@@ -22,7 +22,7 @@ import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, re
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath, sailOrder, sailLeg, legDays, setCourse,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, fleetBattle, warShips, subordinateOf, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, fleetBattle, warShips, subordinateOf, lovers, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -909,6 +909,17 @@ function People({ state, act, busy }) {
               </span>
             </div>
           )) : <p className="op-muted">Nobody likes you enough to pick up yet.</p>}
+        </>
+      )}
+      {lovers(state).length > 1 && (
+        <>
+          <h3>Harem ({lovers(state).length})</h3>
+          {lovers(state).map((l) => (
+            <div key={l.name} className="op-rel">
+              <span>{l.name}</span>
+              <span className="op-good">{l.bond} · {attitudeLabel(l.attitude)} {l.attitude}</span>
+            </div>
+          ))}
         </>
       )}
       <h3>Allies</h3>

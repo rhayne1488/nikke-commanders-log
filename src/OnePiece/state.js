@@ -1275,6 +1275,10 @@ export const COHESION = {
   fishman: 40, elbaf: 45, alabasta: 50, drum: 35, skypiea: 35, dressrosa: 35, germa: 60, sunpirates: 45,
   vegapunk: 45, impeldown: 40, kamabakka: 35, thriller: 25, arlong: 30, water7: 25, eastblue: 0, independent: 0,
 };
+// Your lovers: anyone whose bond with you is romantic, still alive. Just a record; it changes nothing.
+const LOVE = /romance|romantic|lover|love|girlfriend|boyfriend|partner|spouse|wife|husband|beloved|fianc|sweetheart|darling/i;
+export const lovers = (s) => Object.entries(s.relations || {}).filter(([n, r]) => LOVE.test(r?.bond || "")
+  && s.fates?.[n]?.status !== "dead" && s.whereabouts?.[n] !== "deceased").map(([n, r]) => ({ name: n, ...r }));
 const BOND_PULL = { nakama: 25, "sworn brother/sister": 25, friend: 15, romance: 15, student: 10, mentor: 5, rival: -10, "sworn enemy": -60, betrayed: -80 };
 export const RECRUIT_COOLDOWN = 5;
 

@@ -2617,3 +2617,17 @@ test("you can name your crew and rename your ranks", async () => {
   assert.equal(renameRank(s, b.id, " "), s, "no blank names");
   assert.equal(renameRank(s, a.id, "CALAMITIES").hierarchy[0].name, "CALAMITIES", "a rank can recase its own name");
 });
+
+test("lovers: anyone with a romantic bond who's still alive", async () => {
+  const { lovers } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  s.relations = {
+    "Boa Hancock": { attitude: 90, note: "", bond: "romance" },
+    "Nami": { attitude: 60, note: "", bond: "girlfriend" },
+    "Roronoa Zoro": { attitude: 70, note: "", bond: "nakama" },
+    "Vinsmoke Reiju": { attitude: 50, note: "", bond: "lover" },
+    "Monet": { attitude: 40, note: "", bond: "" },
+  };
+  s.fates["Vinsmoke Reiju"] = { status: "dead", day: 1 };
+  assert.deepEqual(lovers(s).map((l) => l.name), ["Boa Hancock", "Nami"]);
+});
