@@ -4,7 +4,7 @@ import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_SUPPORT, S
 import { TACTICS } from "./data/world.js";
 import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
 import { CANON_FRUITS, FACTIONS, LOOT } from "./data/world.js";
-import { FRUIT_BOOK, autoTakeOver, HAKI_KEYS, shipGuns, subordinates, allAllies, fruitId, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
+import { FRUIT_BOOK, autoTakeOver, fleetOfficers, HAKI_KEYS, shipGuns, subordinates, allAllies, fruitId, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(40 + power * 2.5); // keeps pace with player HP (100 + 10/level)
@@ -690,6 +690,8 @@ function settleFate(s, c, fate, { name, power }, chance, rng) {
     collect();
     if (isWorldGov(s)) s.allegiance.merit += 20;
   } else if (status === "escaped") {
+    // A captain who got away no longer leads the crew you took from them (an Emperor's crew comes with the seat).
+    for (const u of s.fleet || []) if (u.leader === name) u.leader = fleetOfficers(s, u)[0] || s.crew[0]?.name || name;
     s.relations[name] = { ...(s.relations[name] || { attitude: 0, note: "", bond: "" }), attitude: clamp((s.relations[name]?.attitude || 0) - 20, -100, 100), note: "Escaped after you beat them — wants revenge" };
   }
 }

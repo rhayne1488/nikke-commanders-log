@@ -438,6 +438,7 @@ export function migrate(raw) {
   if (!Array.isArray(s.fleet)) s.fleet = [];
   if (!Array.isArray(s.hierarchy)) s.hierarchy = [];
   for (const u of s.fleet) if (ORGS[u.from]) Object.assign(u, { org: true, name: ORGS[u.from][0] }); // Baroque Works taken before organizations existed
+  for (const u of s.fleet) if (s.fates?.[u.leader]?.status === "escaped" && s.crew?.[0]?.name) u.leader = s.crew[0].name; // a captain who escaped you leads nothing of yours
   if (typeof p.willOfD !== "boolean") p.willOfD = /\bD\.\s/.test(p.name);
   if (typeof p.voice !== "boolean") p.voice = Math.random() < (p.willOfD ? 0.25 : 0.03); // hidden until heard
   p.voiceKnown = p.voiceKnown === true;
@@ -985,6 +986,12 @@ export const executeCaptive = (state, name) => reincarnateFruit({
   fates: { ...state.fates, [name]: { ...state.fates?.[name], status: "dead", day: state.day, by: "execution" } },
   whereabouts: { ...state.whereabouts, [name]: "deceased" },
 }, { name });
+
+// A pirate's justice: execute one of your own subordinates. A unit they led passes to your first crewmate.
+export function executeSubordinate(state, name) {
+  const s = executeCaptive(state, name);
+  return { ...s, fleet: s.fleet.map((u) => (u.leader === name ? { ...u, leader: s.crew[0]?.name || u.leader } : u)) };
+}
 
 // Let a captive go (ransomed, freed, handed over): no longer held, back where the story puts them. Mutates s.
 function release(s, name) {
@@ -2416,8 +2423,9 @@ export function fleetOfficers(s, u) {
   const boss = findCharacter(u.from, s.era);
   if (!boss) return [];
   const crew = NOT_A_CREW.has(boss.faction) || WG_SIDE.has(boss.faction) ? [boss] : rosterFor(s.era).filter((c) => c.faction === boss.faction); // a loose group's captain still serves
+  // Anyone who escaped you (swearing revenge) doesn't serve you, even the captain whose crew you took.
   return crew.filter((c) => c.name !== s.player.name && !s.crew.some((m) => m.name === c.name)
-    && !["dead", "dying", "captured"].includes(s.fates?.[c.name]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[c.name]))
+    && !["dead", "dying", "captured", "escaped"].includes(s.fates?.[c.name]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[c.name]))
     .sort((a, b) => b.power - a.power).map((c) => c.name);
 }
 // The crew someone leads: if they're its strongest member (Kaido, Big Mom, Shanks…), its living members.

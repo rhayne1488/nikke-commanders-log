@@ -2688,3 +2688,24 @@ test("a boss's side is their own crew: no East Blue bystanders, no captives", as
     assert.ok(!crewOf(s, "Charlotte Linlin").some((o) => o.name === side[0]), "a captive stays in the hold");
   }
 });
+
+test("an Emperor who escapes your capture doesn't serve you; you can execute a subordinate", async () => {
+  const { fleetOfficers, subordinates, executeSubordinate, claimSeats } = await import("./state.js");
+  let s = newGame({ ...randomCharacter(), era: "present" });
+  s.allegiance = { ...s.allegiance, faction: "own" };
+  s.seats.emperor = s.seats.emperor.includes("Charlotte Linlin") ? s.seats.emperor : [...s.seats.emperor, "Charlotte Linlin"];
+  for (const n of ["Charlotte Katakuri", "Charlotte Smoothie", "Charlotte Cracker", "Charlotte Perospero"]) s.fates[n] = { status: "dead", day: 1 };
+  claimSeats(s, "Charlotte Linlin");
+  const u = s.fleet.find((x) => x.name === "Big Mom Pirates");
+  assert.ok(u, "the seat brings her crew");
+  assert.ok(fleetOfficers(s, u).includes("Charlotte Linlin"));
+  s.fates["Charlotte Linlin"] = { status: "escaped", day: 1 };
+  assert.ok(!subordinates(s).includes("Charlotte Linlin"), "she got away: she answers to no one");
+  const victim = fleetOfficers(s, u)[0];
+  s.crew = [{ name: "Nami" }];
+  s.fleet = s.fleet.map((x) => (x === u ? { ...x, leader: victim } : x));
+  const t = executeSubordinate(s, victim);
+  assert.equal(t.fates[victim].status, "dead");
+  assert.ok(!subordinates(t).includes(victim));
+  assert.equal(t.fleet.find((x) => x.name === "Big Mom Pirates").leader, "Nami");
+});
