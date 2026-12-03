@@ -7,7 +7,7 @@ import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
-import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, canDeclareWar, declareWar, marineHQ, fleetOfficers, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, userFruit, isPlainFruit, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader, hasKeel, renameShip } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, canDeclareWar, declareWar, marineHQ, fleetOfficers, hierarchyOf, rankable, addRank, removeRank, moveRank, assignRank, MAX_RANKS, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, userFruit, isPlainFruit, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader, hasKeel, renameShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -340,12 +340,13 @@ export function CrewShip({ state, setState, act, busy, people }) {
   const tryBuy = (fn) => { try { setState(fn(state)); setMsg(""); } catch (e) { setMsg(e.message); } };
   const ladder = RANKS[a.faction] || (FACTIONS[a.faction] ? RANKS.pirate : null);
 
-  const SECS = [["crew", `Crew (${state.crew.length})`], ...(state.fleet?.length ? [["fleet", `Fleet (${state.fleet.length})`]] : []), ["ship", "Ship"], ["market", "Market"], ["standing", "Standing"], ...(captives(state).length ? [["captives", `Captives (${captives(state).length})`]] : [])];
+  const SECS = [["crew", `Crew (${state.crew.length})`], ...(state.fleet?.length ? [["fleet", `Fleet (${state.fleet.length})`]] : []), ...(isEmperor(state) ? [["hierarchy", "Hierarchy"]] : []), ["ship", "Ship"], ["market", "Market"], ["standing", "Standing"], ...(captives(state).length ? [["captives", `Captives (${captives(state).length})`]] : [])];
   return (
     <>
       <div className="op-tabs op-subtabs" role="tablist">
         {SECS.map(([id, label]) => <button key={id} role="tab" aria-selected={sec === id} className={sec === id ? "op-active" : ""} onClick={() => setSec(id)}>{label}</button>)}
       </div>
+      {sec === "hierarchy" && isEmperor(state) && <Hierarchy state={state} setState={setState} />}
       {sec === "captives" && <>
         <p className="op-muted"><small>Prisoners in your hold. They can't fight you or leave until the story frees them.</small></p>
         {captives(state).map((n) => {
@@ -829,6 +830,68 @@ function CrewGear({ state, setState, m }) {
       )}
       {msg && <small className="op-error">{msg}</small>}
     </div>
+  );
+}
+
+// The hierarchy drawn as a pyramid: the player at the peak, each rank a wider band below.
+function Pyramid({ state, ranks }) {
+  const levels = [{ id: "top", name: "Emperor", members: [state.player.name] }, ...ranks];
+  const L = levels.length, W = 36; // W: how far the peak is pulled in from each side (%)
+  return (
+    <ol className="op-pyramid" aria-label="Your hierarchy, top to bottom">
+      {levels.map((r, k) => {
+        const t = W * (1 - k / L), b = W * (1 - (k + 1) / L), gold = Math.max(15, 100 - k * 16);
+        return (
+          <li key={r.id} className={`op-tier${gold >= 50 ? " op-tier-high" : ""}`}
+            style={{ clipPath: `polygon(${t}% 0, ${100 - t}% 0, ${100 - b}% 100%, ${b}% 100%)`, paddingInline: `${(t + b) / 2 + 2}%`, background: `color-mix(in srgb, var(--op-gold) ${gold}%, #3a2414)` }}>
+            <b>{r.name}</b>
+            <small>{r.members.join(", ") || "—"}</small>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+// An Emperor's ranks (like Kaido's All-Stars): add, reorder, remove, and put crewmates and fleet officers in them.
+function Hierarchy({ state, setState }) {
+  const [title, setTitle] = useState("");
+  const ranks = hierarchyOf(state);
+  const people = rankable(state);
+  const rankOf = (n) => ranks.find((r) => r.members.includes(n));
+  const isCrew = (n) => state.crew.some((m) => m.name === n);
+  return (
+    <>
+      <p className="op-muted"><small>Like Kaido's All-Stars or Big Mom's Sweet Commanders: rank your crew and your fleet's officers beneath you, highest rank first. Each person holds one rank.</small></p>
+      <Pyramid state={state} ranks={ranks} />
+      {ranks.map((r, i) => (
+        <div key={r.id} className="op-card op-rank">
+          <div className="op-row-between">
+            <b>{i + 1}. {r.name}</b>
+            <span className="op-row">
+              <button className="op-mini" aria-label={`Move ${r.name} up`} disabled={i === 0} onClick={() => setState(moveRank(state, r.id, -1))}>↑</button>
+              <button className="op-mini" aria-label={`Move ${r.name} down`} disabled={i === ranks.length - 1} onClick={() => setState(moveRank(state, r.id, 1))}>↓</button>
+              <button className="op-mini op-danger" aria-label={`Remove the ${r.name} rank`} onClick={() => window.confirm(`Remove the ${r.name} rank? Its members keep their place in the crew or fleet.`) && setState(removeRank(state, r.id))}>✕</button>
+            </span>
+          </div>
+          <div className="op-row op-wrap">
+            {r.members.map((n) => <button key={n} className="op-mini" aria-label={`Take ${n} out of ${r.name}`} onClick={() => setState(assignRank(state, n, null))}>{n} ✕</button>)}
+            {people.some((n) => !r.members.includes(n)) && (
+              <select aria-label={`Add someone to ${r.name}`} value="" onChange={(e) => e.target.value && setState(assignRank(state, e.target.value, r.id))}>
+                <option value="">Add someone…</option>
+                {people.filter((n) => !r.members.includes(n)).map((n) => <option key={n} value={n}>{n} ({isCrew(n) ? "crew" : "subordinate"}{rankOf(n) ? `, now ${rankOf(n).name}` : ""})</option>)}
+              </select>
+            )}
+          </div>
+        </div>
+      ))}
+      {ranks.length < MAX_RANKS && (
+        <form className="op-row" onSubmit={(e) => { e.preventDefault(); setState(addRank(state, title)); setTitle(""); }}>
+          <input aria-label="New rank name" placeholder="New rank, e.g. All-Stars" value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} />
+          <button type="submit" disabled={!title.trim()}>Add rank</button>
+        </form>
+      )}
+    </>
   );
 }
 

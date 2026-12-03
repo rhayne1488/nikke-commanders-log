@@ -11,7 +11,7 @@ import {
   linked,
   onlyAlive,
   route,
-  fleetOfficers, subordinates,
+  fleetOfficers, subordinates, hierarchyOf,
 } from "./state.js";
 import { ARC_STAGES, applyEventResult, applyVoyage, rollEvents } from "./events.js";
 import { knownTechniques } from "./combat.js";
@@ -120,6 +120,8 @@ Canon characters who have moved during this game: ${moved.join("; ") || "none"}
 On their way (not here yet — don't put them in the scene before they arrive): ${Object.entries(state.enroute).map(([n, r]) => `${n} → ${LOCATIONS[r.to]?.name} (arrives day ${r.arrive})`).join("; ") || "nobody"}
 
 FLEET (subordinate crews under the player's command): ${state.fleet.map((u) => `${u.name}${u.org ? " (UNDERWORLD ORGANIZATION the player took over: its agents work for them in the shadows, not as crewmates)" : ""} — ${u.size} members, led by ${u.leader}, orders: ${u.order}${fleetOfficers(state, u).length ? `; officers: ${fleetOfficers(state, u).join(", ")}` : ""}`).join("; ") || "none"}${subordinates(state).length ? ` — every officer named here is the player's SUBORDINATE (not a crewmate): they answer to the player, follow orders and don't turn on them unless the story earns it` : ""}
+${isEmperor(state) && hierarchyOf(state).length ? `HIERARCHY (the player, an Emperor, set these ranks; highest first — people treat each other by rank): ${hierarchyOf(state).map((r) => `${r.name}: ${r.members.join(", ") || "vacant"}`).join(" > ")}
+` : ""}
 
 CREW${state.crewName ? ` (${state.crewName})` : ""}:
 ${crew.join("\n") || "- no crew yet"}

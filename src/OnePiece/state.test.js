@@ -2566,8 +2566,39 @@ test("a crew in your fleet makes its officers your subordinates, spared ones inc
   assert.equal(subordinateOf(s, "Charlotte Katakuri").name, "Big Mom Pirates");
   // The Fire Tank Pirates came too, but the Worst Generation isn't one crew: Bonney isn't yours.
   assert.equal(subordinateOf(s, "Jewelry Bonney"), undefined);
+  assert.equal(subordinateOf(s, "Capone Bege")?.name, "Fire Tank Pirates", "but their own captain serves");
   // Katakuri on the island fights beside you, and won't line up against you.
   s.whereabouts["Charlotte Katakuri"] = s.location;
   assert.ok(alliesHere(s).some((a) => a.name === "Charlotte Katakuri"));
   assert.ok(!crewOf(s, "Charlotte Smoothie").some((c) => c.name === "Charlotte Katakuri"));
+});
+
+test("an Emperor's hierarchy: ranks to add, reorder and remove; crew and subordinates to place", async () => {
+  const { addRank, removeRank, moveRank, assignRank, hierarchyOf, rankable, intimidateCrew, MAX_RANKS } = await import("./state.js");
+  let s = migrate(newGame({ ...randomCharacter(), name: "Cap", era: "romance" }));
+  s.allegiance.faction = "independent";
+  s.crew = [{ name: "Roronoa Zoro", role: "Fighter" }];
+  s.fates["Charlotte Linlin"] = { status: "knocked out", day: 1 };
+  s = intimidateCrew(s, "Charlotte Linlin");
+  assert.ok(rankable(s).includes("Roronoa Zoro") && rankable(s).includes("Charlotte Katakuri"));
+  s = addRank(addRank(addRank(s, "All-Stars"), "Tobi Roppo"), "Headliners");
+  assert.equal(addRank(s, "all-stars").hierarchy.length, 3, "no duplicate names");
+  assert.equal(addRank(s, "   ").hierarchy.length, 3, "no blank names");
+  const [stars, roppo, head] = s.hierarchy;
+  s = assignRank(s, "Roronoa Zoro", stars.id);
+  s = assignRank(s, "Charlotte Katakuri", roppo.id);
+  s = assignRank(s, "Charlotte Katakuri", stars.id); // moving: one rank each
+  assert.deepEqual(hierarchyOf(s).map((r) => r.members), [["Roronoa Zoro", "Charlotte Katakuri"], [], []]);
+  assert.equal(assignRank(s, "Nobody Special", head.id), s, "only crew and subordinates");
+  s = moveRank(s, head.id, -1);
+  assert.deepEqual(s.hierarchy.map((r) => r.name), ["All-Stars", "Headliners", "Tobi Roppo"]);
+  assert.equal(moveRank(s, stars.id, -1), s, "the top can't go higher");
+  s = removeRank(s, roppo.id);
+  s = addRank(s, "Gifters");
+  assert.equal(new Set(s.hierarchy.map((r) => r.id)).size, s.hierarchy.length, "ids stay unique");
+  // The fallen drop out of their rank.
+  s.fates["Charlotte Katakuri"] = { status: "dead", day: 2 };
+  assert.deepEqual(hierarchyOf(s)[0].members, ["Roronoa Zoro"]);
+  for (let i = 0; i < 10; i++) s = addRank(s, `Rank ${i}`);
+  assert.equal(s.hierarchy.length, MAX_RANKS);
 });

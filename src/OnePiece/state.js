@@ -435,6 +435,7 @@ export function migrate(raw) {
   p.gear = p.gear && typeof p.gear === "object" ? p.gear : {};
   if (!s.calls || typeof s.calls !== "object") s.calls = {};
   if (!Array.isArray(s.fleet)) s.fleet = [];
+  if (!Array.isArray(s.hierarchy)) s.hierarchy = [];
   for (const u of s.fleet) if (ORGS[u.from]) Object.assign(u, { org: true, name: ORGS[u.from][0] }); // Baroque Works taken before organizations existed
   if (typeof p.willOfD !== "boolean") p.willOfD = /\bD\.\s/.test(p.name);
   if (typeof p.voice !== "boolean") p.voice = Math.random() < (p.willOfD ? 0.25 : 0.03); // hidden until heard
@@ -2394,14 +2395,41 @@ export function crewOf(s, name) {
 const NOT_A_CREW = new Set([...LONERS, "worstgen", "sword"]);
 export function fleetOfficers(s, u) {
   const boss = findCharacter(u.from, s.era);
-  if (!boss || NOT_A_CREW.has(boss.faction) || WG_SIDE.has(boss.faction)) return [];
-  return rosterFor(s.era).filter((c) => c.faction === boss.faction && c.name !== s.player.name && !s.crew.some((m) => m.name === c.name)
+  if (!boss) return [];
+  const crew = NOT_A_CREW.has(boss.faction) || WG_SIDE.has(boss.faction) ? [boss] : rosterFor(s.era).filter((c) => c.faction === boss.faction); // a loose group's captain still serves
+  return crew.filter((c) => c.name !== s.player.name && !s.crew.some((m) => m.name === c.name)
     && !["dead", "dying", "captured"].includes(s.fates?.[c.name]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[c.name]))
     .sort((a, b) => b.power - a.power).map((c) => c.name);
 }
 // The fleet unit someone serves in, if any.
 export const subordinateOf = (s, name) => (s.fleet || []).find((u) => fleetOfficers(s, u).includes(name));
 export const subordinates = (s) => [...new Set((s.fleet || []).flatMap((u) => fleetOfficers(s, u)))];
+
+// ── An Emperor's hierarchy (like Kaido's All-Stars and Tobi Roppo): ranks top to bottom, the player above all.
+// Anyone in the crew or a subordinate can hold one rank. ──
+export const MAX_RANKS = 8;
+export const rankable = (s) => [...s.crew.map((m) => m.name), ...subordinates(s).filter((n) => !s.crew.some((m) => m.name === n))];
+// Ranks with only the people who can still hold them (the dead, captured or departed drop out).
+export const hierarchyOf = (s) => { const ok = new Set(rankable(s)); return (s.hierarchy || []).map((r) => ({ ...r, members: r.members.filter((n) => ok.has(n)) })); };
+export function addRank(state, name) {
+  const title = String(name || "").trim().slice(0, 30);
+  const ranks = state.hierarchy || [];
+  if (!title || ranks.length >= MAX_RANKS || ranks.some((r) => r.name.toLowerCase() === title.toLowerCase())) return state;
+  return { ...state, hierarchy: [...ranks, { id: `r${1 + Math.max(0, ...ranks.map((r) => Number(r.id.slice(1)) || 0))}`, name: title, members: [] }] };
+}
+export const removeRank = (state, id) => ({ ...state, hierarchy: (state.hierarchy || []).filter((r) => r.id !== id) });
+export function moveRank(state, id, dir) {
+  const ranks = [...(state.hierarchy || [])];
+  const i = ranks.findIndex((r) => r.id === id), j = i + dir;
+  if (i < 0 || j < 0 || j >= ranks.length) return state;
+  [ranks[i], ranks[j]] = [ranks[j], ranks[i]];
+  return { ...state, hierarchy: ranks };
+}
+// Put someone in a rank (one rank each), or take them out with rankId null.
+export function assignRank(state, person, rankId) {
+  if (rankId && !rankable(state).includes(person)) return state;
+  return { ...state, hierarchy: (state.hierarchy || []).map((r) => ({ ...r, members: r.id === rankId ? [...r.members.filter((n) => n !== person), person] : r.members.filter((n) => n !== person) })) };
+}
 
 // Everyone beaten whose crew or organization you can take — dead bosses included (they're gone from scenes).
 export const takeOverable = (s) => Object.keys(s.fates || {}).filter((n) => canIntimidate(s, n));
