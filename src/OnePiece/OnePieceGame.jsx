@@ -466,7 +466,24 @@ function VoyageStrip({ state }) {
   </>);
 }
 
-function SeaChart({ state, selected, onSelect, labels = false }) {
+// Who rules the islands, with how many each; tap a ruler to pick out their islands on the chart.
+function TerritoryLegend({ state, territory, setTerritory }) {
+  const n = {};
+  for (const id of Object.keys(LOCATIONS)) { const f = controlOf(state, id); if (f) n[f] = (n[f] || 0) + 1; }
+  const rulers = Object.keys(n).sort((a, b) => (a === "own" ? -1 : b === "own" ? 1 : n[b] - n[a]));
+  if (!rulers.length) return <p className="op-muted"><small>No island is ruled by anyone yet.</small></p>;
+  return (
+    <ul className="op-legend op-legend-pick" aria-label="Who rules the islands">
+      {rulers.map((f) => (
+        <li key={f}><button aria-pressed={territory === f} onClick={() => setTerritory(territory === f ? "all" : f)}>
+          <i style={{ borderColor: CONTROL_COLOR[f] || "#000", background: CONTROL_COLOR[f] || "#000" }} />{f === "own" ? state.crewName || "Your crew" : FACTIONS[f]?.name} <span className="op-num op-muted">{n[f]}</span>
+        </button></li>
+      ))}
+    </ul>
+  );
+}
+
+function SeaChart({ state, selected, onSelect, labels = false, territory = null }) {
   // Which way the ship faces: toward where it last sailed (east by default).
   const [trip, setTrip] = useState({ at: state.location, east: true });
   if (trip.at !== state.location) setTrip({ at: state.location, east: (LOCATIONS[state.location]?.x ?? 0) >= (LOCATIONS[trip.at]?.x ?? 0) });
@@ -507,6 +524,18 @@ function SeaChart({ state, selected, onSelect, labels = false }) {
       {[["NORTH BLUE", 240, 30], ["EAST BLUE", 760, 30], ["WEST BLUE", 240, 590], ["SOUTH BLUE", 760, 590], ["PARADISE ◀", 250, 345], ["◀ NEW WORLD", 770, 345], ["CALM BELT", 90, 226]].map(([t, x, y]) => (
         <text key={t} x={x} y={y} className="op-chart-label" aria-hidden="true">{t}</text>
       ))}
+      {/* Territory view: a soft zone in each ruler's colour behind their islands; one ruler can be picked out. */}
+      {territory && Object.values(LOCATIONS).map((l) => {
+        const f = controlOf(state, l.id);
+        if (!f) return null;
+        const on = territory === "all" || territory === f;
+        return (
+          <g key={`t-${l.id}`} aria-hidden="true" pointerEvents="none" opacity={on ? 1 : 0.12}>
+            <circle cx={l.x} cy={l.y} r="26" fill={CONTROL_COLOR[f] || "#000"} fillOpacity={f === "independent" ? 0.18 : 0.45} stroke={CONTROL_COLOR[f] || "#000"} strokeWidth="2" />
+            {f === "own" && <circle cx={l.x} cy={l.y} r="31" fill="none" stroke="#ffd166" strokeWidth="3" strokeDasharray="6 4" />}
+          </g>
+        );
+      })}
       {Object.values(LOCATIONS).map((l) => {
         const here = l.id === state.location;
         return (
@@ -979,6 +1008,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
   const [tab, setTab] = useState(null); // the open screen, or null for just the story
   const [selectedLoc, setSelectedLoc] = useState(state.location);
   const [chartBig, setChartBig] = useState(false);
+  const [territory, setTerritory] = useState(null); // null = off, "all", or one ruler's id
   const [chatOpen, setChatOpen] = useState(false);
   const [worldTab, setWorldTab] = useState("news");
   const [query, setQuery] = useState("");
@@ -1439,8 +1469,12 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
         {tab === "chart" && (
           <>
             <p className="op-muted op-chart-tip"><small>Tap an island to read about it and set sail. <Sym name="logpose" /> gold = you, red = selected.</small></p>
-            <SeaChart state={state} selected={selectedLoc} onSelect={setSelectedLoc} />
-            <button className="op-enlarge" onClick={() => setChartBig(true)}><span aria-hidden="true">⛶ </span>Enlarge Chart</button>
+            <SeaChart state={state} selected={selectedLoc} onSelect={setSelectedLoc} territory={territory} />
+            <div className="op-row op-wrap">
+              <button className="op-enlarge" onClick={() => setChartBig(true)}><span aria-hidden="true">⛶ </span>Enlarge Chart</button>
+              <button className="op-enlarge" aria-pressed={!!territory} onClick={() => setTerritory(territory ? null : "all")}><Sym name="roger" /> {territory ? "Hide Territories" : "Show Territories"}</button>
+            </div>
+            {territory && <TerritoryLegend state={state} territory={territory} setTerritory={setTerritory} />}
             {selCard}
           </>
         )}
@@ -1519,12 +1553,8 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
         <div className="op-modal" role="dialog" aria-modal="true" aria-label="Sea chart" onKeyDown={(e) => e.key === "Escape" && setChartBig(false)}>
           <div className="op-modal-body op-chart-big">
             <div className="op-row-between"><h2>Sea Chart</h2><button autoFocus onClick={() => setChartBig(false)}>Close</button></div>
-            <SeaChart state={state} selected={selectedLoc} onSelect={setSelectedLoc} labels />
-            <ul className="op-legend" aria-label="Who rules the islands">
-              {[...new Set(Object.keys(LOCATIONS).map((id) => controlOf(state, id)).filter(Boolean))].map((f) => (
-                <li key={f}><i style={{ borderColor: CONTROL_COLOR[f] || "#000" }} />{f === "own" ? state.crewName || "Your crew" : FACTIONS[f]?.name}</li>
-              ))}
-            </ul>
+            <SeaChart state={state} selected={selectedLoc} onSelect={setSelectedLoc} labels territory={territory || "all"} />
+            <TerritoryLegend state={state} territory={territory || "all"} setTerritory={setTerritory} />
             {selCard}
           </div>
         </div>

@@ -591,6 +591,7 @@ export const CONTROL = {
 // Factions whose islands belong to the World Government's world (members, bases, the Holy Land).
 export const WG_MEMBERS = new Set(["worldgov", "marines", "sword", "celestial", "knights", "cp", "impeldown", "alabasta", "drum", "dressrosa"]);
 export const CONTROL_COLOR = {
+  own: "#b5e48c", // your own territory
   worldgov: "#9fb3c8", marines: "#4d9de0", celestial: "#ffd166", revolutionary: "#e15554", strawhat: "#f28c28",
   bigmom: "#ff70a6", blackbeard: "#3a3a3a", crossguild: "#a47148", wano: "#c1121f", kuja: "#d63384", mink: "#bc8a5f",
   elbaf: "#6a994e", whitebeard: "#adb5bd", vegapunk: "#7ae7ff", impeldown: "#6c757d", germa: "#2a9d8f",

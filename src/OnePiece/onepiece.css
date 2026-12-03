@@ -831,3 +831,9 @@ img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(c
 .op-move-dock { position: sticky; bottom: -1rem; z-index: 2; margin: 0 -4px -1rem; padding: 4px 4px calc(1rem + 2px); background: var(--op-panel, #2a1d14); box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, .6); }
 .op-move-dock .op-moves { max-height: min(42vh, 260px); overflow-y: auto; overscroll-behavior: contain; }
 .op-root .op-move-tabs button { min-height: 44px; }
+
+/* Territory legend: each ruler is a button that picks out their islands on the chart */
+.op-legend-pick button { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 4px 10px; font-size: .8rem; background: none; border: 1px solid var(--op-line); border-radius: 999px; }
+.op-legend-pick button[aria-pressed="true"] { border-color: var(--op-gold); box-shadow: 0 0 0 1px var(--op-gold); }
+.op-legend-pick i { margin-right: 2px; }
+.op-root .op-enlarge { min-height: 44px; }
