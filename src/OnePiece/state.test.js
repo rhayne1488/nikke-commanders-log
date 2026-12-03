@@ -2760,3 +2760,15 @@ test("auto-rank fills the hierarchy like a pyramid by power, time served or loya
   t = { ...t, hierarchy: t.hierarchy.map((r) => ({ ...r, members: ["Ann"] })) };
   assert.deepEqual(hierarchyOf(t).map((r) => r.members), [["Ann"], []], "a save with someone in two ranks keeps only the higher");
 });
+
+test("a GM reply with bare quotes inside its narration still parses", async () => {
+  const { repairLooseJson } = await import("../Game/AI/jsonRepair.js");
+  const broken = '{"narration": "Robin notes, \'The "Man with the Burn Scar"—a phantom.\' Then: "Go," she says, "now"!", "location": "egghead", "options": ["Dock", "Train"]}';
+  assert.throws(() => JSON.parse(broken));
+  const fixed = JSON.parse(repairLooseJson(broken));
+  assert.equal(fixed.location, "egghead");
+  assert.equal(fixed.narration, 'Robin notes, \'The "Man with the Burn Scar"—a phantom.\' Then: "Go," she says, "now"!');
+  assert.deepEqual(fixed.options, ["Dock", "Train"]);
+  const fine = '{"a": "x, y: z", "b": ["q", "r"], "c": {"d": "he said \\"hi\\""}}';
+  assert.deepEqual(JSON.parse(repairLooseJson(fine)), JSON.parse(fine), "valid JSON is unchanged");
+});
