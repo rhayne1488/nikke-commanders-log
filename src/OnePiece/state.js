@@ -4,6 +4,7 @@ import { CHARACTERS } from "./data/characters.js";
 import { ERA_CHANGES } from "./data/eras.js";
 import { cleanLook } from "./sprites.js";
 import { fruitTier } from "./data/fruitPassives.js";
+import { cleanFlag, flagFromSeed } from "./data/flags.js";
 import { castIn, speakersIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, LEGACY_PERKS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
@@ -468,6 +469,7 @@ export function migrate(raw) {
   }));
   if (s.crew.length) becomeCaptain(s);
   s.flagSeed = num(s.flagSeed);
+  s.flag = s.flag ? cleanFlag(s.flag) : null; // null: the flag drawn from the crew name, until the player designs one
   s.wgPeaceDay = num(s.wgPeaceDay);
   if (!Array.isArray(s.bountyLog)) s.bountyLog = [];
   for (const k of ["relations", "factions", "recruitTries", "fates", "enroute", "persuade"]) if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {};
@@ -1049,6 +1051,10 @@ export function renameShip(state, name) {
   if (!n) throw new Error("Give your ship a name.");
   return { ...state, ship: { ...state.ship, name: n }, log: [...state.log, { role: "gm", text: `_Your ship is now the **${n}**._` }] };
 }
+
+// Design the Jolly Roger part by part; the first change starts from the flag the crew already flies.
+export const crewFlag = (s) => s.flag || flagFromSeed(s.crewName || s.player.name, s.flagSeed);
+export const setFlag = (state, changes) => ({ ...state, flag: cleanFlag({ ...crewFlag(state), ...changes }) });
 
 export function renameCrew(state, name) {
   const n = str(name, 60);

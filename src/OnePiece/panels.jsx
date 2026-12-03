@@ -7,7 +7,8 @@ import { Sym } from "./symbols.jsx";
 import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColors } from "./art.jsx";
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
-import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, canDeclareWar, declareWar, marineHQ, fleetOfficers, alliedCrews, hierarchyOf, rankable, addRank, renameRank, renameCrew, removeRank, moveRank, assignRank, MAX_RANKS, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, userFruit, isPlainFruit, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader, hasKeel, renameShip } from "./state.js";
+import { FLAG_PARTS, FLAG_COLORS, SKULLS, TINTED_HATS } from "./data/flags.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, canDeclareWar, declareWar, marineHQ, fleetOfficers, alliedCrews, hierarchyOf, rankable, addRank, renameRank, renameCrew, setFlag, crewFlag, removeRank, moveRank, assignRank, MAX_RANKS, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, userFruit, isPlainFruit, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader, hasKeel, renameShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -393,14 +394,14 @@ export function CrewShip({ state, setState, act, busy, people }) {
         {ladder && <p className="op-muted"><small>{ladder.join(" → ")}</small></p>}
         {a.faction === "own" && (
           <figure className="op-flag-box">
-            <JollyRoger name={state.crewName || state.player.name} seed={state.flagSeed} />
+            <JollyRoger name={state.crewName || state.player.name} seed={state.flagSeed} flag={state.flag} />
             <figcaption className="op-row op-wrap">
-              <small className="op-muted">Your Jolly Roger, drawn from {state.crewName ? "your crew's name" : "your name"}.</small>
-              <button className="op-mini" onClick={() => setState({ ...state, flagSeed: (state.flagSeed || 0) + 1 })}>New Design</button>
+              <small className="op-muted">Your Jolly Roger.</small>
               <button className="op-mini" onClick={(e) => downloadCrewSheet(state, e.currentTarget.closest("figure").querySelector("svg"))}>⬇ Crew Sheet</button>
             </figcaption>
           </figure>
         )}
+        {a.faction === "own" && <FlagEditor state={state} setState={setState} />}
         {isEmperor(state) && (atWarWithWG(state) ? (
           <div className="op-row op-wrap">
             <span className="op-bad"><Sym name="swords" /> At war with the World Government</span>
@@ -842,6 +843,46 @@ function CrewGear({ state, setState, m }) {
 }
 
 // Everyone you're allied with. Ally with a crew's leader and the whole crew is allied.
+// Every part and colour of the crew's flag, picked by hand.
+function FlagEditor({ state, setState }) {
+  const f = crewFlag(state);
+  const set = (k, v) => setState(setFlag(state, { [k]: v }));
+  const pick = (k, label) => (
+    <label key={k} className="op-flag-pick">{label}
+      <select value={f[k]} onChange={(e) => set(k, e.target.value)}>
+        {FLAG_PARTS[k].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>
+  );
+  const colors = (k, label) => (
+    <div key={k} className="op-swatches" role="radiogroup" aria-label={label}>
+      <span className="op-swatch-label">{label}</span>
+      {FLAG_COLORS.map(([c, name]) => (
+        <button key={c} type="button" role="radio" aria-checked={f[k] === c} aria-label={`${label}: ${name}`} title={name}
+          className="op-swatch op-swatch-big" style={{ background: c }} onClick={() => set(k, c)} />
+      ))}
+    </div>
+  );
+  const skull = SKULLS.has(f.base);
+  return (
+    <details className="op-flag-editor">
+      <summary>Design your Jolly Roger</summary>
+      <div className="op-row op-wrap">
+        {pick("bg", "Background")}
+        {pick("base", "Symbol")}
+        {pick("behind", "Behind it")}
+        {skull && pick("eyes", "Eyes")}
+        {skull && pick("mouth", "Mouth")}
+        {skull && pick("hat", "Hat")}
+      </div>
+      {colors("bgColor", "Field")}
+      {f.bg !== "plain" && colors("patColor", "Pattern")}
+      {colors("symbol", "Symbol")}
+      {skull && (TINTED_HATS.has(f.hat) || f.hat === "crown") && colors("accent", "Hat")}
+    </details>
+  );
+}
+
 function Allies({ state }) {
   const crews = alliedCrews(state);
   return (

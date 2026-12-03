@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FACTIONS, LOCATIONS, SEAS } from "./data/world.js";
 import { useWikiImage } from "./wikiImages.js";
+import { cleanFlag, flagFromSeed } from "./data/flags.js";
 import { SPRITE_H, SPRITE_W, cleanLook, playerRecipe, spriteOf } from "./sprites.js";
 import { HAT_COVERS, KIT_ACC, hairLevel, hairRamp, hatId, hatOffset, hexRgb, isSkin, kitBody, kitHairFor, kitOutfitFor, retint, rgbHsl } from "./portraitKit.js";
 const KIT_W = 120, KIT_H = 132;
@@ -261,39 +262,146 @@ export function SceneCard({ entry, character }) {
   return null;
 }
 
-// Jolly Roger drawn from the crew name: same name + seed → same flag.
-const pick = (h, n, shift) => (h >>> shift) % n;
-export function JollyRoger({ name, seed = 0, size = 240 }) {
-  let h = 2166136261 ^ seed;
-  for (const ch of `${name}#${seed}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  h >>>= 0;
-  const [rx, ry] = [[34, 32], [40, 30], [30, 36]][pick(h, 3, 0)];
-  const eyes = pick(h, 4, 3), cross = pick(h, 3, 6), hat = pick(h, 6, 9), teeth = 3 + pick(h, 4, 13);
-  const W = "#f5f5f5";
+// A Jolly Roger: drawn from the player's design, or from the crew name when there isn't one.
+// Every part is plain SVG on a 300×200 field; holes (eyes, nose, mouth) are cut in the field colour.
+const SKULL_SHAPES = { // outline path, top of the cranium, eye/nose/mouth height, half-width
+  skull: { d: "M114 92 A36 36 0 1 1 186 92 Q186 108 178 116 L172 120 L172 134 Q150 142 128 134 L128 120 L122 116 Q114 108 114 92 Z", top: 56, eye: 92, nose: 108, mouth: 124, hw: 36 },
+  round: { d: "M110 90 A40 40 0 1 1 190 90 Q190 112 176 122 L170 124 L170 136 Q150 144 130 136 L130 124 L124 122 Q110 112 110 90 Z", top: 50, eye: 90, nose: 108, mouth: 126, hw: 40 },
+  long: { d: "M120 88 A30 34 0 1 1 180 88 Q182 110 174 122 L168 126 L168 142 Q150 150 132 142 L132 126 L126 122 Q118 110 120 88 Z", top: 54, eye: 88, nose: 108, mouth: 128, hw: 30 },
+};
+const starPoints = (cx, cy, r, inner = r * 0.42, n = 5) => Array.from({ length: n * 2 }, (_, i) => {
+  const a = -Math.PI / 2 + (i * Math.PI) / n, rr = i % 2 ? inner : r;
+  return `${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`;
+}).join(" ");
+// Mirror a right-hand piece onto the left: flip about x=150, then tilt it the other way.
+const pair = (angle, cy, piece) => [1, -1].map((d) => (
+  <g key={d} transform={`rotate(${d * angle} 150 ${cy})${d < 0 ? " translate(300 0) scale(-1 1)" : ""}`}>{piece}</g>
+));
+
+function FlagField({ f }) {
+  const P = f.patColor;
+  switch (f.bg) {
+    case "stripes": return <>{[0, 1, 2, 3, 4].map((i) => i % 2 ? <rect key={i} y={i * 40} width="300" height="40" fill={P} /> : null)}</>;
+    case "split": return <polygon points="0,200 300,0 300,200" fill={P} />;
+    case "border": return <rect x="9" y="9" width="282" height="182" fill="none" stroke={P} strokeWidth="10" />;
+    case "cross": return <><rect x="78" width="34" height="200" fill={P} /><rect y="83" width="300" height="34" fill={P} /></>;
+    case "quarters": return <><rect width="150" height="100" fill={P} /><rect x="150" y="100" width="150" height="100" fill={P} /></>;
+    case "rays": return <>{Array.from({ length: 12 }, (_, i) => <polygon key={i} points="150,100 400,82 400,118" fill={P} transform={`rotate(${i * 30} 150 100)`} />)}</>;
+    case "waves": return <path d={`M0 158 ${Array.from({ length: 6 }, () => "q25 -16 50 0").join(" ")} V200 H0 Z M0 178 ${Array.from({ length: 6 }, () => "q25 -12 50 0").join(" ")} V200 H0 Z`} fill={P} />;
+    default: return null;
+  }
+}
+
+function Behind({ kind, S }) {
+  const bone = (y, x1, x2) => (
+    <g fill={S}>
+      <rect x={x1} y={y - 6} width={x2 - x1} height="12" rx="6" />
+      {[x1, x2].map((x) => <g key={x}><circle cx={x} cy={y - 7} r="9" /><circle cx={x} cy={y + 7} r="9" /></g>)}
+    </g>
+  );
+  if (kind === "bones") return pair(35, 98, bone(98, 66, 234));
+  if (kind === "lowbones") return pair(14, 162, bone(162, 84, 216));
+  if (kind === "swords") return pair(38, 110, (
+    <g fill={S}>
+      <path d="M146 168 L146 52 Q149 32 162 36 Q155 52 154 168 Z" />
+      <rect x="134" y="166" width="32" height="7" rx="3" />
+      <path d="M134 169 q-8 10 2 18" fill="none" stroke={S} strokeWidth="3" />
+      <rect x="147" y="173" width="6" height="18" rx="2" />
+      <circle cx="150" cy="194" r="4" />
+    </g>
+  ));
+  if (kind === "katanas") return pair(30, 110, (
+    <g fill={S}>
+      <path d="M148 172 L148 42 L151 30 L154 42 L154 172 Z" />
+      <ellipse cx="151" cy="174" rx="10" ry="4" />
+      <rect x="148" y="178" width="6" height="22" rx="2" />
+    </g>
+  ));
+  if (kind === "axes") return pair(35, 112, (
+    <g fill={S}>
+      <rect x="147" y="46" width="6" height="150" rx="3" />
+      <path d="M153 52 Q190 44 192 82 Q172 74 153 86 Z" />
+    </g>
+  ));
+  return null;
+}
+
+function Emblem({ f, H }) {
+  const S = f.symbol;
+  switch (f.base) {
+    case "sun": return <g fill={S}>{Array.from({ length: 12 }, (_, i) => <polygon key={i} points="143,58 157,58 150,36" transform={`rotate(${i * 30} 150 100)`} />)}<circle cx="150" cy="100" r="36" /><circle cx="150" cy="100" r="24" fill="none" stroke={H} strokeWidth="3" /></g>;
+    case "moon": return <path d="M168 54 A48 48 0 1 0 168 146 A38 38 0 1 1 168 54 Z" fill={S} />;
+    case "heart": return <path d="M150 146 C96 108 102 58 134 60 C145 61 150 70 150 78 C150 70 155 61 166 60 C198 58 204 108 150 146 Z" fill={S} />;
+    case "star": return <polygon points={starPoints(150, 102, 50, 21)} fill={S} />;
+    case "anchor": return (
+      <g fill={S} stroke={S}>
+        <circle cx="150" cy="50" r="9" fill="none" strokeWidth="6" />
+        <rect x="146" y="58" width="8" height="90" strokeWidth="0" />
+        <rect x="124" y="72" width="52" height="8" rx="3" strokeWidth="0" />
+        <path d="M108 118 Q112 152 150 152 Q188 152 192 118" fill="none" strokeWidth="8" />
+        <polygon points="98,124 118,124 108,106" strokeWidth="0" /><polygon points="182,124 202,124 192,106" strokeWidth="0" />
+      </g>
+    );
+    case "flame": return <g><path d="M150 36 C170 66 192 84 184 118 C178 144 160 152 150 152 C140 152 122 144 116 118 C110 94 130 82 136 58 C142 76 147 80 150 86 C153 70 147 54 150 36 Z" fill={S} /><path d="M150 96 C160 110 166 120 160 134 C156 142 144 142 140 134 C136 124 144 116 146 104 Z" fill={H} /></g>;
+    case "fish": return <g fill={S}><path d="M96 100 Q140 58 192 100 Q140 142 96 100 Z" /><path d="M188 100 L220 74 L212 100 L220 126 Z" /><circle cx="122" cy="95" r="6" fill={H} /><path d="M140 82 Q132 100 140 118" fill="none" stroke={H} strokeWidth="3" /></g>;
+    default: return <Skull f={f} H={H} />;
+  }
+}
+
+function Skull({ f, H }) {
+  const k = SKULL_SHAPES[f.base] || SKULL_SHAPES.skull, S = f.symbol, { eye: ey, nose: ny, mouth: my } = k;
+  const eyes = {
+    round: [-1, 1].map((d) => <circle key={d} cx={150 + d * 15} cy={ey} r="10" fill={H} />),
+    angry: [-1, 1].map((d) => <path key={d} d={`M${150 + d * 28} ${ey - 9} L${150 + d * 5} ${ey - 2} L${150 + d * 8} ${ey + 9} L${150 + d * 25} ${ey + 6} Z`} fill={H} />),
+    scar: <><circle cx="165" cy={ey} r="10" fill={H} /><path d={`M126 ${ey - 10} l18 20 M144 ${ey - 10} l-18 20`} stroke={H} strokeWidth="4" /><path d={`M122 ${ey - 22} L146 ${ey + 18}`} stroke={H} strokeWidth="2" /></>,
+    patch: <><circle cx="165" cy={ey} r="10" fill={H} /><circle cx="135" cy={ey + 1} r="12" fill={H} /><path d={`M${150 - k.hw - 2} ${ey - 20} L${150 + k.hw + 2} ${ey - 6}`} stroke={H} strokeWidth="3" /></>,
+    slits: [-1, 1].map((d) => <ellipse key={d} cx={150 + d * 15} cy={ey} rx="12" ry="4" fill={H} transform={`rotate(${d * 12} ${150 + d * 15} ${ey})`} />),
+    stars: [-1, 1].map((d) => <polygon key={d} points={starPoints(150 + d * 15, ey, 11)} fill={H} />),
+  }[f.eyes];
+  const mouth = {
+    teeth: <><line x1="132" x2="168" y1={my + 4} y2={my + 4} stroke={H} strokeWidth="2" />{[137, 143, 150, 157, 163].map((x) => <line key={x} x1={x} x2={x} y1={my - 3} y2={my + 11} stroke={H} strokeWidth="2" />)}</>,
+    grin: <><path d={`M126 ${my - 2} Q150 ${my + 16} 174 ${my - 2}`} fill="none" stroke={H} strokeWidth="3" />{[136, 143, 150, 157, 164].map((x) => <line key={x} x1={x} x2={x} y1={my + 1} y2={my + 9} stroke={H} strokeWidth="2" />)}</>,
+    fangs: <><rect x="132" y={my - 1} width="36" height="8" rx="4" fill={H} /><polygon points={`138,${my - 1} 146,${my - 1} 142,${my + 10}`} fill={S} /><polygon points={`154,${my - 1} 162,${my - 1} 158,${my + 10}`} fill={S} /></>,
+    stitched: <><line x1="130" x2="170" y1={my + 4} y2={my + 4} stroke={H} strokeWidth="2" />{[134, 140, 146, 152, 158, 164].map((x) => <line key={x} x1={x} x2={x} y1={my - 1} y2={my + 9} stroke={H} strokeWidth="2" />)}</>,
+  }[f.mouth];
+  return (
+    <g>
+      <path d={k.d} fill={S} />
+      {eyes}
+      <path d={`M150 ${ny - 8} L143 ${ny + 4} Q150 ${ny + 1} 157 ${ny + 4} Z`} fill={H} />
+      {mouth}
+      <Hat f={f} k={k} />
+    </g>
+  );
+}
+
+function Hat({ f, k }) {
+  const T = k.top, w = k.hw, A = f.accent, S = f.symbol, G = "#f2c14e";
+  switch (f.hat) {
+    case "straw": return <g><ellipse cx="150" cy={T + 10} rx={w + 28} ry="9" fill={G} /><path d={`M${150 - w + 8} ${T + 9} Q150 ${T - 34} ${150 + w - 8} ${T + 9} Z`} fill={G} /><rect x={150 - w + 11} y={T + 1} width={2 * w - 22} height="6" fill="#c0392b" /></g>;
+    case "bandana": return <g fill={A}><path d={`M${150 - w - 2} ${T + 22} Q150 ${T - 18} ${150 + w + 2} ${T + 22} Q150 ${T + 10} ${150 - w - 2} ${T + 22} Z`} /><path d={`M${150 + w - 2} ${T + 16} l20 2 l-6 14 Z M${150 + w - 2} ${T + 18} l14 16 l-14 0 Z`} /></g>;
+    case "tricorn": return <path d={`M${150 - w - 28} ${T + 10} Q150 ${T - 10} ${150 + w + 28} ${T + 10} L${150 + w + 6} ${T - 24} Q150 ${T - 10} ${150 - w - 6} ${T - 24} Z`} fill={A} stroke={G} strokeWidth="2" />;
+    case "horns": return <g fill={S}>{[-1, 1].map((d) => <path key={d} d={`M${150 + d * (w - 8)} ${T + 14} Q${150 + d * (w + 26)} ${T + 4} ${150 + d * (w + 20)} ${T - 32} Q${150 + d * (w + 8)} ${T - 6} ${150 + d * (w - 18)} ${T + 6} Z`} />)}</g>;
+    case "crown": return <g><path d={`M122 ${T + 8} L122 ${T - 20} L136 ${T - 6} L150 ${T - 28} L164 ${T - 6} L178 ${T - 20} L178 ${T + 8} Z`} fill={G} />{[136, 150, 164].map((x) => <circle key={x} cx={x} cy={T + 2} r="3.5" fill={A} />)}</g>;
+    case "tophat": return <g fill={A}><rect x={150 - w - 12} y={T - 2} width={2 * w + 24} height="9" rx="4" /><rect x={150 - w + 12} y={T - 44} width={2 * w - 24} height="44" rx="3" /><rect x={150 - w + 12} y={T - 12} width={2 * w - 24} height="7" fill={S} /></g>;
+    case "helmet": return <g><path d={`M${150 - w - 3} ${T + 20} Q${150 - w} ${T - 16} 150 ${T - 16} Q${150 + w} ${T - 16} ${150 + w + 3} ${T + 20} Z`} fill="#9aa0a6" /><rect x={150 - w - 3} y={T + 14} width={2 * w + 6} height="7" fill="#6e6e6e" />{[-1, 1].map((d) => <path key={d} d={`M${150 + d * (w - 4)} ${T + 2} Q${150 + d * (w + 30)} ${T - 2} ${150 + d * (w + 24)} ${T - 36} Q${150 + d * (w + 16)} ${T - 12} ${150 + d * (w - 10)} ${T - 8} Z`} fill={S} />)}</g>;
+    default: return null;
+  }
+}
+
+export function JollyRoger({ name, seed = 0, flag, size = 240 }) {
+  const f = flag ? cleanFlag(flag) : flagFromSeed(name, seed);
+  const H = f.bgColor; // holes are cut in the field's colour
+  const field = f.bg === "tattered"
+    ? <path d="M0 0 H282 L290 14 L276 30 L294 52 L280 74 L298 96 L282 118 L296 142 L278 164 L292 184 L284 200 H0 Z" fill={H} />
+    : <rect width="300" height="200" fill={H} />;
   return (
     <svg viewBox="0 0 300 200" width={size} role="img" aria-label={`Jolly Roger of ${name}`} className="op-flag">
-      <rect width="300" height="200" fill="#111" />
-      {cross === 1 ? [-1, 1].map((d) => ( // crossed swords
-        <g key={d} transform={`rotate(${d * 40} 150 105)`}><rect x="146" y="30" width="8" height="150" fill={W} /><rect x="132" y="160" width="36" height="7" fill={W} /></g>
-      )) : [-1, 1].map((d) => ( // crossbones, behind or under the skull
-        <g key={d} transform={`rotate(${d * (cross ? 15 : 40)} 150 ${cross ? 165 : 105})`} fill={W}>
-          <rect x="70" y={cross ? 160 : 100} width="160" height="11" rx="5" />
-          {[70, 230].map((x) => <g key={x}><circle cx={x} cy={cross ? 160 : 100} r="9" /><circle cx={x} cy={cross ? 171 : 111} r="9" /></g>)}
-        </g>
-      ))}
-      <ellipse cx="150" cy="95" rx={rx} ry={ry} fill={W} />
-      <rect x="130" y={95 + ry - 10} width="40" height="24" rx="6" fill={W} />
-      {Array.from({ length: teeth - 1 }, (_, i) => <line key={i} x1={130 + (40 / teeth) * (i + 1)} x2={130 + (40 / teeth) * (i + 1)} y1={95 + ry} y2={95 + ry + 14} stroke="#111" strokeWidth="2" />)}
-      {eyes === 0 && [-1, 1].map((d) => <circle key={d} cx={150 + d * 14} cy="92" r="9" fill="#111" />)}
-      {eyes === 1 && [-1, 1].map((d) => <path key={d} d={`M${150 + d * 24} 86 L${150 + d * 6} 92 L${150 + d * 22} 100 Z`} fill="#111" />)}
-      {eyes === 2 && <><circle cx="164" cy="92" r="9" fill="#111" /><path d="M128 84 l16 16 M144 84 l-16 16" stroke="#111" strokeWidth="4" /></>}
-      {eyes === 3 && <><circle cx="164" cy="92" r="9" fill="#111" /><circle cx="136" cy="92" r="11" fill="#111" /><line x1="112" y1="76" x2="186" y2="96" stroke="#111" strokeWidth="3" /></>}
-      <path d="M145 112 l5 -9 l5 9 z" fill="#111" />
-      {hat === 1 && <g><ellipse cx="150" cy={95 - ry + 8} rx={rx + 26} ry="9" fill="#f2c14e" /><path d={`M${150 - rx + 6} ${95 - ry + 6} q${rx - 6} -38 ${2 * rx - 12} 0 z`} fill="#f2c14e" /><rect x={150 - rx + 8} y={95 - ry - 2} width={2 * rx - 16} height="6" fill="#c0392b" /></g>}
-      {hat === 2 && <path d={`M${150 - rx} ${95 - ry + 14} q${rx} -30 ${2 * rx} 0 l14 10 l-6 -14 z`} fill="#c0392b" />}
-      {hat === 3 && <path d={`M${150 - rx - 22} ${95 - ry + 8} q${rx + 22} -22 ${2 * rx + 44} 0 l-22 -26 q-${rx} 12 -${2 * rx} 0 z`} fill="#333" stroke={W} strokeWidth="2" />}
-      {hat === 4 && [-1, 1].map((d) => <path key={d} d={`M${150 + d * (rx - 8)} ${95 - ry + 10} q${d * 22} -10 ${d * 26} -36 q${-d * 4} 22 ${-d * 16} 30 z`} fill={W} />)}
-      {hat === 5 && <path d={`M${150 - 26} ${95 - ry + 4} l0 -22 l13 12 l13 -18 l13 18 l13 -12 l0 22 z`} fill="#f2c14e" />}
+      {field}
+      {f.bg === "tattered" && [[60, 40, 5], [230, 150, 7], [120, 172, 4]].map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill="#000" opacity="0.35" />)}
+      <FlagField f={f} />
+      <Behind kind={f.behind} S={f.symbol} />
+      <Emblem f={f} H={H} />
     </svg>
   );
 }
