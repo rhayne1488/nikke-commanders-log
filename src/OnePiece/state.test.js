@@ -2453,3 +2453,16 @@ test("dying foes: you can ignore the prompt (they still die at day's end) or end
   s.fates.Usopp = { status: "dying", day: s.day, until: s.day + 1 };
   assert.throws(() => endDying(s, "Usopp"), /crew/);
 });
+
+test("the Government keeps its secrets out of the newspaper", () => {
+  let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  const news = s.news.length;
+  s = applyResult(s, {
+    narration: "x",
+    news: ["Straw Hats seen near Sabaody", "Pirate storms Pangaea Castle and sees Imu on the Empty Throne"],
+    deeds: [{ text: "Saw Imu in Mary Geoise", kind: "other", targets: [], notoriety: 3 }, { text: "Beat a Marine captain", kind: "defeated", targets: [], notoriety: 2 }],
+  }, "a");
+  assert.deepEqual(s.news.slice(news).map((n) => n.text), ["Straw Hats seen near Sabaody"]);
+  assert.equal(s.deeds.find((d) => d.text.includes("Imu")).notoriety, 1, "a rumor at most");
+  assert.equal(s.deeds.find((d) => d.text.includes("Marine")).notoriety, 2, "ordinary deeds still make the paper");
+});

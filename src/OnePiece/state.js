@@ -217,6 +217,10 @@ export function spendStatPoint(state, key) {
   return s;
 }
 
+// What the World Government never lets the World Economy News print.
+// shortcut: a name list, so the AI's own judgment (rule 11) catches the rest; add names as the story needs them.
+export const CLASSIFIED = /\b(Imu|Void Century|Joy ?Boy|Ancient Weapons?|Mother Flame|Holy Knights|God's Knights|Nefertari Lili)\b/i;
+
 // Fame: public deeds (notoriety 2-3 reach the newspapers) plus bounty.
 // Fame comes mostly from your bounty (or rank, on the Government/Revolutionary side). Public deeds
 // add at most 30, so headlines alone can't make an 8M rookie a legend.
@@ -818,12 +822,12 @@ export function applyResult(state, result, actionText) {
       text,
       kind: DEED_KINDS.includes(d.kind) ? d.kind : "other",
       targets: strList(d.targets).slice(0, 6).map((t) => canonName(t, s.era)),
-      notoriety: clamp(Math.round(num(d.notoriety)), 0, 3),
+      notoriety: Math.min(clamp(Math.round(num(d.notoriety)), 0, 3), CLASSIFIED.test(text) ? 1 : 3), // the Government buries it: rumor at most
       location: s.location,
     });
   }
   s.deeds = s.deeds.slice(-MAX_DEEDS);
-  for (const n of strList(result.news)) s.news.push({ day: s.day, text: n.slice(0, 240) });
+  for (const n of strList(result.news).filter((n) => !CLASSIFIED.test(n))) s.news.push({ day: s.day, text: n.slice(0, 240) });
   s.news = s.news.slice(-MAX_NEWS);
 
   // Whoever speaks in person in the narration is here (a Den Den Mushi call doesn't count): if the game had
