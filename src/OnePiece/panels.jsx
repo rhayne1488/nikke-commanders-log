@@ -960,7 +960,7 @@ function Pyramid({ state, ranks }) {
       {levels.map((r, k) => {
         const t = W * (1 - k / L), b = W * (1 - (k + 1) / L), gold = Math.max(15, 100 - k * 16);
         return (
-          <li key={r.id} className={`op-tier${gold >= 50 ? " op-tier-high" : ""}`}
+          <li key={r.id} className={`op-band${gold >= 50 ? " op-band-high" : ""}`}
             style={{ clipPath: `polygon(${t}% 0, ${100 - t}% 0, ${100 - b}% 100%, ${b}% 100%)`, paddingInline: `${(t + b) / 2 + 2}%`, background: `color-mix(in srgb, var(--op-gold) ${gold}%, #3a2414)` }}>
             <b>{r.name}</b>
             <small>{r.members.join(", ") || "—"}</small>

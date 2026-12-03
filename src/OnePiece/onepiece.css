@@ -846,9 +846,9 @@ img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(c
 
 /* An Emperor's hierarchy: a pyramid of trapezoid bands, the player at the peak. */
 .op-pyramid { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 3px; }
-.op-tier { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; padding-block: 6px; text-align: center; color: #f4e4c1; line-height: 1.25; }
-.op-tier-high { color: #2a1a0a; }
-.op-tier small { font-size: 0.75rem; overflow-wrap: anywhere; }
+.op-band { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; padding-block: 6px; text-align: center; color: #f4e4c1; line-height: 1.25; }
+.op-band-high { color: #2a1a0a; }
+.op-band small { font-size: 0.75rem; overflow-wrap: anywhere; }
 .op-root .op-rank .op-mini, .op-root .op-rank select { min-height: 44px; min-width: 44px; }
 .op-rank-name { flex: 1; min-width: 0; gap: 6px; }
 .op-rank-name input { flex: 1; min-width: 0; min-height: 44px; font-weight: bold; }
