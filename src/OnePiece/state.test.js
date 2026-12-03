@@ -2772,3 +2772,13 @@ test("a GM reply with bare quotes inside its narration still parses", async () =
   const fine = '{"a": "x, y: z", "b": ["q", "r"], "c": {"d": "he said \\"hi\\""}}';
   assert.deepEqual(JSON.parse(repairLooseJson(fine)), JSON.parse(fine), "valid JSON is unchanged");
 });
+
+test("a GM reply with a stray markdown dash before a key still parses", async () => {
+  const { repairLooseJson } = await import("../Game/AI/jsonRepair.js");
+  const broken = '{\n  "journal": "Banquet on the Camelot - a test - done",\n  - "options": [\n    "Sail to Elbaf",\n    - "Train"\n  ],\n  "hp_change": -5\n}';
+  assert.throws(() => JSON.parse(broken));
+  const fixed = JSON.parse(repairLooseJson(broken));
+  assert.deepEqual(fixed.options, ["Sail to Elbaf", "Train"]);
+  assert.equal(fixed.hp_change, -5, "negative numbers keep their sign");
+  assert.equal(fixed.journal, "Banquet on the Camelot - a test - done", "dashes inside text stay");
+});

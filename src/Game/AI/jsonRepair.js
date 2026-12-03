@@ -28,7 +28,8 @@ export function repairLooseJson(text) {
       continue;
     }
     if (ch === '"') { inString = true; out += ch; continue; }
-    if (ch === "*" || ch === "•") continue; // stray markdown bullets; never valid JSON outside strings
+    // Stray markdown bullets ("* ", "• ", "- "): never valid JSON outside strings. A negative number has no space after its dash.
+    if (ch === "*" || ch === "•" || (ch === "-" && /^-\s/.test(text.slice(i, i + 2)))) continue;
     if ((lastSignificant === "{" || lastSignificant === ",") && /[A-Za-z_$]/.test(ch)) {
       const m = /^([A-Za-z_$][\w$]*)(\s*:)/.exec(text.slice(i));
       if (m) {
