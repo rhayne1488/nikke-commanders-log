@@ -3,7 +3,7 @@
 // tests); the AI only narrates. Pure JS.
 import { FRUIT_MOTIVES, LOCATIONS, MISSIONS, RANDOM_FRUITS, ROAD_PONEGLYPHS, WG_MEMBERS, seaFoes } from "./data/world.js";
 import { fruitTier } from "./data/fruitPassives.js";
-import { applyResult, canonName, fruitId, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue, captives, hasKeel, regionOf, roamWeek, sendOnTheWay, claimFruit } from "./state.js";
+import { applyResult, canonName, fruitId, clamp, hasPoneglyphReader, controlOf, difficultyOf, isWarlord, powerOf, runEmperorWeek, emperorDue, crownEmperor, runFleetWeek, warlordOfferDue, ROAD_LOCS, findCharacter, rosterFor, fameOf, gainXp, isWorldGov, newMap, num, tidyFruits, pursuitEvent, whereOf, wgTruce, worldTickDue, captives, hasKeel, regionOf, roamWeek, sendOnTheWay, claimFruit } from "./state.js";
 
 export const ARC_STAGES = ["Setup", "Rising Tension", "Climax", "Resolution"];
 const MAX_RUMORS = 3;
@@ -177,6 +177,7 @@ export function rollEvents(state, rng = Math.random) {
     const report = runFleetWeek(s, rng);
     const emp = runEmperorWeek(s, rng);
     report.push(...emp.lines); hints.push(...emp.hints);
+    if (emperorDue(s)) hints.push(crownEmperor(s));
     if (s.fleet.some((u) => u.order === "intel")) { const r = spawnRumor(s, rng); if (r) report.push("Your scouts report a Devil Fruit rumor."); if (r) hints.push(r); }
     if (report.length) {
       for (const line of report) s.news.push({ day: s.day, text: `Fleet: ${line}` });

@@ -469,7 +469,7 @@ export function CrewShip({ state, setState, act, busy, people }) {
           {canDeclareWar(state) && (
             <details className="op-card">
               <summary><b><Sym name="roger" /> Declare War</b> <small className="op-muted">· once per game</small></summary>
-              <p className="op-muted"><small>Like Whitebeard at Marineford: call your whole fleet and sail on {LOCATIONS[marineHQ(state)].name}. Once the war begins, fight a fleet battle there each day; sink the Marine fleet to reach its officers. The Government won't forget it.</small></p>
+              <p className="op-muted"><small>Like Whitebeard at Marineford: call your whole fleet, and every ally with a crew, and sail on {LOCATIONS[marineHQ(state)].name}. Once the war begins, fight a fleet battle there each day; sink the Marine fleet to reach its officers. The Government won't forget it.</small></p>
               <button className="op-danger" disabled={busy || !!state.combat} onClick={() => act("Declare war on the World Government", (s) => declareWar(s))}>Declare war on the World Government</button>
             </details>
           )}

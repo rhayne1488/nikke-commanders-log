@@ -680,6 +680,12 @@ export const CAPTAINS = {
   "Shanks": ["Red Hair Pirates", 100, 55], "Edward Newgate": ["Whitebeard Pirates", 300, 55], "Shiki": ["Golden Lion Pirates", 200, 40],
   "Hody Jones": ["New Fishman Pirates", 100, 20], "Foxy": ["Foxy Pirates", 50, 10], "Caribou": ["Caribou Pirates", 30, 12],
 };
+// Crews sworn under a captain (canon): take the captain's crew and theirs come too. [crew, leader, members, power]
+export const SUBORDINATES = {
+  "Kaido": [["Hawkins Pirates", "Basil Hawkins", 40, 30], ["On Air Pirates", "Scratchmen Apoo", 40, 30], ["Drake Pirates", "X Drake", 40, 30]],
+  "Charlotte Linlin": [["Fire Tank Pirates", "Capone Bege", 60, 35]],
+  "Edward Newgate": [["Maelstrom Spider Pirates", "Squard", 60, 30], ["Bonsai Pirates", "Doma", 50, 28], ["Whitey Bay's crew", "Whitey Bay", 50, 30], ["Atmos's crew", "Atmos", 50, 28], ["Decalvan Brothers' crew", "Decalvan Brothers", 50, 26], ["McGuy's crew", "McGuy", 40, 26]],
+};
 // Crew missions: send crewmates away for a while. odds is the base success chance; the team's combined
 // power adds to it (see resolveMissions in events.js).
 export const MISSIONS = [

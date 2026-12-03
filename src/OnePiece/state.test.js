@@ -1303,7 +1303,7 @@ test("a beaten captain's crew can be intimidated into your fleet, once", async (
   assert.equal(canIntimidate(s, "Charlotte Linlin"), false, "she got away");
   s.fates["Charlotte Linlin"] = { status: "dead", day: 2 };
   s.crew = [{ name: "Nami" }];
-  assert.equal(intimidateCrew(s, "Charlotte Linlin").fleet[1].leader, "Nami", "a dead captain can't lead");
+  assert.equal(intimidateCrew(s, "Charlotte Linlin").fleet.find((u) => u.name === "Big Mom Pirates").leader, "Nami", "a dead captain can't lead");
   assert.equal(canIntimidate({ ...s, allegiance: { faction: "marines" } }, "Kaido"), false);
 });
 
@@ -2502,4 +2502,50 @@ test("declaring war calls the whole fleet; fleet battles sink Marine ships and c
   assert.ok(b.fleet.find((u) => u.id === "a").size < 50);
   assert.ok(!b.fleet.some((u) => u.id === "b"), "a tiny unit is wiped out");
   assert.throws(() => fleetBattle(b), /already fought today/);
+});
+
+test("beating an Emperor brings their crew and every crew sworn under them", async () => {
+  const { claimSeats, emperorGuard, intimidateCrew, takeCrew } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), name: "Cap", era: "romance" }));
+  s.allegiance.faction = "independent";
+  assert.ok(s.seats.emperor.includes("Kaido"), s.seats.emperor.join());
+  s.fates["X Drake"] = { status: "dead", day: 1 }; // a dead captain's crew doesn't come
+  s.beatenFoes = [...(s.beatenFoes || []), ...emperorGuard(s, "Kaido")];
+  claimSeats(s, "Kaido");
+  assert.ok(s.seats.emperor.includes("Cap"));
+  assert.deepEqual(s.fleet.map((u) => u.name), ["Beasts Pirates", "Hawkins Pirates", "On Air Pirates"]);
+  assert.deepEqual(takeCrew(s, "Kaido"), [], "only once");
+  // The take-over button does the same for a beaten captain.
+  const t = migrate(newGame({ ...randomCharacter(), name: "Cap", era: "romance" }));
+  t.allegiance.faction = "independent";
+  t.fates["Charlotte Linlin"] = { status: "knocked out", day: 1 };
+  const u = intimidateCrew(t, "Charlotte Linlin");
+  assert.deepEqual(u.fleet.map((x) => x.name), ["Big Mom Pirates", "Fire Tank Pirates"]);
+});
+
+test("enough islands and strength make you an Emperor; allies sail to war", async () => {
+  const { emperorDue, crownEmperor, EMPEROR_ISLANDS, declareWar, fleetBattle, warShips } = await import("./state.js");
+  const s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  s.allegiance.faction = "independent";
+  const isles = Object.keys(LOCATIONS).filter((l) => !["maryGeoise", "laughtale"].includes(l)).slice(0, EMPEROR_ISLANDS);
+  for (const l of isles) s.control[l] = "own";
+  s.player.level = 1;
+  assert.equal(emperorDue(s), false, "too weak");
+  s.player.stats = Object.fromEntries(STAT_KEYS.map((k) => [k, 30])); s.player.level = 50;
+  s.player.haki = { armament: 10, observation: 10, conqueror: 10 };
+  assert.ok(powerOf(s.player) >= 80, `power ${powerOf(s.player)}`);
+  assert.ok(emperorDue(s));
+  const n = s.seats.emperor.length;
+  assert.match(crownEmperor(s), /NEW EMPEROR/);
+  assert.equal(s.seats.emperor.length, n + 1);
+  assert.equal(emperorDue(s), false, "once");
+  // Allies with a crew come to war.
+  s.fleet = [{ id: "a", name: "Alpha", from: "X", leader: "X", size: 50, power: 40, order: "standby" }];
+  s.allies = ["Jinbe", "Somebody Unknown"];
+  const alone = warShips({ ...s, allies: [] });
+  const { state: w, summary } = declareWar(s);
+  assert.ok(warShips(w) > alone, "Jinbe's Sun Pirates add ships");
+  assert.match(summary, /Jinbe's Sun Pirates/);
+  const at = { ...w, location: w.bigEvent.location, bigEvent: { ...w.bigEvent, phase: "active" } };
+  assert.match(fleetBattle(at, () => 0.5).summary, /with my allies Jinbe's Sun Pirates/);
 });

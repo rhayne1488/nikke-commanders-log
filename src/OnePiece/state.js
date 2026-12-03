@@ -7,7 +7,7 @@ import { fruitTier } from "./data/fruitPassives.js";
 import { castIn, speakersIn } from "./story.js";
 import {
   AFFILIATION_START, AFFILIATIONS, BACKGROUNDS, LEGACY_PERKS, BONDS, CANON_FRUITS, CREW_ROLES, DREAMS, FACTIONS, LOCATIONS, ORIGINS, RACES,
-  ROAMERS, FRUIT_MOTIVES, TIES, ANCIENT_WEAPONS, MISSIONS, CAPTAINS, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_MEMBERS, WG_SIDE, seaFoes, LOOT,
+  ROAMERS, FRUIT_MOTIVES, TIES, ANCIENT_WEAPONS, MISSIONS, CAPTAINS, SUBORDINATES, CHARACTER_LOYALTY, CONTROL, FLEET_ORDERS, ORGS, DIFFICULTIES, LOYALTY_RULES, PONEGLYPH_READERS, SEATS, SHOP, WARLORD_ERAS, RANDOM_FRUITS, RANDOM_FRUIT_DESC, RANKS, ROAD_PONEGLYPHS, SHIP_UPGRADES, SHIPS, STYLES, TREASURE, WG_MEMBERS, WG_SIDE, seaFoes, LOOT,
 } from "./data/world.js";
 
 export const SAVE_VERSION = 3;
@@ -1856,6 +1856,19 @@ export function runEmperorWeek(s, rng = Math.random) {
   }
   return { lines, hints };
 }
+// Enough islands and strength and the world names you an Emperor beside the others, as it did Luffy after Wano.
+export const EMPEROR_ISLANDS = 5, EMPEROR_POWER = 80;
+export const emperorDue = (s) => !isEmperor(s) && !isWorldGov(s) && territories(s).length >= EMPEROR_ISLANDS && powerOf(s.player) >= EMPEROR_POWER;
+// Returns a hint for the story. Mutates s.
+export function crownEmperor(s) {
+  s.seats.emperor.push(s.player.name);
+  const nth = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"][s.seats.emperor.length - 1] || "newest";
+  raiseBounty(s, BOUNTY_SOFT, "Named an Emperor of the Sea");
+  if (!s.allegiance.faction || s.allegiance.faction === "independent") s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain" };
+  s.news.push({ day: s.day, text: `THE ${nth.toUpperCase()} EMPEROR! ${s.player.name.toUpperCase()}, RULER OF ${territories(s).length} ISLANDS, NOW STANDS AMONG THE EMPERORS OF THE SEA!` });
+  s.deeds.push({ day: s.day, text: `Named the ${nth} Emperor of the Sea`, kind: "other", targets: [], notoriety: 3, location: s.location });
+  return `NEW EMPEROR: the World Economy News has named the player the ${nth} Emperor of the Sea, for their ${territories(s).length} islands and their strength (the game already gave the seat and the new poster). Show the world's reaction: the other Emperors, the Government, the crew.`;
+}
 // Emperors are a balancing power: the World Government leaves them alone unless at war.
 export const wgTruce = (s) => isEmperor(s) && !atWarWithWG(s);
 
@@ -1938,6 +1951,7 @@ export function claimSeats(s, defeated) {
       // Their territory is yours now.
       if (canon) for (const loc of Object.keys(LOCATIONS)) if (controlOf(s, loc) === canon.faction) s.control[loc] = "own";
       if (!s.allegiance.faction || s.allegiance.faction === "independent") s.allegiance = { ...s.allegiance, faction: "own", rank: "Captain" };
+      takeCrew(s, defeated); // and their crew, with every crew sworn under them
     }
     if (seat === "admiral" || seat === "fleetAdmiral") s.allegiance.rank = seat === "admiral" ? "Admiral" : "Fleet Admiral";
     const title = { emperor: "a new EMPEROR OF THE SEA", admiral: "the Navy's newest ADMIRAL", fleetAdmiral: "the new FLEET ADMIRAL" }[seat];
@@ -2379,18 +2393,31 @@ export const takeOverable = (s) => Object.keys(s.fates || {}).filter((n) => canI
 export const takeOverLabel = (name) => (ORGS[name] ? `Take Over the ${ORGS[name][0]}` : `Bring the ${CAPTAINS[name][0]} into Your Fleet`);
 export const takeOverSummary = (name) => (ORGS[name]
   ? `[ORGANIZATION — resolved by the game] With ${name} beaten, I take over the ${ORGS[name][0]} (${ORGS[name][3]}). Its people now answer to me — not as crewmates, but as my organization in the underworld. Narrate how they take the news.`
-  : `[FLEET — resolved by the game] With ${name} beaten, I stand before the ${CAPTAINS[name][0]} and make them swear to sail under my flag. They are now a unit of my fleet. Narrate the scene.`);
+  : `[FLEET — resolved by the game] With ${name} beaten, I stand before the ${CAPTAINS[name][0]} and make them swear to sail under my flag. They are now a unit of my fleet.${SUBORDINATES[name] ? ` The crews sworn under them (${SUBORDINATES[name].map((x) => x[0]).join(", ")}) come with them, as long as their captains still live.` : ""} Narrate the scene.`);
 export function intimidateCrew(state, name) {
   const s = structuredClone(state);
   if (!canIntimidate(s, name)) return s;
-  const org = !!ORGS[name];
-  const [crewName, size, power] = ORGS[name] || CAPTAINS[name];
   becomeCaptain(s);
-  const leader = ["dead", "dying"].includes(s.fates[name].status) ? s.crew[0]?.name || name : name;
-  s.fleet.push({ id: `${name}-${s.day}`, name: crewName, from: name, leader, size, power, order: "standby", ...(org ? { org: true } : {}) });
-  mergeThreat(s, name, `the ${crewName}`);
-  s.news.push({ day: s.day, text: `THE ${crewName.toUpperCase()} BOW TO ${s.player.name.toUpperCase()} AFTER ${name.toUpperCase()}'S DEFEAT!` });
+  takeCrew(s, name);
   return s;
+}
+// A beaten captain's crew joins your fleet, and the crews sworn under them come along. Returns the crews added. Mutates s.
+export function takeCrew(s, name) {
+  const own = ORGS[name] || CAPTAINS[name];
+  if (!own || s.fleet.some((u) => u.from === name)) return [];
+  const [crewName, size, power] = own;
+  const leader = ["dead", "dying"].includes(s.fates[name]?.status) ? s.crew[0]?.name || name : name;
+  s.fleet.push({ id: `${name}-${s.day}`, name: crewName, from: name, leader, size, power, order: "standby", ...(ORGS[name] ? { org: true } : {}) });
+  const added = [crewName];
+  for (const [crew, boss, n, p] of SUBORDINATES[name] || []) {
+    const gone = s.whereabouts?.[boss] === "deceased" || ["dead", "dying", "captured"].includes(s.fates?.[boss]?.status);
+    if (gone || s.fleet.some((u) => u.from === boss) || s.crew.some((m) => m.name === boss) || s.player.name === boss) continue;
+    s.fleet.push({ id: `${boss}-${s.day}`, name: crew, from: boss, leader: boss, size: n, power: p, order: "standby" });
+    added.push(crew);
+  }
+  mergeThreat(s, name, `the ${crewName}`);
+  s.news.push({ day: s.day, text: `THE ${crewName.toUpperCase()} BOW TO ${s.player.name.toUpperCase()} AFTER ${name.toUpperCase()}'S DEFEAT!${added.length > 1 ? ` ${added.slice(1).join(", ")} follow them.` : ""}` });
+  return added;
 }
 // A ship's firepower: its size, Broadside Cannons, and a fleet unit on escort sailing alongside.
 export const shipGuns = (s) => Math.round(s.ship.maxHull / 10 + (s.ship.upgrades.includes("cannons") ? 15 : 0) + ((s.fleet || []).some((u) => u.order === "escort") ? 8 : 0));
@@ -2412,13 +2439,21 @@ export function dissolveUnit(state, id) {
 // ── War: like Whitebeard at Marineford, the player's whole fleet sails on Marine HQ. Once a game. ──
 export const unitShips = (u) => Math.max(1, Math.round(u.size / 25));
 export const marineHQ = (s) => (["present", "timeskip"].includes(s.era) ? "newmarineford" : "marineford");
+// Allies with a crew of their own answer the call to war: their ships fight beside yours (their losses are theirs).
+export const warAllies = (s) => (s.allies || []).filter((n) => CAPTAINS[n] && !s.fleet.some((u) => u.from === n) && !s.crew.some((m) => m.name === n)
+  && !["dead", "dying", "captured"].includes(s.fates?.[n]?.status) && !["deceased", "captured"].includes(s.whereabouts?.[n]))
+  .map((n) => ({ name: n, crew: CAPTAINS[n][0], size: CAPTAINS[n][1], power: CAPTAINS[n][2] }));
+// Your side's ships in a war: the flagship, units called to war, and allies' crews.
+export const warShips = (s) => 1 + [...s.fleet.filter((u) => u.order === "war"), ...warAllies(s)].reduce((n, u) => n + unitShips(u), 0);
 export const canDeclareWar = (s) => !isWorldGov(s) && s.fleet.length > 0 && !s.bigEvent && !s.warDone;
 export function declareWar(state) {
   if (!canDeclareWar(state)) throw new Error("You can't start a war now.");
   const s = structuredClone(state);
   const hq = marineHQ(s), where = LOCATIONS[hq].name;
   for (const u of s.fleet) u.order = "war";
-  const ships = s.fleet.reduce((n, u) => n + unitShips(u), 0);
+  const allies = warAllies(s);
+  for (const a of allies) { const from = whereOf(s, findCharacter(a.name, s.era)); if (LOCATIONS[from] && from !== hq) sendOnTheWay(s, a.name, from, hq); }
+  const ships = warShips(s) - 1;
   s.bigEvent = {
     id: "war", title: `War at ${where}`, location: hq, day: s.day, phase: "brewing", declared: true,
     startsDay: s.day + travelDays(s.location, hq, s) + 3, // time to get there, and for the Marines to muster
@@ -2431,7 +2466,7 @@ export function declareWar(state) {
   s.lastBigEventDay = s.day;
   s.news.push({ day: s.day, text: `${s.player.name.toUpperCase()} DECLARES WAR ON THE WORLD GOVERNMENT!` });
   s.deeds.push({ day: s.day, text: "Declared war on the World Government", kind: "other", targets: [], notoriety: 3, location: s.location });
-  return { state: s, summary: `[WAR — resolved by the game] I declare war on the World Government and call my whole fleet (${s.fleet.map((u) => u.name).join(", ")}: ${ships} ships) to sail on ${where}; the battle begins there in about ${s.bigEvent.startsDay - s.day} days. Narrate the declaration and how the world reacts.` };
+  return { state: s, summary: `[WAR — resolved by the game] I declare war on the World Government and call my whole fleet (${s.fleet.map((u) => u.name).join(", ")}: ${ships} ships) to sail on ${where}${allies.length ? `, and my allies answer the call with their crews (${allies.map((a) => `${a.name}'s ${a.crew}`).join(", ")})` : ""}; the battle begins there in about ${s.bigEvent.startsDay - s.day} days. Narrate the declaration and how the world reacts.` };
 }
 // One day of the war at sea: the flagship and every unit called to war trade broadsides with the Marine
 // fleet. Ships sink, units lose men (a unit wiped out is gone), the flagship's hull takes the hits.
@@ -2442,12 +2477,13 @@ export function fleetBattle(state, rng = Math.random) {
   if (ev.battleDay === state.day) throw new Error("Your fleet already fought today.");
   if (ev.marineShips === 0) throw new Error("The Marine fleet is already sunk.");
   const s = structuredClone(state), e = s.bigEvent;
-  const units = s.fleet.filter((u) => u.order === "war");
-  e.marineShips ??= 10 + 2 * units.reduce((n, u) => n + unitShips(u), 0); // a War of the Best the player didn't start
+  const units = s.fleet.filter((u) => u.order === "war"), allies = warAllies(s);
+  const ships = warShips(s);
+  e.marineShips ??= 10 + 2 * (ships - 1); // a War of the Best the player didn't start
   e.marineMax ??= e.marineShips;
   e.battleDay = s.day;
   const vary = () => 0.75 + rng() * 0.5;
-  const fire = shipGuns(s) + units.reduce((n, u) => n + unitShips(u) * (4 + u.power / 5), 0);
+  const fire = shipGuns(s) + [...units, ...allies].reduce((n, u) => n + unitShips(u) * (4 + u.power / 5), 0);
   const theirFire = e.marineShips * 9;
   const sunk = Math.min(e.marineShips, Math.round((fire * vary()) / 20));
   e.marineShips -= sunk;
@@ -2462,8 +2498,7 @@ export function fleetBattle(state, rng = Math.random) {
     s.news.push({ day: s.day, text: `THE MARINE FLEET AT ${LOCATIONS[e.location].name.toUpperCase()} IS SUNK BY ${s.player.name.toUpperCase()}'S ARMADA!` });
     s.deeds.push({ day: s.day, text: `Sank the Marine fleet at ${LOCATIONS[e.location].name}`, kind: "other", targets: [], notoriety: 3, location: s.location });
   }
-  const ships = 1 + units.reduce((n, u) => n + unitShips(u), 0);
-  return { state: s, summary: `[FLEET BATTLE — resolved by the game; the hull damage is already applied, so use ship_damage 0] My flagship and fleet (${ships} ships) traded broadsides with the Marine fleet off ${LOCATIONS[e.location].name}: we sank ${sunk} Marine warships (${e.marineShips} of ${e.marineMax} left) and my ship took ${hull} hull damage (now ${s.ship.hull}/${s.ship.maxHull}${s.ship.hull ? "" : ", crippled"}).${losses.length ? ` ${losses.join("; ")}.` : ""}${gone.length ? ` Wiped out: ${gone.map((u) => u.name).join(", ")}.` : ""} ${e.marineShips ? "The Marines still hold the sea; my fleet can attack again tomorrow." : "The Marine fleet is broken: nothing stands between us and the HQ but its officers."} Narrate the battle at sea and the famous names on both sides.` };
+  return { state: s, summary: `[FLEET BATTLE — resolved by the game; the hull damage is already applied, so use ship_damage 0] My flagship and fleet${allies.length ? `, with my allies ${allies.map((a) => `${a.name}'s ${a.crew}`).join(", ")},` : ""} (${ships} ships) traded broadsides with the Marine fleet off ${LOCATIONS[e.location].name}: we sank ${sunk} Marine warships (${e.marineShips} of ${e.marineMax} left) and my ship took ${hull} hull damage (now ${s.ship.hull}/${s.ship.maxHull}${s.ship.hull ? "" : ", crippled"}).${losses.length ? ` ${losses.join("; ")}.` : ""}${gone.length ? ` Wiped out: ${gone.map((u) => u.name).join(", ")}.` : ""} ${e.marineShips ? "The Marines still hold the sea; my fleet can attack again tomorrow." : "The Marine fleet is broken: nothing stands between us and the HQ but its officers."} Narrate the battle at sea and the famous names on both sides.` };
 }
 
 // Weekly results of standing orders. Returns report lines. Mutates s.

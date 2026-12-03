@@ -22,7 +22,7 @@ import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, re
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath, sailOrder, sailLeg, legDays, setCourse,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, fleetBattle, unitShips, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, fleetBattle, warShips, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -1211,7 +1211,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
           ? <div className="op-banner op-banner-brewing" role="status"><b><Sym name="smoke" /> Brewing: {state.bigEvent.title}</b> — {state.bigEvent.omen}</div>
           : <div className="op-banner op-banner-event" role="status"><b><Sym name="roger" /> {state.bigEvent.title}</b> — {state.bigEvent.desc}
             {state.bigEvent.id === "war" && state.location === state.bigEvent.location && state.bigEvent.marineShips !== 0 && (() => {
-              const ships = 1 + state.fleet.filter((u) => u.order === "war").reduce((n, u) => n + unitShips(u), 0);
+              const ships = warShips(state);
               const fought = state.bigEvent.battleDay === state.day;
               return (
                 <div className="op-row op-wrap">
@@ -1219,7 +1219,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
                     onClick={() => stage("Fleet battle", (s) => fleetBattle(s))}>
                     Fleet battle: {ships} ship{ships === 1 ? "" : "s"} vs {state.bigEvent.marineShips ?? "the"} Marine warships
                   </button>
-                  <small className="op-muted">{fought ? "Your fleet fought today. Again tomorrow." : "Units ordered to war (Crew → Fleet) sail with you."}</small>
+                  <small className="op-muted">{fought ? "Your fleet fought today. Again tomorrow." : "Units ordered to war (Crew → Fleet) and allies with a crew sail with you."}</small>
                 </div>
               );
             })()}
