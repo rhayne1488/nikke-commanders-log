@@ -2741,3 +2741,22 @@ test("a beaten Emperor's Road Poneglyph can be claimed once her crew is yours", 
   assert.equal(claimPoneglyph(s, "wholecake").state.poneglyphs.wholecake, true);
   assert.equal(canClaimPoneglyph({ ...s, control: { ...s.control, zou: "own" } }, "zou"), true, "hold the island and it's yours");
 });
+
+test("auto-rank fills the hierarchy like a pyramid by power, time served or loyalty; one rank each", async () => {
+  const { addRank, autoHierarchy, hierarchyOf, assignRank } = await import("./state.js");
+  let s = newGame({ ...randomCharacter(), era: "present" });
+  s.crew = [
+    { name: "Ann", power: 30, loyalty: 90, joined: 1 }, { name: "Bo", power: 80, loyalty: 10, joined: 9 },
+    { name: "Cy", power: 50, loyalty: 50, joined: 4 }, { name: "Di", power: 20, loyalty: 70, joined: 6 },
+  ];
+  s = addRank(addRank(s, "Top"), "Rest");
+  const by = (k) => hierarchyOf(autoHierarchy(s, k)).map((r) => r.members);
+  assert.deepEqual(by("power"), [["Bo"], ["Cy", "Ann", "Di"]]);
+  assert.deepEqual(by("time"), [["Ann"], ["Cy", "Di", "Bo"]]);
+  assert.deepEqual(by("loyalty")[0], ["Ann"]);
+  let t = assignRank(s, "Ann", s.hierarchy[0].id);
+  t = assignRank(t, "Ann", s.hierarchy[1].id);
+  assert.deepEqual(hierarchyOf(t).map((r) => r.members), [[], ["Ann"]], "moving someone takes them out of their old rank");
+  t = { ...t, hierarchy: t.hierarchy.map((r) => ({ ...r, members: ["Ann"] })) };
+  assert.deepEqual(hierarchyOf(t).map((r) => r.members), [["Ann"], []], "a save with someone in two ranks keeps only the higher");
+});

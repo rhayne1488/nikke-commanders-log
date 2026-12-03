@@ -8,7 +8,7 @@ import { JollyRoger, PixelSprite, PortraitArt, WikiPhoto, composeKit, sceneColor
 import { FATES, MOVES, armamentCoat, conquerorCoat, beatenIn, cantKill, combatRound, decideFate, fateChance, fruitKey, EFFECTS, fruitPassive, intentText, knownTechniques, transformations } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
 import { FLAG_PARTS, FLAG_COLORS, SKULLS, TINTED_HATS } from "./data/flags.js";
-import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, canDeclareWar, declareWar, marineHQ, fleetOfficers, alliedCrews, hierarchyOf, rankable, addRank, renameRank, renameCrew, setFlag, crewFlag, crewStates, removeRank, moveRank, assignRank, MAX_RANKS, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, executeSubordinate, userFruit, isPlainFruit, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, canClaimPoneglyph, claimPoneglyph, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader, hasKeel, renameShip } from "./state.js";
+import { HAKI_KEYS, MAX_LEVEL, RULE_STYLES, releaseIsland, ruleOf, setRule, territories, tributeOf, assignRole, bodyDailyXp, dangerXp, trainingCeiling, buyItem, daysToTrial, dissolveUnit, hakiCap, hakiDailyXp, setFleetUnit, canDeclareWar, declareWar, marineHQ, fleetOfficers, alliedCrews, hierarchyOf, rankable, addRank, renameRank, renameCrew, autoHierarchy, AUTO_RANK, memberPower, setFlag, crewFlag, crewStates, removeRank, moveRank, assignRank, MAX_RANKS, trainAllCrew, trainBody, trainHakiDays, xpToNext, trainingBand, buyShip, buyUpgrade, canShop, completeQuest, crewTrainBlock, findCharacter, atWarWithWG, dispatchMission, leaveSide, isAway, missionOf, isEmperor, makePeace, peaceWait, captives, executeCaptive, executeSubordinate, userFruit, isPlainFruit, freeCaptive, winOverCaptive, recruitChance, ransomCaptive, ransomFor, hasPoneglyphReader, canClaimPoneglyph, claimPoneglyph, twoYearTraining, markAlive, revivable, revive, REVIVERS, takeOverable, takeOverLabel, takeOverSummary, intimidateCrew, canAskFavor, favorWait, askVaultFruit, nextPromotion, fruitOnSale, startFruitAuction, bidFruit, leaveFruitAuction, itemDef, gearDef, giveGear, takeGear, honeWeapon, honeCost, MAX_HONE, trainUntil, setCrewStyle, trainCrew, isWorldGov, loyaltyRule, powerOf, repairCost, repairShip, onlyAlive, sailOrder, whereOf, setCourse, persuasion, assignPersuader, hasKeel, renameShip } from "./state.js";
 
 export const berries = (n) => `฿${Number(n || 0).toLocaleString()}`;
 
@@ -976,12 +976,19 @@ function Hierarchy({ state, setState }) {
   const [title, setTitle] = useState("");
   const ranks = hierarchyOf(state);
   const people = rankable(state);
-  const rankOf = (n) => ranks.find((r) => r.members.includes(n));
+  // Only the unranked can be added: someone already ranked is taken out first (✕), so nobody holds two ranks.
+  const free = people.filter((n) => !ranks.some((r) => r.members.includes(n))).sort((a, b) => memberPower(state, b) - memberPower(state, a));
   const isCrew = (n) => state.crew.some((m) => m.name === n);
   return (
     <>
       <p className="op-muted"><small>Like Kaido's All-Stars or Big Mom's Sweet Commanders: rank your crew and your fleet's officers beneath you, highest rank first. Each person holds one rank.</small></p>
       <Pyramid state={state} ranks={ranks} />
+      {ranks.length > 0 && people.length > 0 && (
+        <div className="op-row op-wrap op-rank">
+          <small className="op-muted">Auto-rank everyone by</small>
+          {AUTO_RANK.map(([id, label]) => <button key={id} className="op-mini" onClick={() => window.confirm(`Re-rank everyone by ${label.toLowerCase()}? Your current placements are replaced.`) && setState(autoHierarchy(state, id))}>{label}</button>)}
+        </div>
+      )}
       {ranks.map((r, i) => (
         <div key={r.id} className="op-card op-rank">
           <div className="op-row-between">
@@ -998,10 +1005,10 @@ function Hierarchy({ state, setState }) {
           </div>
           <div className="op-row op-wrap">
             {r.members.map((n) => <button key={n} className="op-mini" aria-label={`Take ${n} out of ${r.name}`} onClick={() => setState(assignRank(state, n, null))}>{n} ✕</button>)}
-            {people.some((n) => !r.members.includes(n)) && (
+            {free.length > 0 && (
               <select aria-label={`Add someone to ${r.name}`} value="" onChange={(e) => e.target.value && setState(assignRank(state, e.target.value, r.id))}>
                 <option value="">Add someone…</option>
-                {people.filter((n) => !r.members.includes(n)).map((n) => <option key={n} value={n}>{n} ({isCrew(n) ? "crew" : "subordinate"}{rankOf(n) ? `, now ${rankOf(n).name}` : ""})</option>)}
+                {free.map((n) => <option key={n} value={n}>{n} · power {memberPower(state, n)} ({isCrew(n) ? "crew" : "subordinate"})</option>)}
               </select>
             )}
           </div>

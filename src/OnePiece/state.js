@@ -463,7 +463,7 @@ export function migrate(raw) {
   for (const r of s.fruitRumors) { const c = r.seeker && findCharacter(r.seeker, s.era); if (r.seeker && !(c && (FRUIT_MOTIVES[c.name] || FRUIT_MOTIVES[c.faction]))) r.seeker = ""; }
   s.missions = s.missions.filter((x) => MISSIONS.some((d) => d.id === x?.kind) && Array.isArray(x.crew) && Number.isFinite(x.until));
   s.crew = s.crew.filter((m) => m && typeof m.name === "string").map((m) => ({
-    name: m.name, role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate",
+    name: m.name, joined: Math.max(1, num(m.joined) || 1), role: CREW_ROLES.includes(m.role) ? m.role : m.role || "Crewmate", // joined: unknown on old saves, so day 1
     morale: clamp(num(m.morale ?? 60), 0, 100), loyalty: clamp(num(m.loyalty ?? 50), 0, 100), story: m.story === "told" ? "told" : "untold", bonded: m.bonded === true, bounty: Math.max(0, num(m.bounty)),
     ...(typeof m.power === "number" ? { power: m.power, haki: m.haki, training: m.training || { armament: 0, observation: 0 }, style: m.style || "", trainedDay: m.trainedDay } : crewStats(s, m.name)),
     kingly: typeof m.kingly === "boolean" ? m.kingly : rollKingly(), kingSeen: m.kingSeen === true,
@@ -1355,7 +1355,7 @@ export function attemptRecruit(state, name, rng = Math.random) {
   }
   if (!s.crew.some((m) => m.name === name)) {
     absorbCrew(s, name);
-    s.crew.push({ name, role: "Crewmate", morale: 70, loyalty: Math.min(60, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(c?.bounty || 0, crewBountyCap(s)), ...crewStats(s, name) });
+    s.crew.push({ name, joined: s.day, role: "Crewmate", morale: 70, loyalty: Math.min(60, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(c?.bounty || 0, crewBountyCap(s)), ...crewStats(s, name) });
   }
   s.whereabouts[name] = s.location;
   if (from) {
@@ -2039,7 +2039,7 @@ function typedOfferAnswer(s, text) {
   else if (ACCEPT_WORDS.test(text)) answerOffer(s, true);
 }
 
-export const newCrewmate = (s, name, role = "") => ({ name, role: role || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(findCharacter(name, s.era)?.bounty || 0, crewBountyCap(s)), ...crewStats(s, name) });
+export const newCrewmate = (s, name, role = "") => ({ name, joined: s.day, role: role || "Crewmate", morale: 70, loyalty: Math.min(50, loyaltyRule(name, s.era).cap), story: "untold", bonded: false, bounty: Math.min(findCharacter(name, s.era)?.bounty || 0, crewBountyCap(s)), ...crewStats(s, name) });
 
 // ── Treasure maps: "Treasure Map: <island>". Dig at that island for treasure worth its sea. ──
 export const mapIsland = (item) => (String(item).match(/^Treasure Map: (.+)$/) || [])[1] || "";
@@ -2478,8 +2478,31 @@ export const subordinates = (s) => [...new Set((s.fleet || []).flatMap((u) => fl
 // Anyone in the crew or a subordinate can hold one rank. ──
 export const MAX_RANKS = 8;
 export const rankable = (s) => [...s.crew.map((m) => m.name), ...subordinates(s).filter((n) => !s.crew.some((m) => m.name === n))];
-// Ranks with only the people who can still hold them (the dead, captured or departed drop out).
-export const hierarchyOf = (s) => { const ok = new Set(rankable(s)); return (s.hierarchy || []).map((r) => ({ ...r, members: r.members.filter((n) => ok.has(n)) })); };
+// Ranks with only the people who can still hold them (the dead, captured or departed drop out), each in one rank.
+export const hierarchyOf = (s) => {
+  const ok = new Set(rankable(s)), seen = new Set();
+  return (s.hierarchy || []).map((r) => ({ ...r, members: r.members.filter((n) => ok.has(n) && !seen.has(n) && seen.add(n)) }));
+};
+// A crewmate's or officer's power, and the day they started serving you (an officer: the day their crew joined your fleet).
+export const memberPower = (s, n) => s.crew.find((m) => m.name === n)?.power ?? findCharacter(n, s.era)?.power ?? 0;
+const servedSince = (s, n) => s.crew.find((m) => m.name === n)?.joined ?? (Number(subordinateOf(s, n)?.id.split("-").pop()) || s.day);
+export const AUTO_RANK = [["power", "Power"], ["time", "Time served"], ["loyalty", "Loyalty"]];
+// Fill the ranks automatically, best first: the top rank smallest and each one below larger, like a pyramid.
+export function autoHierarchy(state, by) {
+  const ranks = state.hierarchy || [];
+  const score = { power: (n) => memberPower(state, n), time: (n) => -servedSince(state, n),
+    loyalty: (n) => state.crew.find((m) => m.name === n)?.loyalty ?? state.relations?.[n]?.attitude ?? 0 }[by];
+  if (!ranks.length || !score) return state;
+  const people = [...rankable(state)].sort((a, b) => score(b) - score(a));
+  const R = ranks.length, total = (R * (R + 1)) / 2;
+  let at = 0;
+  return { ...state, hierarchy: ranks.map((r, i) => {
+    const size = i === R - 1 ? people.length - at : Math.min(people.length - at, Math.max(1, Math.round((people.length * (i + 1)) / total)));
+    const members = people.slice(at, at + size);
+    at += size;
+    return { ...r, members };
+  }) };
+}
 export function addRank(state, name) {
   const title = String(name || "").trim().slice(0, 30);
   const ranks = state.hierarchy || [];
