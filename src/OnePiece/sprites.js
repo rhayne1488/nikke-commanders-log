@@ -341,21 +341,61 @@ function scale2x(g) {
   return out;
 }
 
-// The face at 40x44: anime eyes (white, a two-tone iris, a highlight, a lash line) and a small mouth,
-// only where the recipe left the plain eyes and skin showing (not behind masks, shades or hair).
+// The face at 40x56: anime eyes (white, a two-tone iris, a highlight, a lash line) and a mouth, set by the
+// character's mood, only where the recipe left the plain eyes and skin showing (not behind masks, shades or hair).
+// Moods: [eyes, mouth]. Eyes: open, half (lidded: cool, sly, sleepy), angry (slanted lids and brows), happy (^ ^).
+const MOODS = {
+  smile: ["open", "smile"], grin: ["open", "grin"], cheer: ["happy", "open"], laugh: ["happy", "grin"],
+  smug: ["half", "smirk"], cool: ["half", "flat"], gentle: ["half", "smile"], stern: ["angry", "flat"],
+  fierce: ["angry", "grin"], scowl: ["angry", "frown"], pout: ["open", "frown"], cocky: ["open", "smirk"],
+};
+// Who wears which mood, by personality. Anyone not listed keeps a small smile.
+export const CAST_MOODS = {
+  grin: ["Monkey D. Luffy", "Franky", "Portgas D. Ace", "Gol D. Roger", "Kozuki Oden", "Yamato", "Bartolomeo", "Monkey D. Garp", "Usopp", "Edward Newgate"],
+  laugh: ["Marshall D. Teach", "Buggy", "Tony Tony Chopper", "Charlotte Linlin", "Belo Betty"],
+  cheer: ["Carrot", "Conis", "Tama", "Uta", "Shirahoshi", "Makino", "Rebecca", "Otohime", "Hibari", "Brook"],
+  smug: ["Trafalgar D. Water Law", "Donquixote Doflamingo", "Crocodile", "Rob Lucci", "Boa Hancock", "Enel", "Jewelry Bonney", "Alvida", "Cavendish", "Sabo", "Vinsmoke Sanji", "Charlotte Brûlée", "Catarina Devon"],
+  cool: ["Dracule Mihawk", "Kuzan", "Hina", "Kalifa", "Bartholomew Kuma", "Charlotte Katakuri", "Charlotte Smoothie", "Stussy", "Monet", "Killer", "Boa Sandersonia", "Boa Marigold"],
+  gentle: ["Nico Robin", "Marco", "Borsalino", "Silvers Rayleigh", "Vinsmoke Reiju", "Nico Olvia", "Kaya", "Nefertari Vivi", "Kozuki Hiyori", "Viola", "Bell-mère", "Shanks", "Issho"],
+  stern: ["Smoker", "Monkey D. Dragon", "Tashigi", "Koby", "Jinbe", "Tsuru", "Kikunojo", "Sengoku"],
+  fierce: ["Eustass Kid", "Arlong", "Ulti", "Black Maria", "Kujaku"],
+  scowl: ["Sakazuki", "Kaido", "Dr. Kureha", "Saint Manmayer Gunko"],
+  pout: ["Perona", "Charlotte Pudding", "Sugar", "Miss Goldenweek"],
+  cocky: ["Roronoa Zoro", "Nami", "Nojiko", "Koala", "Baby 5", "Marguerite", "Miss Valentine", "Wanda", "York", "Lilith", "S-Snake", "Charlotte Chiffon"],
+};
 function hiFace(hi, g, r) {
   const skin = r.skin || SKIN, eye = r.eyes || INK, set = (x, y, c) => { if (hi[y]?.[x] !== undefined) hi[y][x] = c; };
+  const onSkin = (x, y, c) => { if (hi[y]?.[x] === skin) hi[y][x] = c; }; // brows and mouths never cover hair, beards or masks
+  const [eyes, mouth] = MOODS[r.mood] || MOODS.smile;
   for (const bx of [7, 12]) {
     if (g[8][bx] !== eye || g[9][bx] !== eye) continue; // covered, closed or not drawn
-    const x = bx * 2;
+    const x = bx * 2, inner = bx === 7 ? x + 2 : x - 1, outer = bx === 7 ? x - 1 : x + 2, toward = bx === 7 ? 1 : -1;
+    if (eyes === "happy") { // closed, curved up: ^ ^
+      for (let y = 15; y <= 19; y++) for (let xx = x - 1; xx <= x + 2; xx++) set(xx, y, skin);
+      set(x - 1, 18, INK); set(x, 17, INK); set(x + 1, 17, INK); set(x + 2, 18, INK);
+      continue;
+    }
     for (let y = 16; y <= 19; y++) { set(x - 1, y, "#fbfaf6"); set(x, y, eye); set(x + 1, y, eye); set(x + 2, y, "#fbfaf6"); }
     set(x, 19, tint(eye === INK ? "#3a2a20" : eye, 0.25)); set(x + 1, 19, tint(eye === INK ? "#3a2a20" : eye, 0.25));
     set(x + 1, 16, "#ffffff"); // highlight
     for (let xx = x - 1; xx <= x + 2; xx++) set(xx, 15, INK); // lash line
-    set(bx === 7 ? x - 1 : x + 2, 16, INK);
+    set(outer, 16, INK);
+    if (eyes === "half") { for (let xx = x - 1; xx <= x + 2; xx++) { set(xx, 15, skin); set(xx, 16, INK); } set(x + 1, 17, "#ffffff"); }
+    if (eyes === "angry") { set(inner, 16, INK); set(inner - toward, 16, INK); onSkin(outer, 13, INK); onSkin(x, 13, INK); onSkin(x + 1, 14, INK); onSkin(inner, 14, INK); }
   }
-  if (g[10][9] === skin && g[10][10] === skin && !r.noMouth) { const m = tint(skin, -0.38); set(18, 21, m); set(19, 21, m); set(20, 21, m); set(21, 21, m); set(17, 20, m); set(22, 20, m); }
+  if (g[10][9] !== skin || g[10][10] !== skin || r.noMouth) return;
+  const m = tint(skin, -0.38);
+  const draw = {
+    smile() { for (const xx of [18, 19, 20, 21]) set(xx, 21, m); set(17, 20, m); set(22, 20, m); },
+    grin() { for (let xx = 16; xx <= 23; xx++) onSkin(xx, 20, INK); onSkin(16, 21, INK); onSkin(23, 21, INK); for (let xx = 17; xx <= 22; xx++) set(xx, 21, "#fbfaf6"); for (let xx = 17; xx <= 22; xx++) onSkin(xx, 22, INK); },
+    open() { for (let xx = 18; xx <= 21; xx++) set(xx, 20, INK); set(18, 21, INK); set(19, 21, "#8b2a2a"); set(20, 21, "#8b2a2a"); set(21, 21, INK); onSkin(19, 22, INK); onSkin(20, 22, INK); },
+    smirk() { for (const xx of [18, 19, 20]) set(xx, 21, m); set(21, 20, m); set(22, 19, m); },
+    flat() { for (const xx of [18, 19, 20, 21]) set(xx, 21, m); },
+    frown() { for (const xx of [18, 19, 20, 21]) set(xx, 20, m); set(17, 21, m); set(22, 21, m); },
+  };
+  draw[mouth]();
 }
+for (const [mood, names] of Object.entries(CAST_MOODS)) for (const n of names) if (RECIPES[n]) RECIPES[n].mood = mood;
 
 // Silhouette shading: the right edge of every shape a shade darker, the left edge a touch lighter.
 function shade(g) {

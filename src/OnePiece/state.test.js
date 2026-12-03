@@ -2402,3 +2402,11 @@ test("pixel sprites: taller, less chibi bodies; each portrait outfit gets its ow
     assert.equal(new Set(torsos).size, list.length, `${body} outfits all look alike in pixels`);
   }
 });
+
+test("pixel sprites: every mood is drawn differently and every cast mood names a real sprite", async () => {
+  const { CAST_MOODS, RECIPES, drawSprite } = await import("./sprites.js");
+  for (const n of Object.values(CAST_MOODS).flat()) assert.ok(RECIPES[n], `no sprite for ${n}`);
+  const plain = { top: "#2b4a8b", pants: "#2b2b3a", hair: ["slick", "#1a1a1a"] };
+  const faces = [undefined, ...Object.keys(CAST_MOODS)].map((mood) => JSON.stringify(drawSprite({ ...plain, mood }).slice(12, 24)));
+  assert.equal(new Set(faces).size, faces.length);
+});
