@@ -837,3 +837,4 @@ img.op-kit.op-drawn-big { width: min(80vw, 400px); background: radial-gradient(c
 .op-legend-pick button[aria-pressed="true"] { border-color: var(--op-gold); box-shadow: 0 0 0 1px var(--op-gold); }
 .op-legend-pick i { margin-right: 2px; }
 .op-root .op-enlarge { min-height: 44px; }
+.op-root .op-banner button { min-height: 44px; }

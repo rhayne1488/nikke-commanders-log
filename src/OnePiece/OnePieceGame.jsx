@@ -7,7 +7,7 @@ import {
   AFFILIATIONS, BACKGROUNDS, CANON_FRUITS, CAPTAINS, ORGS, CONTROL_COLOR, DIFFICULTIES, DREAMS, SEAT_TITLES, SHOP, ERAS, FACTIONS, HISTORY, LOCATIONS, MINORS, ORIGINS, RACES, RANDOM_FRUITS, ROAD_PONEGLYPHS, SEAS, STYLES, TACTICS, WG_SIDE,
 } from "./data/world.js";
 import { rawReplyOf, runTurn } from "./engine.js";
-import { alliesHere, combatSummary, duelChance, fruitKey, fruitPassive, groupPower, startCombat, startTrial } from "./combat.js";
+import { alliesHere, combatSummary, duelChance, fruitKey, fruitPassive, groupPower, hasShip, startCombat, startTrial } from "./combat.js";
 import { FRUIT_PASSIVES, fruitTier } from "./data/fruitPassives.js";
 import { placeLabels, shortName } from "./chartLabels.js";
 import { ARC_STAGES, applyMissedTurn, marineHeat } from "./events.js";
@@ -22,7 +22,7 @@ import { earnFeats, endingOf, featName, lockedBackground, perksFor, readHall, re
 import {
   STAT_KEYS, activeSlotId, computeStats, controlOf, deleteSlot, eatFruit, factionFame, fameOf, findCanonFruit, findCharacter, fruitSummary, importSave,
   rollStats, spendStatPoint, statMod, xpToNext, FRUIT_BOOK, fruitId, hasFruit, route, travelDays, vivreCard, onlyAlive, routeWarnings, voyagePath, sailOrder, sailLeg, legDays, setCourse,
-  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
+  answerWarlordOffer, attemptRecruit, canIntimidate, intimidateCrew, callForHelp, callWait, contacts, isWorldGov, isAway, crewOf, dyingList, doctorsFor, saveDying, ignoreDying, endDying, fleetBattle, unitShips, userFruit, isPlainFruit, takeOverLabel, takeOverSummary, canCoupDeBurst, coupDeBurst, arenaOpen, arenaWait, enterArena, mapIsland, digTreasure, davyBackFight, itemDef, gearDef, giveGear, honeWeapon, honeCost, MAX_HONE, auctionFruit, fruitPrice, canRaidVault, raidVault, vaultChance, vaultWait, useItem as consumeItem, equipItem, unequipItem, sellItem, dropItem, sellPrice, canShop, titlesOf, islandsFor, hardStartPoints, dangerXp, listSlots, recruitChance, recruitSummary, recruitWait, rosterFor, loadSlot, newGame, powerOf, randomCharacter, whereOf, writeSlot, VOWS, inheritWill,
 } from "./state.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import {
@@ -1209,7 +1209,21 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
         )}
         {state.bigEvent && (state.bigEvent.phase === "brewing"
           ? <div className="op-banner op-banner-brewing" role="status"><b><Sym name="smoke" /> Brewing: {state.bigEvent.title}</b> — {state.bigEvent.omen}</div>
-          : <div className="op-banner op-banner-event" role="status"><b><Sym name="roger" /> {state.bigEvent.title}</b> — {state.bigEvent.desc}</div>)}
+          : <div className="op-banner op-banner-event" role="status"><b><Sym name="roger" /> {state.bigEvent.title}</b> — {state.bigEvent.desc}
+            {state.bigEvent.id === "war" && state.location === state.bigEvent.location && state.bigEvent.marineShips !== 0 && (() => {
+              const ships = 1 + state.fleet.filter((u) => u.order === "war").reduce((n, u) => n + unitShips(u), 0);
+              const fought = state.bigEvent.battleDay === state.day;
+              return (
+                <div className="op-row op-wrap">
+                  <button className="op-danger" disabled={busy || !!state.combat || fought} title={fought ? "Your fleet already fought today." : undefined}
+                    onClick={() => stage("Fleet battle", (s) => fleetBattle(s))}>
+                    Fleet battle: {ships} ship{ships === 1 ? "" : "s"} vs {state.bigEvent.marineShips ?? "the"} Marine warships
+                  </button>
+                  <small className="op-muted">{fought ? "Your fleet fought today. Again tomorrow." : "Units ordered to war (Crew → Fleet) sail with you."}</small>
+                </div>
+              );
+            })()}
+          </div>)}
         {state.arc && (
           <div className="op-banner" role="status">
             <b><Sym name="scroll" /> {state.arc.title}</b> <span className="op-muted">vs {state.arc.villain}</span>
@@ -1576,7 +1590,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError }) {
             <p className="op-muted op-num">{prep.others.length ? (() => { const mine = prep.others.filter((o) => !prep.duels[o.name]); const duels = prep.others.length - mine.length; return `You face ${groupPower([prep.power, ...mine.map((o) => o.power)])}${mine.length ? ` (${prep.power} + ${mine.length} more)` : ""}${duels ? ` · ${duels} in crew duels` : ""}`; })() : `Their power ${prep.power}`} · yours {powerOf(p)}. Pick a plan — the dice decide if it works.</p>
             {(() => { const a = alliesHere(state, [prep.name, ...prep.others.map((o) => o.name)]).filter((x) => !Object.values(prep.duels).includes(x.name)); return a.length ? <p className="op-good"><small>Allies fighting beside you: {a.slice().sort((x, y) => y.power - x.power).slice(0, 2).map((x) => x.name).join(" and ")}</small></p> : null; })()}
             <FightLineup state={state} prep={prep} setPrep={setPrep} />
-            {TACTICS.map((t) => {
+            {TACTICS.filter((t) => !t.sea || (prep.atSea && hasShip(prep.name))).map((t) => {
               const off = t.needsCrew && !state.crew.length;
               return (
                 <button key={t.id} className="op-tactic" disabled={off} onClick={() => beginFight(t.id)} autoFocus={t.id === "headon"}>

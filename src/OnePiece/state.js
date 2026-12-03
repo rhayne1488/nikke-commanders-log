@@ -2392,6 +2392,8 @@ export function intimidateCrew(state, name) {
   s.news.push({ day: s.day, text: `THE ${crewName.toUpperCase()} BOW TO ${s.player.name.toUpperCase()} AFTER ${name.toUpperCase()}'S DEFEAT!` });
   return s;
 }
+// A ship's firepower: its size, Broadside Cannons, and a fleet unit on escort sailing alongside.
+export const shipGuns = (s) => Math.round(s.ship.maxHull / 10 + (s.ship.upgrades.includes("cannons") ? 15 : 0) + ((s.fleet || []).some((u) => u.order === "escort") ? 8 : 0));
 export function setFleetUnit(state, id, changes) {
   const s = structuredClone(state);
   const u = s.fleet.find((x) => x.id === id);
@@ -2407,6 +2409,63 @@ export function dissolveUnit(state, id) {
   if (u) s.news.push({ day: s.day, text: `${s.player.name} disbands the ${u.name}; its members scatter.` });
   return s;
 }
+// ── War: like Whitebeard at Marineford, the player's whole fleet sails on Marine HQ. Once a game. ──
+export const unitShips = (u) => Math.max(1, Math.round(u.size / 25));
+export const marineHQ = (s) => (["present", "timeskip"].includes(s.era) ? "newmarineford" : "marineford");
+export const canDeclareWar = (s) => !isWorldGov(s) && s.fleet.length > 0 && !s.bigEvent && !s.warDone;
+export function declareWar(state) {
+  if (!canDeclareWar(state)) throw new Error("You can't start a war now.");
+  const s = structuredClone(state);
+  const hq = marineHQ(s), where = LOCATIONS[hq].name;
+  for (const u of s.fleet) u.order = "war";
+  const ships = s.fleet.reduce((n, u) => n + unitShips(u), 0);
+  s.bigEvent = {
+    id: "war", title: `War at ${where}`, location: hq, day: s.day, phase: "brewing", declared: true,
+    startsDay: s.day + travelDays(s.location, hq, s) + 3, // time to get there, and for the Marines to muster
+    desc: `${s.player.name} has declared war on the World Government. Their fleet sails on ${where}, and the Marines meet it with every warship, Vice Admiral and Admiral they have.`,
+    omen: `The Marines are recalling every warship to ${where}: ${s.player.name}'s fleet is coming.`,
+    marineShips: 10 + 2 * ships,
+  };
+  s.bigEvent.marineMax = s.bigEvent.marineShips;
+  s.warDone = true;
+  s.lastBigEventDay = s.day;
+  s.news.push({ day: s.day, text: `${s.player.name.toUpperCase()} DECLARES WAR ON THE WORLD GOVERNMENT!` });
+  s.deeds.push({ day: s.day, text: "Declared war on the World Government", kind: "other", targets: [], notoriety: 3, location: s.location });
+  return { state: s, summary: `[WAR — resolved by the game] I declare war on the World Government and call my whole fleet (${s.fleet.map((u) => u.name).join(", ")}: ${ships} ships) to sail on ${where}; the battle begins there in about ${s.bigEvent.startsDay - s.day} days. Narrate the declaration and how the world reacts.` };
+}
+// One day of the war at sea: the flagship and every unit called to war trade broadsides with the Marine
+// fleet. Ships sink, units lose men (a unit wiped out is gone), the flagship's hull takes the hits.
+export function fleetBattle(state, rng = Math.random) {
+  const ev = state.bigEvent;
+  if (ev?.id !== "war" || ev.phase !== "active") throw new Error("There's no war on.");
+  if (state.location !== ev.location) throw new Error(`The war is at ${LOCATIONS[ev.location]?.name}: sail there first.`);
+  if (ev.battleDay === state.day) throw new Error("Your fleet already fought today.");
+  if (ev.marineShips === 0) throw new Error("The Marine fleet is already sunk.");
+  const s = structuredClone(state), e = s.bigEvent;
+  const units = s.fleet.filter((u) => u.order === "war");
+  e.marineShips ??= 10 + 2 * units.reduce((n, u) => n + unitShips(u), 0); // a War of the Best the player didn't start
+  e.marineMax ??= e.marineShips;
+  e.battleDay = s.day;
+  const vary = () => 0.75 + rng() * 0.5;
+  const fire = shipGuns(s) + units.reduce((n, u) => n + unitShips(u) * (4 + u.power / 5), 0);
+  const theirFire = e.marineShips * 9;
+  const sunk = Math.min(e.marineShips, Math.round((fire * vary()) / 20));
+  e.marineShips -= sunk;
+  const hull = Math.min(s.ship.hull, Math.round(theirFire * 0.3 * vary()));
+  s.ship.hull -= hull;
+  const share = theirFire / (theirFire + fire); // how much of the fight goes their way
+  const losses = units.map((u) => { const lost = Math.min(u.size, Math.max(1, Math.round(u.size * share * 0.3 * vary()))); u.size -= lost; return `${u.name} lost ${lost}`; });
+  const gone = units.filter((u) => u.size <= 0);
+  s.fleet = s.fleet.filter((u) => u.size > 0);
+  for (const u of gone) s.news.push({ day: s.day, text: `The ${u.name} is wiped out in the war at ${LOCATIONS[e.location].name}.` });
+  if (!e.marineShips) {
+    s.news.push({ day: s.day, text: `THE MARINE FLEET AT ${LOCATIONS[e.location].name.toUpperCase()} IS SUNK BY ${s.player.name.toUpperCase()}'S ARMADA!` });
+    s.deeds.push({ day: s.day, text: `Sank the Marine fleet at ${LOCATIONS[e.location].name}`, kind: "other", targets: [], notoriety: 3, location: s.location });
+  }
+  const ships = 1 + units.reduce((n, u) => n + unitShips(u), 0);
+  return { state: s, summary: `[FLEET BATTLE — resolved by the game; the hull damage is already applied, so use ship_damage 0] My flagship and fleet (${ships} ships) traded broadsides with the Marine fleet off ${LOCATIONS[e.location].name}: we sank ${sunk} Marine warships (${e.marineShips} of ${e.marineMax} left) and my ship took ${hull} hull damage (now ${s.ship.hull}/${s.ship.maxHull}${s.ship.hull ? "" : ", crippled"}).${losses.length ? ` ${losses.join("; ")}.` : ""}${gone.length ? ` Wiped out: ${gone.map((u) => u.name).join(", ")}.` : ""} ${e.marineShips ? "The Marines still hold the sea; my fleet can attack again tomorrow." : "The Marine fleet is broken: nothing stands between us and the HQ but its officers."} Narrate the battle at sea and the famous names on both sides.` };
+}
+
 // Weekly results of standing orders. Returns report lines. Mutates s.
 export function runFleetWeek(s, rng = Math.random) {
   const lines = [];

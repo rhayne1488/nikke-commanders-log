@@ -524,7 +524,7 @@ export const SHIPS = [
 ];
 
 export const SHIP_UPGRADES = [
-  { id: "cannons", name: "Broadside Cannons", cost: 2000000, note: "Enemy ships at sea start a fight already battered (−20% HP)." },
+  { id: "cannons", name: "Broadside Cannons", cost: 2000000, note: "Enemy ships at sea start a fight already battered (−20% HP), and your broadsides in a ship-to-ship battle hit far harder." },
   { id: "kitchen", name: "Proper Galley", cost: 500000, note: "Crew morale doesn't drop on long voyages." },
   { id: "sickbay", name: "Sick Bay", cost: 1000000, note: "Heal 3% of your HP for every day that passes." },
   { id: "logpose", name: "Log Pose", cost: 300000, note: "Navigate the Grand Line. Without one, every Grand Line voyage drifts off course and takes twice as long." },
@@ -606,6 +606,7 @@ export const TACTICS = [
   { id: "trap", label: "Set a trap", stat: "intellect", desc: "Success: they start the fight wounded. Failure: wasted effort." },
   { id: "study", label: "Study their fighting style", stat: "intellect", desc: "Success: you read their moves for 3 rounds. Failure: nothing learned." },
   { id: "taunt", label: "Taunt them into a mistake", stat: "charisma", desc: "Success: they attack wildly (−3 to hit) for 3 rounds. Failure: they get focused (+2 to hit)." },
+  { id: "broadside", label: "Ship-to-ship battle", stat: null, sea: true, desc: "Trade cannon fire before anyone boards. Sink their ship and they fight from the wreckage (−40% HP); your hull takes hits too. Bigger ships and Broadside Cannons hit harder." },
 ];
 
 // ── Difficulty (chosen at character creation). ──
@@ -694,6 +695,7 @@ export const FLEET_ORDERS = [
   { id: "raid", label: "Raid merchant ships", desc: "Weekly berries, some risk of losses, and the Navy notices." },
   { id: "intel", label: "Gather intelligence", desc: "Rumors of Devil Fruits and news each week." },
   { id: "recruit", label: "Recruit new members", desc: "The unit grows each week." },
+  { id: "war", label: "Called to war", desc: "Sails with you into a war's fleet battles; no weekly work." },
   // Underworld organizations only: they have the contacts pirate crews don't.
   { id: "smuggle", org: true, label: "Underground trade", desc: "Black-market deals: more berries than raiding, and the Marines rarely notice." },
   { id: "broker", org: true, label: "Information brokers", desc: "Each week: where some of the world's most wanted are hiding." },

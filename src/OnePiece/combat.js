@@ -4,7 +4,7 @@ import { FRUIT_TECHNIQUES, RACE_TECHNIQUES, SPECIAL_TECHNIQUES, STYLE_SUPPORT, S
 import { TACTICS } from "./data/world.js";
 import { FRUIT_PASSIVES } from "./data/fruitPassives.js";
 import { CANON_FRUITS, FACTIONS, LOOT } from "./data/world.js";
-import { FRUIT_BOOK, HAKI_KEYS, fruitId, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
+import { FRUIT_BOOK, HAKI_KEYS, shipGuns, fruitId, addHakiXp, isAway, awardVictory, claimIsland, claimSeats, emperorGuard, clamp, difficultyOf, findCharacter, gainXp, gearBonus, isWorldGov, itemDef, powerOf, statMod } from "./state.js";
 
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const oppMaxHp = (power) => Math.round(40 + power * 2.5); // keeps pace with player HP (100 + 10/level)
@@ -199,6 +199,25 @@ export function alliesHere(state, foes = []) {
     .map((n) => ({ name: n, power: findCharacter(n, state.era)?.power ?? 30, ally: true }));
 }
 
+// Sea monsters have no ship to shoot at.
+export const hasShip = (name) => !["Sea King", "Kraken"].includes(name);
+// Ship to ship: three volleys before anyone boards. Your hull damage is real; sinking them leaves the foe
+// fighting from the wreckage. Mutates s and c.
+function shipBattle(s, c, pw, rng) {
+  const theirMax = 40 + pw * 2, theirGuns = 4 + pw / 4, guns = shipGuns(s);
+  let theirs = theirMax, taken = 0;
+  for (let v = 0; v < 3 && theirs > 0 && s.ship.hull > 0; v++) {
+    theirs -= Math.round(guns * (0.75 + rng() * 0.5));
+    const hit = Math.min(s.ship.hull, Math.round(theirGuns * (0.75 + rng() * 0.5)));
+    s.ship.hull -= hit; taken += hit;
+  }
+  c.sunk = theirs <= 0;
+  if (c.sunk) { c.oppHp = Math.round(c.oppHp * 0.6); c.log.push(`Broadsides: you SINK their ship! ${c.opponent} fights on from the wreckage (−40% HP). Your hull took ${taken}.`); }
+  else { const d = Math.round(c.oppHp * 0.2 * (1 - theirs / theirMax)); c.oppHp -= d; c.log.push(`Broadsides: their ship is holed (${Math.round((100 * theirs) / theirMax)}% left) and they board you (−${d} HP). Your hull took ${taken}.`); }
+  if (s.ship.hull === 0) c.log.push("Your ship is crippled: get it repaired at a port.");
+  c.tactic = `Ship-to-ship battle: ${c.sunk ? "I sank their ship" : "their ship stayed afloat"}, and my ship took ${taken} hull damage (already applied: use ship_damage 0)`;
+}
+
 export function startCombat(state, { name, power, others = [], duels = {}, atSea = false }, tacticId = "headon", rng = Math.random) {
   const s = structuredClone(state);
   const pw = clamp(Math.round(Number(power) || 20), 1, 100);
@@ -218,7 +237,7 @@ export function startCombat(state, { name, power, others = [], duels = {}, atSea
   edge(/ no Mi\b/.test(foeAbilities) && Object.values(LOOT).some((x) => x.id === pl.gear?.weapon && x.cuffs), "taken", 0.75, `Your seastone weapon saps ${name}'s Devil Fruit power (they hit 25% softer).`);
   edge(atSea && pl.fruit && !swimmer, "taken", 1.15, "At sea, one fall overboard means drowning for a Devil Fruit user: you fight warily (+15% damage taken).");
   edge(atSea && swimmer, "dealt", 1.2, "At sea you're in your element (+20% damage).");
-  if (atSea && s.ship.upgrades.includes("cannons") && !["Sea King", "Kraken"].includes(name)) {
+  if (atSea && s.ship.upgrades.includes("cannons") && hasShip(name) && tacticId !== "broadside") {
     c.oppHp = Math.round(c.oppHp * 0.8);
     c.log.push("Your broadside cannons batter their ship before you board (−20% of their HP).");
   }
@@ -255,7 +274,8 @@ export function startCombat(state, { name, power, others = [], duels = {}, atSea
   // Arc villains get back up: 2 phases, 3 for the truly strong.
   if (s.arc && name === s.arc.villain && !s.arc.beaten) { c.phase = 1; c.phases = pw >= 60 ? 3 : 2; c.log.push(`This is the arc's climax — ${name} won't go down easily.`); }
   else if (s.seats.emperor.includes(name)) { c.phase = 1; c.phases = 3; c.log.push(`${name} is an Emperor of the Sea — they'll get back up again and again.`); }
-  const t = TACTICS.find((x) => x.id === tacticId && (!x.needsCrew || s.crew.length)) || TACTICS[0];
+  const t = TACTICS.find((x) => x.id === tacticId && (!x.needsCrew || s.crew.length) && (!x.sea || (atSea && hasShip(name)))) || TACTICS[0];
+  if (t.id === "broadside") shipBattle(s, c, pw, rng);
   if (t.stat) {
     const roll = d20(rng) + statMod(pl.stats[t.stat]) + Math.floor(pl.level / 2);
     const dc = 10 + Math.floor(pw / 8);

@@ -2466,3 +2466,40 @@ test("the Government keeps its secrets out of the newspaper", () => {
   assert.equal(s.deeds.find((d) => d.text.includes("Imu")).notoriety, 1, "a rumor at most");
   assert.equal(s.deeds.find((d) => d.text.includes("Marine")).notoriety, 2, "ordinary deeds still make the paper");
 });
+
+test("ship-to-ship battles damage both hulls and can sink the enemy ship", async () => {
+  const { startCombat } = await import("./combat.js");
+  let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  s.ship = { ...s.ship, type: "brig", hull: 260, maxHull: 260, upgrades: ["cannons"] };
+  const hi = () => 0.99;
+  const won = startCombat(s, { name: "Marine Captain", power: 30, atSea: true }, "broadside", hi);
+  assert.ok(won.combat.sunk, won.combat.log.join(" | "));
+  assert.ok(won.ship.hull < 260, "their guns hit back");
+  assert.equal(won.combat.oppHp, Math.round(won.combat.oppMaxHp * 0.6));
+  const row = { ...s, ship: { ...s.ship, type: "rowboat", hull: 40, maxHull: 40, upgrades: [] } };
+  const lost = startCombat(row, { name: "Marine Captain", power: 60, atSea: true }, "broadside", hi);
+  assert.ok(!lost.combat.sunk && lost.ship.hull === 0, "a rowboat can't outgun a warship");
+  // No ship to shoot at a Sea King, and none on land: the plan falls back to head-on.
+  assert.equal(startCombat(s, { name: "Sea King", power: 30, atSea: true }, "broadside", hi).ship.hull, 260);
+  assert.equal(startCombat(s, { name: "Marine Captain", power: 30 }, "broadside", hi).ship.hull, 260);
+});
+
+test("declaring war calls the whole fleet; fleet battles sink Marine ships and cost men", async () => {
+  const { declareWar, fleetBattle, canDeclareWar, marineHQ } = await import("./state.js");
+  let s = migrate(newGame({ ...randomCharacter(), name: "Cap" }));
+  s.allegiance.faction = "independent";
+  assert.equal(canDeclareWar(s), false, "no fleet, no war");
+  s.fleet = [{ id: "a", name: "Alpha Pirates", from: "X", leader: "X", size: 50, power: 40, order: "raid" }, { id: "b", name: "Beta Pirates", from: "Y", leader: "Y", size: 1, power: 20, order: "standby" }];
+  const { state: w } = declareWar(s);
+  assert.ok(w.fleet.every((u) => u.order === "war"));
+  assert.equal(w.bigEvent.location, marineHQ(w));
+  assert.equal(w.bigEvent.marineShips, 10 + 2 * 3); // 50 men sail 2 ships, 1 man still 1
+  assert.throws(() => declareWar(w), /can't/, "once a game");
+  assert.throws(() => fleetBattle(w), /no war/, "not before it begins");
+  const at = { ...w, location: w.bigEvent.location, bigEvent: { ...w.bigEvent, phase: "active" } };
+  const { state: b, summary } = fleetBattle(at, () => 0.99);
+  assert.ok(b.bigEvent.marineShips < 16 && b.ship.hull < at.ship.hull, summary);
+  assert.ok(b.fleet.find((u) => u.id === "a").size < 50);
+  assert.ok(!b.fleet.some((u) => u.id === "b"), "a tiny unit is wiped out");
+  assert.throws(() => fleetBattle(b), /already fought today/);
+});
