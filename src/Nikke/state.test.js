@@ -62,6 +62,22 @@ test("combat runs to an end and reports back", () => {
   assert.match(r.text, /VICTORY/);
 });
 
+test("combat: the enemy shows its next move, and answering it right pays", () => {
+  const base = startCombat(fresh(), { name: "Rapture", power: 40 }, () => 0.5);
+  assert.ok(base.combat.intent.kind && base.combat.intent.target);
+  const as = (kind, extra = {}) => ({ ...base, combat: { ...base.combat, ...extra, intent: { ...base.combat.intent, kind } } });
+  const hp = (s) => s.squad.reduce((a, m) => a + m.hp, 0);
+  // A charge hurts far less behind cover.
+  assert.ok(hp(combatRound(as("charge"), "cover", () => 0.5)) > hp(combatRound(as("charge"), "fire", () => 0.5)));
+  // An exposed core always takes the hit, even on a bad roll.
+  assert.ok(combatRound(as("exposed"), "core", () => 0).combat.hp < combatRound(as("volley"), "core", () => 0).combat.hp);
+  // A shield blunts gunfire; a Burst goes through it and names who fired.
+  assert.ok(combatRound(as("shield"), "fire", () => 0.5).combat.hp > combatRound(as("volley"), "fire", () => 0.5).combat.hp);
+  assert.ok(combatRound(as("shield", { gauge: 100 }), "burst", () => 0.5).combat.burst.length > 0);
+  // A sweep hits the whole squad.
+  assert.ok(combatRound(as("sweep"), "fire", () => 0.5).squad.filter((m) => m.deployed).every((m) => m.hp < 100));
+});
+
 test("migrate rejects non-saves and fills gaps", () => {
   assert.throws(() => migrate({}));
   assert.deepEqual(migrate({ player: { name: "A" } }).squad.map((m) => m.name), ["Rapi", "Anis", "Neon"]);

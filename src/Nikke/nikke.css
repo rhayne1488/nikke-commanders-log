@@ -245,3 +245,21 @@
   .nk-panel { overflow: visible; }
   .nk-storylog { max-height: 60vh; }
 }
+
+/* Enemy intent: what it does next round, and how to answer. */
+.nk-intent { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; padding: 6px 10px; border-left: 4px solid var(--nk-muted); background: #ffffff0a; }
+.nk-intent small { color: var(--nk-muted); }
+.nk-intent-charge, .nk-intent-sweep { border-color: var(--nk-hot); }
+.nk-intent-charge b, .nk-intent-sweep b { color: var(--nk-hot); }
+.nk-intent-exposed { border-color: #80ed99; }
+.nk-intent-exposed b { color: #80ed99; }
+.nk-intent-shield { border-color: var(--nk-cyan); }
+.nk-intent-shield b { color: var(--nk-cyan); }
+
+/* Burst cut-ins: each bursting Nikke's skill art slides in, holds, then fades. */
+.nk-cutins { position: absolute; inset: 0; z-index: 6; pointer-events: none; display: flex; justify-content: center; align-items: center; gap: 4px; overflow: hidden; }
+.nk-cutin { margin: 0; position: relative; flex: 0 1 30%; max-height: 90%; opacity: 0; animation: nk-cutin 2.2s ease-out both; }
+.nk-cutin img { display: block; width: 100%; max-height: 360px; object-fit: contain; filter: drop-shadow(0 0 14px var(--nk-hot)); }
+.nk-cutin figcaption { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-weight: 900; font-style: italic; color: #fff; text-shadow: 0 0 8px #000, 0 0 3px #000; }
+.nk-cutin figcaption small { display: block; color: var(--nk-accent); letter-spacing: 0.2em; }
+@keyframes nk-cutin { 0% { opacity: 0; transform: translateX(60px) skewX(-8deg); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateX(-30px); } }

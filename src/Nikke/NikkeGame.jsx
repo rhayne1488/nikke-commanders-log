@@ -8,7 +8,7 @@ import {
   BACKGROUNDS, DIFFICULTIES, ELEMENT_COLOR, FACTIONS, FORM_STEP, HUMANS, LOCATIONS, NAMED_RAPTURES, NIKKES, NPC_NIKKES, RANKS, RAPTURE_CLASSES, SHOP, SQUADS, STAT_HELP, STAT_KEYS, YOUTHFUL,
 } from "./data/world.js";
 import { rawReplyOf, runTurn, sideChat } from "./engine.js";
-import { MOVES, avgPower, combatRound, endCombat, fullBurstReady, startCombat } from "./combat.js";
+import { INTENTS, MOVES, avgPower, combatRound, endCombat, fullBurstReady, startCombat } from "./combat.js";
 import {
   CHEATS, OP_STAGES, activeSlotId, applyResult, attemptRecruit, bondLevel, buyItem, canShop, cheat, closeness, controlOf, deleteSlot, findPerson, intimateActions, formOf, importSave, nextFormAt, listSlots, loadSlot,
   localsAt, memoryWipe, missionOf, newGame, ntrIntervene, ntrSetRival, ntrSetTarget, ntrStage, ntrTargets, rankOf, recruitChance, recruitWait, rollStats, setNtr, spendPoint, statMod, threatOf, toggleDeploy, travel, applyItem, acceptMission, commandStrength, KM, placeOf, modesFor, fieldThreat, SEA, writeSlot, xpToNext, WIPE_COST,
@@ -150,6 +150,19 @@ function BattlePose({ m, pose }) {
   if (url === undefined) return <span className="nk-pose" aria-hidden="true" />;
   if (!url || broken) return <Face name={m.name} page={f?.page} size={64} />;
   return <img {...zoomProps(url, m.name)} className={`nk-pose nk-zoomable${m.hp <= 0 ? " nk-down" : ""}`} src={url} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} />;
+}
+
+// A Nikke's Burst skill cut-in from the wiki, else her full-body art.
+function BurstCutin({ m, delay }) {
+  const f = formOf(m);
+  const key = wikiFileKey(f?.page || m.name);
+  const url = useWikiFile([`${key}_Skill_Burst_Cutscene.png`, `${key}_FB.png`]);
+  return (
+    <figure className="nk-cutin" style={{ animationDelay: `${delay}ms` }}>
+      {url && <img src={url} alt="" referrerPolicy="no-referrer" />}
+      <figcaption>{f?.display || m.name}<small>Burst {f?.burst}</small></figcaption>
+    </figure>
+  );
 }
 
 function Bar({ value, max = 100, color, label }) {
@@ -541,10 +554,12 @@ function CombatPanel({ state, setState, onFinish }) {
   const team = state.squad.filter((m) => m.deployed);
   const logRef = useRef(null);
   const [pose, setPose] = useState("cover_idle");
+  const [cutRound, setCutRound] = useState(-1); // cut-ins play on the click that fired them, not when a save loads
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [c.log.length]);
   const go = (id) => {
     setPose(id === "cover" || id === "retreat" ? "cover_idle" : "aim_idle_combat");
     const s = combatRound(state, id);
+    setCutRound(s.combat.round);
     const last = s.combat.log.at(-1) || "";
     sfx(/FULL BURST|goes down/.test(last) ? "crit" : /hits [A-Z]/.test(last) ? "hurt" : "hit");
     setState(s);
@@ -557,6 +572,19 @@ function CombatPanel({ state, setState, onFinish }) {
       </div>
       {c.others && <p className="nk-muted"><small>With: {c.others}</small></p>}
       <div key={c.hp} className={`nk-enemybar${c.round ? " nk-hit" : ""}`}><Bar value={c.hp} color="#ff3b5c" label={`${c.enemy} HP`} /></div>
+      {!c.over && c.intent && (
+        <p className={`nk-intent nk-intent-${c.intent.kind}`} aria-live="polite">
+          <b>Next: {INTENTS[c.intent.kind].label}{c.intent.kind === "volley" || c.intent.kind === "charge" ? ` → ${c.intent.target}` : ""}</b>
+          <small>{INTENTS[c.intent.kind].hint}</small>
+        </p>
+      )}
+      {cutRound === c.round && c.burst?.length > 0 && (
+        <div key={c.round} className="nk-cutins" aria-hidden="true">
+          {c.burst.map((n, i) => { const m = state.squad.find((x) => x.name === n); return m && <BurstCutin key={n} m={m} delay={i * 350} />; })}
+        </div>
+      )}
+      {/* Fetch every cut-in at the start of the fight so a Burst shows its art at once. */}
+      <div hidden>{team.map((m) => <BurstCutin key={m.name} m={m} delay={0} />)}</div>
       {c.fullBurst === 3 && <div key={c.round} className="nk-fullburst" aria-hidden="true">FULL BURST</div>}
       <div className={`nk-row${c.gauge >= 100 ? " nk-gauge-full" : ""}`}><small>Burst gauge</small><Bar value={c.gauge} color="#ffd166" label="Burst gauge" />{c.fullBurst > 0 && <b className="nk-good">FULL BURST ×{c.fullBurst}</b>}</div>
       <p className="nk-muted"><small>Squad power {Math.round(avgPower(team))} avg · {fullBurstReady(state) ? "Burst chain I→II→III ready" : "Missing a Burst stage: no Full Burst"}</small></p>

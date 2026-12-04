@@ -11,6 +11,26 @@ export const MOVES = [
   { id: "retreat", name: "Retreat", desc: "Tactics check to break off and get out." },
 ];
 
+// What the enemy will do next round, shown before you pick an order. Each has an answer.
+export const INTENTS = {
+  volley: { label: "Taking aim", hint: "A normal attack on one Nikke." },
+  charge: { label: "Charging a heavy shot", hint: "Double damage to one Nikke — Take Cover." },
+  sweep: { label: "Winding up a sweep", hint: "Hits the whole squad — Take Cover." },
+  exposed: { label: "Core exposed", hint: "Target the Core can't miss and hits harder; it barely fights back." },
+  shield: { label: "Raising a shield", hint: "Gunfire barely scratches it. Burst breaks through; Take Cover to regroup and charge the gauge." },
+};
+const INTENT_WEIGHTS = [["volley", 35], ["charge", 20], ["sweep", 15], ["exposed", 15], ["shield", 15]];
+function pickIntent(s, rng) {
+  const team = deployed(s);
+  let r = rng() * 100;
+  const kind = INTENT_WEIGHTS.find(([, w]) => (r -= w) < 0)?.[0] || "volley";
+  // Defenders draw fire.
+  const target = team.find((m) => formOf(m)?.cls === "Defender" && rng() < 0.5) || team[Math.floor(rng() * team.length)];
+  s.combat.intent = { kind, target: target?.name || "" };
+}
+// Who fires on a Burst: the first deployed Nikke of each stage, in chain order.
+export const bursters = (s) => ["I", "II", "III"].map((b) => deployed(s).find((m) => formOf(m)?.burst === b)).filter(Boolean);
+
 const d20 = (rng) => 1 + Math.floor(rng() * 20);
 const deployed = (s) => s.squad.filter((m) => m.deployed && m.hp > 0);
 export const avgPower = (team) => (team.length ? team.reduce((a, m) => a + m.power, 0) / team.length : 0);
@@ -28,6 +48,7 @@ export function startCombat(state, { name, power, element, others = [] }, rng = 
     hp: 100, gauge: 0, fullBurst: 0, round: 0, log: [`${name} engages! (power ${Math.round(p?.power ?? power ?? 20)})`], over: "",
   };
   delete s.pendingFight;
+  pickIntent(s, rng);
   if (!deployed(s).length) s.combat.log.push("No Nikke is fit to fight — retreat or be torn apart.");
   return s;
 }
@@ -50,17 +71,30 @@ export function combatRound(state, move, rng = Math.random) {
 
   // Our volley.
   let mult = move === "cover" ? 0.5 : move === "retreat" ? 0 : 1;
+  const intent = c.intent || { kind: "volley", target: "" }; // fights saved before intents
+  c.burst = [];
   if (move === "core") {
-    const roll = d20(rng) + statMod(st.tactics);
-    mult = roll >= 12 ? 1.8 : 0.6;
-    log.push(roll >= 12 ? `Core spotted (${roll})! The squad pours fire into it.` : `Missed the core (${roll}); shots spark off armor.`);
+    if (intent.kind === "exposed") { mult = 2.2; log.push("The core is wide open — the squad pours fire into it!"); }
+    else {
+      const roll = d20(rng) + statMod(st.tactics);
+      mult = roll >= 12 ? 1.8 : 0.6;
+      log.push(roll >= 12 ? `Core spotted (${roll})! The squad pours fire into it.` : `Missed the core (${roll}); shots spark off armor.`);
+    }
   }
+  let burstFired = false;
   if (move === "burst") {
     if (c.gauge < 100) log.push("The Burst gauge isn't full yet.");
-    else if (fullBurstReady(s)) { c.fullBurst = 3; c.gauge = 0; log.push("Burst I → II → III — FULL BURST!"); }
-    else { mult = 1.6; c.gauge = 0; log.push("A Burst fires, but the chain breaks: the squad lacks a Burst stage, so no Full Burst."); }
+    else {
+      burstFired = true;
+      c.burst = bursters(s).map((m) => m.name);
+      c.gauge = 0;
+      const chain = bursters(s).map((m) => `${formOf(m).display} (Burst ${formOf(m).burst})`).join(" → ");
+      if (fullBurstReady(s)) { c.fullBurst = 3; log.push(`${chain} — FULL BURST!`); }
+      else { mult = 1.6; log.push(`${chain || "The squad"} bursts, but the chain breaks: no Full Burst without Burst I, II and III.`); }
+    }
   }
   if (c.fullBurst > 0) { mult *= 2.5; c.fullBurst -= 1; }
+  if (intent.kind === "shield" && !burstFired && mult > 0) { mult *= 0.3; log.push("Its shield soaks up most of the fire."); }
   const accuracy = 1 + statMod(st.command) * 0.05;
   let dealt = 0;
   for (const m of team) {
@@ -73,7 +107,7 @@ export function combatRound(state, move, rng = Math.random) {
   if (team.length) {
     c.hp = clamp(c.hp - Math.round(dealt), 0, 100);
     if (mult > 0) log.push(`The squad hits for ${Math.round(dealt)}.`);
-    c.gauge = clamp(c.gauge + (move === "cover" ? 10 : 25), 0, 100);
+    c.gauge = clamp(c.gauge + (move === "cover" && intent.kind !== "shield" ? 10 : 25), 0, 100);
   }
   // Supporters patch the most damaged squadmate.
   if (team.some((m) => formOf(m)?.cls === "Supporter")) {
@@ -82,20 +116,26 @@ export function combatRound(state, move, rng = Math.random) {
   }
   if (c.hp <= 0) { c.over = "won"; log.push(`${c.enemy} goes down!`); return finish(s, log); }
 
-  // Their attack: Defenders draw fire.
-  const target = team.find((m) => formOf(m)?.cls === "Defender" && rng() < 0.5) || team[Math.floor(rng() * team.length)];
+  // Their attack, as announced.
+  const alive = deployed(s);
+  const target = alive.find((m) => m.name === intent.target) || alive[Math.floor(rng() * alive.length)];
   const raw = c.power * (0.5 + rng() * 0.6) / Math.max(10, avgPower(team)) * 10 * gapFactor(Math.max(0, gap)) * difficultyOf(s).dmg;
-  const taken = Math.round(raw * (move === "cover" ? 0.4 : 1) * (target && formOf(target)?.cls === "Defender" ? 0.7 : 1));
-  if (target) {
-    target.hp = clamp(target.hp - taken, 0, 100);
-    log.push(`${c.enemy} hits ${target.name} for ${taken}${target.hp === 0 ? ` — ${target.name} is down!` : ""}.`);
+  const power = { volley: 1, charge: 2, sweep: 0.45, exposed: 0.4, shield: 0.5 }[intent.kind] ?? 1;
+  const cover = move === "cover" ? (intent.kind === "charge" ? 0.25 : 0.4) : 1;
+  const hit = intent.kind === "sweep" ? alive : target ? [target] : [];
+  if (intent.kind === "charge" && target) log.push(move === "cover" ? "The squad ducks the heavy shot!" : `The heavy shot lands on ${target.name}!`);
+  for (const m of hit) {
+    const taken = Math.round(raw * power * cover * (formOf(m)?.cls === "Defender" ? 0.7 : 1));
+    m.hp = clamp(m.hp - taken, 0, 100);
+    log.push(`${c.enemy} hits ${m.name} for ${taken}${m.hp === 0 ? ` — ${m.name} is down!` : ""}.`);
     // Strong Raptures carry Corruption.
-    if (c.power >= 50 && target.name !== "Rapunzel" && !target.immune && rng() < 0.25) {
+    if (c.power >= 50 && m.name !== "Rapunzel" && !m.immune && rng() < 0.25 / hit.length) {
       const add = 10 + Math.floor(rng() * 16);
-      target.corruption = clamp(target.corruption + add, 0, 100);
-      log.push(`A tentacle pierces ${target.name}: Corruption +${add}.`);
+      m.corruption = clamp(m.corruption + add, 0, 100);
+      log.push(`A tentacle pierces ${m.name}: Corruption +${add}.`);
     }
-  } else {
+  }
+  if (!alive.length) {
     const hurt = Math.max(1, Math.round(raw / 4));
     s.player.hp = clamp(s.player.hp - hurt, 0, s.player.maxHp);
     log.push(`With no Nikke standing, the blast reaches you: −${hurt} HP.`);
@@ -103,6 +143,7 @@ export function combatRound(state, move, rng = Math.random) {
   if (s.player.hp <= 0) { c.over = "lost"; log.push("You fall."); }
   else if (!deployed(s).length && move !== "retreat" && c.round > 1) log.push("Every deployed Nikke is down. Retreat!");
   c.log.push(...log);
+  if (!c.over) pickIntent(s, rng);
   return c.over ? finish(s, []) : s;
 }
 
