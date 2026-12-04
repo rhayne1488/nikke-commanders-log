@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Commander's Log emblem: a gold "V for Victory" pair of wings around a red blade, on a hexagonal badge. Original art. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1030"/><stop offset="1" stop-color="#07070f"/></linearGradient>
+    <linearGradient id="hex" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241a44"/><stop offset="1" stop-color="#0d0b1c"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset="1" stop-color="#e39b00"/></linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a95"/><stop offset="0.5" stop-color="#ff2d46"/><stop offset="1" stop-color="#8c0018"/></linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="96" fill="url(#bg)"/>
+  <polygon points="256,52 433,154 433,358 256,460 79,358 79,154" fill="url(#hex)" stroke="url(#gold)" stroke-width="14" stroke-linejoin="round"/>
+  <g fill="url(#gold)">
+    <path d="M238 292 L106 170 L156 170 L238 248 Z"/>
+    <path d="M238 334 L122 232 L168 232 L238 292 Z"/>
+    <path d="M238 372 L142 296 L184 296 L238 336 Z"/>
+    <path d="M274 292 L406 170 L356 170 L274 248 Z"/>
+    <path d="M274 334 L390 232 L344 232 L274 292 Z"/>
+    <path d="M274 372 L370 296 L328 296 L274 336 Z"/>
+  </g>
+  <path d="M256 118 L284 244 L256 414 L228 244 Z" fill="url(#red)" stroke="#2a0008" stroke-width="4"/>
+  <path d="M256 92 L264 108 L282 110 L268 121 L273 139 L256 129 L239 139 L244 121 L230 110 L248 108 Z" fill="url(#gold)"/>
+</svg>

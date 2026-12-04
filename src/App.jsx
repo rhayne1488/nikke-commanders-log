@@ -5,7 +5,7 @@ import UI from "./Game/GameUI/main.jsx";
 
 // Lazy so OpenLayers is only fetched when the editor is actually opened.
 const MapEditor = lazy(() => import("./Editor/MapEditor.jsx"));
-const OnePieceGame = lazy(() => import("./OnePiece/OnePieceGame.jsx"));
+const NikkeGame = lazy(() => import("./Nikke/NikkeGame.jsx"));
 import StartupScreen from "./runtime/StartupScreen.jsx";
 import ErrorBoundary from "./runtime/ErrorBoundary.jsx";
 import AppUpdateBanner from "./runtime/AppUpdateBanner.jsx";
@@ -193,7 +193,7 @@ function GameApp() {
 
 // Standalone modes are isolated behind URL flags so the real game is untouched:
 //   ?editor=1  -> the OpenLayers map editor (author custom maps)
-//   ?classic=1 -> the original Open Historia map game (default is the One Piece RPG)
+//   ?classic=1 -> the original Open Historia map game (default is the NIKKE RPG)
 // Flags are read once at render time, so hook order stays consistent.
 function App() {
   const params =
@@ -211,8 +211,8 @@ function App() {
     return (
       <ErrorBoundary>
         <AppUpdateBanner />
-        <Suspense fallback={<div style={{ position: "fixed", inset: 0, background: "#07192e" }} />}>
-          <OnePieceGame />
+        <Suspense fallback={<div style={{ position: "fixed", inset: 0, background: "#0b0f17" }} />}>
+          <NikkeGame />
         </Suspense>
       </ErrorBoundary>
     );

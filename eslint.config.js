@@ -21,8 +21,8 @@ export default defineConfig([
     },
   },
   {
-    // The One Piece game is plain JS/JSX; tests run in Node.
-    files: ['src/OnePiece/**/*.{js,jsx}'],
+    // The NIKKE game is plain JS/JSX; tests run in Node.
+    files: ['src/Nikke/**/*.{js,jsx}'],
     extends: [js.configs.recommended, reactHooks.configs.flat.recommended],
     languageOptions: {
       ecmaVersion: 'latest',

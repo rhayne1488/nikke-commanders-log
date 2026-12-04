@@ -15,7 +15,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "preview:web": "vite preview --outDir dist-web",
-    "test": "node --test \"server/**/*.test.js\" \"src/OnePiece/*.test.js\"",
+    "test": "node --test \"server/**/*.test.js\" \"src/Nikke/*.test.js\"",
     "electron": "electron .",
     "dist:win": "npm run build && electron-builder --win"
   },
@@ -72,8 +72,8 @@
   },
   "main": "electron/main.cjs",
   "build": {
-    "appId": "io.github.arkniem.openhistoria",
-    "productName": "Open Historia",
+    "appId": "local.nikke.commanderslog",
+    "productName": "NIKKE Commanders Log",
     "files": [
       "dist/**",
       "server/**",
@@ -109,7 +109,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Open Historia"
+      "shortcutName": "NIKKE Commander's Log"
     }
   }
 }

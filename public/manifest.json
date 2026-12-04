@@ -1,13 +1,13 @@
 {
-  "name": "One Piece: Grand Line Saga",
-  "short_name": "Grand Line",
-  "description": "AI-narrated One Piece open-world RPG (non-commercial fan project).",
+  "name": "NIKKE: Commander's Log",
+  "short_name": "NIKKE Log",
+  "description": "AI-narrated Goddess of Victory: NIKKE RPG (private fan project).",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#1a0f08",
   "theme_color": "#1a0f08",
   "icons": [
-    { "src": "op-icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "op-icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "nk-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "nk-icon-512.png", "sizes": "512x512", "type": "image/png" }
   ]
 }

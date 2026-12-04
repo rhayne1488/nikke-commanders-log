@@ -111,7 +111,7 @@ const createMainWindow = () => {
     autoHideMenuBar: true,
     backgroundColor: "#07192e",
     show: false,
-    title: "One Piece: Grand Line Saga",
+    title: "NIKKE: Commander's Log",
     icon: path.join(APP_ROOT, "build", "icon.png"),
   });
   // Links to GitHub/Discord open in the real browser rather than replacing the

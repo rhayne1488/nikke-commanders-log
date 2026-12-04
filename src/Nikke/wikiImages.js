@@ -1,15 +1,40 @@
-// Character and island pictures are looked up on the One Piece Wiki when they're shown and loaded
+// Character and island pictures are looked up on the Nikke wiki when they're shown and loaded
 // straight from the wiki's image host. Nothing is downloaded into this repo. Lookups are batched
 // (50 titles per request) and remembered in localStorage.
 import { useEffect, useState } from "react";
 
-const API = "https://onepiece.fandom.com/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&pithumbsize=400&titles=";
-const KEY = "op_wiki_img_v1";
+const API = "https://nikke-goddess-of-victory-international.fandom.com/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&pithumbsize=400&titles=";
+const KEY = "nikke_wiki_img_v1";
+
+// Battle poses are wiki files named "<Name>_cover_idle.png", "<Name>_aim_idle_combat.png" and full body
+// "<Name>_FB.png"; a form's name drops the colon ("Rapi: Red Hood" -> "Rapi_Red_Hood").
+export const wikiFileKey = (page) => page.replace(/:/g, "").replaceAll(" ", "_");
+const FILE_API = "https://nikke-goddess-of-victory-international.fandom.com/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=url&iiurlwidth=260&titles=";
+const files = {}; // "a|b" -> url of the first that exists ("" if none)
+const norm = (f) => `File:${f.replaceAll("_", " ")}`;
+// The URL of the first of these wiki files that exists, or "" if none; undefined while looking.
+export function useWikiFile(candidates) {
+  const id = candidates.join("|");
+  const [url, setUrl] = useState(() => files[id] ?? cache[`F:${id}`]);
+  useEffect(() => {
+    if (url !== undefined) return undefined;
+    let live = true;
+    fetch(FILE_API + encodeURIComponent(candidates.map(norm).join("|")))
+      .then((r) => r.json())
+      .then((d) => {
+        const found = Object.fromEntries(Object.values(d.query?.pages || {}).filter((pg) => pg.imageinfo).map((pg) => [pg.title, pg.imageinfo[0].thumburl || pg.imageinfo[0].url]));
+        files[id] = candidates.map((f) => found[norm(f)]).find(Boolean) || "";
+        cache[`F:${id}`] = files[id]; save();
+        if (live) setUrl(files[id]);
+      })
+      .catch(() => { if (live) setUrl(""); }); // offline: fall back to the portrait
+    return () => { live = false; };
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return url;
+}
 
 // Our names that differ from the wiki's page titles.
-const WIKI_TITLE = {
-  "Dr. Vegapunk (Stella)": "Vegapunk", "Saint Shamrock": "Figarland Shamrock", "Saint Manmayer Gunko": "Manmayer Gunko", "Saint Manmayer Gurou": "Manmayer Gurou", "Saint Shepherd Sommers": "Shepherd Sommers", "Saint Rimoshifu Killingham": "Rimoshifu Killingham", "Saint Satchels Maffey": "Satchels Maffey", "Saint Mjosgard": "Donquixote Mjosgard", "Alabasta Kingdom": "Arabasta Kingdom", "New Marine HQ": "Marine Headquarters",
-};
+const WIKI_TITLE = {};
 export const wikiTitle = (name) => WIKI_TITLE[name] || name;
 
 let cache = {};

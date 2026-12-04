@@ -1,18 +1,17 @@
 // Sound. Effects are made on the fly with Web Audio (no files). Music comes from audio files the player picks
-// for each situation, kept in this browser's IndexedDB: the game ships no songs, because One Piece's
-// soundtrack is copyrighted and the site is public.
+// for each situation, kept in this browser's IndexedDB: the game ships no songs, because the NIKKE soundtrack is copyrighted.
 
 // Each situation holds several songs, played in turn. Suggestions are the series' songs that fit the mood.
 export const MUSIC_SLOTS = [
-  { id: "menu", label: "Title & menus", suggest: ["We Are!", "Believe", "Hikari e", "We Go!"] },
-  { id: "explore", label: "Exploring & sailing", suggest: ["Binks' Sake", "Kokoro no Chizu", "Share the World", "Wake up!"] },
-  { id: "battle", label: "Fights", suggest: ["The Very, Very, Very Strongest", "Fight Together", "Hope", "Jungle P"] },
-  { id: "boss", label: "Boss & Emperor fights", suggest: ["Overtaken", "Drums of Liberation", "Over the Top", "Us!"] },
-  { id: "event", label: "Wars & world events", suggest: ["Overtaken", "One Day", "Hard Knock Days"] },
-  { id: "sad", label: "Someone is dying", suggest: ["Memories", "Binks' Sake (Brook's slow version)"] },
+  { id: "menu", label: "Title & menus", suggest: ["Goddess of Victory: NIKKE main theme"] },
+  { id: "explore", label: "Outpost & exploring", suggest: ["Outpost BGM", "Ark city BGM"] },
+  { id: "battle", label: "Fights", suggest: ["Surface combat BGM"] },
+  { id: "boss", label: "Tyrant & Heretic fights", suggest: ["Boss battle BGM"] },
+  { id: "event", label: "Operations", suggest: ["Chapter climax BGM"] },
+  { id: "sad", label: "Corruption & loss", suggest: ["Sad story BGM"] },
 ];
 
-const KEY = "onepiece_sound";
+const KEY = "nikke_sound";
 export function soundSettings() {
   try { return { music: 0.5, sfx: 0.6, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { music: 0.5, sfx: 0.6 }; }
 }
@@ -23,7 +22,7 @@ export function saveSoundSettings(s) {
 
 // ── Music files (IndexedDB: localStorage is too small for audio) ──
 const open = () => new Promise((res, rej) => {
-  const r = indexedDB.open("onepiece_music", 1);
+  const r = indexedDB.open("nikke_music", 1);
   r.onupgradeneeded = () => r.result.createObjectStore("tracks");
   r.onsuccess = () => res(r.result);
   r.onerror = () => rej(r.error);
@@ -42,9 +41,9 @@ const loadTracks = async (id) => [].concat((await run("readonly", (st) => st.get
 export const addTracks = async (id, files) => { const list = [...(await loadTracks(id)), ...files]; await run("readwrite", (st) => st.put(list, id)); };
 export const removeTrack = async (id, i) => { const list = (await loadTracks(id)).filter((_, k) => k !== i); await run("readwrite", (st) => (list.length ? st.put(list, id) : st.delete(id))); };
 // ── Music packs: every situation's songs in one file, to move them to another device or app.
-// Layout: "OPMUSIC1", a 4-byte header length, a JSON header ({ slots: { id: [{ name, type, size }] } }),
+// Layout: "NKMUSIC1", a 4-byte header length, a JSON header ({ slots: { id: [{ name, type, size }] } }),
 // then each song's bytes in header order. Songs are copied as they are (no base64), so big packs stay fast.
-const MAGIC = "OPMUSIC1";
+const MAGIC = "NKMUSIC1";
 export async function exportMusic() {
   const slots = {}, parts = [];
   for (const m of MUSIC_SLOTS) {
