@@ -804,3 +804,7 @@ export function rollEvents(state, rng = Math.random) {
   if (rng() < 0.04) hints.push("EVENT: a Heretic is sighted somewhere on the surface — rumors spread; nobody sane goes near.");
   return { state: s, hints };
 }
+
+// The source game's Commander is a man, so models default to "he" unless told every turn.
+const PRONOUNS = { male: "he/him", female: "she/her", nonbinary: "they/them" };
+export const commanderPronouns = (s) => `The Commander is ${s.player.gender === "nonbinary" ? "nonbinary" : `a ${s.player.gender === "female" ? "woman" : "man"}`}: everyone refers to the Commander as ${PRONOUNS[s.player.gender] || "they/them"}${s.player.gender === "female" ? ", never he/him or \"sir\"" : s.player.gender === "nonbinary" ? ", never he or she" : ""}.`;

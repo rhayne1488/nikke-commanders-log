@@ -4,7 +4,7 @@ import { extractJsonPayload } from "../Game/AI/gameplay.js";
 import { ALL_PEOPLE, BACKGROUNDS, BONDS, DEED_KINDS, FACTIONS, LOCATIONS, NAMED_RAPTURES, RANKS, STAT_KEYS, YOUTHFUL } from "./data/world.js";
 import { RIVALS } from "./data/rivals.js";
 import {
-  OP_STAGES, applyResult, bondLevel, controlOf, difficultyOf, findPerson, formOf, localsAt, nextFormAt, memoryOf, ntrStage, ntrTick, rankOf, rollEvents, statMod, tagsToResult, threatOf, tripDays, placeOf, xpToNext,
+  OP_STAGES, applyResult, commanderPronouns, bondLevel, controlOf, difficultyOf, findPerson, formOf, localsAt, nextFormAt, memoryOf, ntrStage, ntrTick, rankOf, rollEvents, statMod, tagsToResult, threatOf, tripDays, placeOf, xpToNext,
 } from "./state.js";
 
 const describe = (p) => p.kind === "nikke"
@@ -73,6 +73,7 @@ DIFFICULTY: ${difficultyOf(s).label} — ${difficultyOf(s).desc}
 
 THE PLAYER (a human Commander; they control ONLY this person; they give orders, carry a sidearm, but can't fight Raptures themselves):
 ${p.name}, ${p.gender}, age ${p.age} | ${p.background} — ${BACKGROUNDS[p.background] || ""} | Look: ${p.look || "unspecified"}
+${commanderPronouns(s)}
 Rank: ${rankOf(s)} (merit ${p.merit}; ranks: ${RANKS.join(" → ")}; Enikk promotes automatically — award merit, never change the rank yourself) | Allegiance: ${s.allegiance === "central" ? "Central Government" : s.allegiance === "eden" ? "defected to Eden" : "rogue — a deserter the Ark hunts"}
 Level ${p.level}/20 (XP ${p.xp}/${xpToNext(p.level)}) | HP ${p.hp}/${p.maxHp} | Credits ${p.credits.toLocaleString()} | Stats: ${STAT_KEYS.map((k) => `${k} ${p.stats[k]} (${statMod(p.stats[k]) >= 0 ? "+" : ""}${statMod(p.stats[k])})`).join(", ")}
 Items: ${p.items.join(", ") || "none"}
@@ -189,7 +190,7 @@ export async function runTurn(state, actionText, { signal, rng = Math.random } =
   }
   const message = actionText || "Begin. Describe the opening scene: my first day as Counters' new Commander at the Outpost.";
   // Weaker models drift into plain prose (no options, no dialogue) after a few turns; remind them every turn.
-  hints.push(TURN_REMINDER);
+  hints.push(commanderPronouns(pre), TURN_REMINDER);
   history.push({ role: "user", parts: [{ text: `${message}\n\n[${hints.join(" | ")}]` }] });
   const raw = await callAI(buildSystemPrompt(pre), history, { maxTokens: 5000, signal });
   const text = typeof raw === "string" ? raw : raw?.rawText || "";

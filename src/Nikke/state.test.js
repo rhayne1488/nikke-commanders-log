@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NIKKES, LOCATIONS, YOUTHFUL } from "./data/world.js";
 import { ABOUT, FORMS } from "./data/personas.js";
-import { applyItem, applyResult, attemptRecruit, cheat, tagsToResult, findPerson, ntrOwner, ntrSetRival, ntrSetTarget, ntrTargets, ntrTick, rollEvents, setNtr, formOf, intimateActions, localsAt, migrate, missionOf, modesFor, makeBoard, acceptMission, commandStrength, worldTick, newGame, passDays, travel, travelDays } from "./state.js";
+import { applyItem, commanderPronouns, applyResult, attemptRecruit, cheat, tagsToResult, findPerson, ntrOwner, ntrSetRival, ntrSetTarget, ntrTargets, ntrTick, rollEvents, setNtr, formOf, intimateActions, localsAt, migrate, missionOf, modesFor, makeBoard, acceptMission, commandStrength, worldTick, newGame, passDays, travel, travelDays } from "./state.js";
 import { combatRound, endCombat, startCombat } from "./combat.js";
 
 const fresh = () => newGame({ name: "Tester", stats: { command: 14, tactics: 14, charm: 12, grit: 12 } });
@@ -278,4 +278,11 @@ test("travel: a big world, and vehicles stop at a mission's danger zone so you w
   const inside = travel(atEdge, { x: m.x, y: m.y }, "vehicle", () => 0.99).state; // falls back to walking
   assert.equal(Math.round(Math.hypot(inside.field.x - m.x, inside.field.y - m.y)), 0);
   assert.deepEqual(modesFor(inside, "outpost").map(([x]) => x), ["foot"]); // walk out, too
+});
+
+test("the AI is told the Commander's pronouns", () => {
+  const as = (gender) => commanderPronouns(newGame({ name: "A", gender, stats: {} }));
+  assert.match(as("female"), /a woman.*she\/her, never he\/him/);
+  assert.match(as("male"), /a man.*he\/him/);
+  assert.match(as("nonbinary"), /nonbinary.*they\/them/);
 });

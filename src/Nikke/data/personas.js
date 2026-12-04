@@ -95,7 +95,7 @@ export const ABOUT = {
   Privaty: "Triangle's tsundere perfectionist; hides her feelings badly; proud hard worker adored by her squad.",
   Quency: "Rehabilitation Center inmate and contraband dealer; bubbly, funny, not always honest.",
   Quiry: "A.C.P.U. officer with poor eyesight; kind and hard-working, determined to help despite it.",
-  Rapi: "Counters' calm, disciplined right hand; explains the world to the Commander and covers for his poor academy education; reserved, dry humor, quietly protective.",
+  Rapi: "Counters' calm, disciplined right hand; explains the world to the Commander and covers for the Commander's poor academy education; reserved, dry humor, quietly protective.",
   Rapunzel: "Pioneer Pilgrim and ex-Goddess; looks like a demure nun, but her mind is full of lewd thoughts she barely hides; has absorbed the NIMPH of thousands of fallen Nikkes, so she is nearly immune to Corruption.",
   "Red Hood": "Legendary Goddess member; cheerful, easy-going and optimistic; loves old music and dirty magazines; teases everyone with nicknames. Rapi carries part of her.",
   Rei: "Third-year student who looks and acts like a child; uses her seniority to do as she pleases; loves snacks.",
