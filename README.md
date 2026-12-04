@@ -1,207 +1,61 @@
-> **▶ Play in your browser or on your phone: https://rhayne1488.github.io/one-piece-rpg/** (bring your own AI key via AI Settings; on a phone use "Add to Home Screen").
->
-> **One Piece mode (this fork).** The game now opens as *One Piece: Grand Line Saga*: create (or randomize) your own character and adventure through the One Piece world with an AI Game Master. Meet, fight and recruit 230+ named characters with their canon personalities, sail between 50+ locations on the sea chart, and browse factions and history in the Codex. The world remembers you: a deeds ledger, fame level, faction standing and per-character memory are fed to the Game Master so people react to what you did to them and their comrades. Progress autosaves to multiple slots (Load Game), and saves can be exported/imported as `.json` files. 44 canon Devil Fruits are selectable at creation. Pick a side — your own crew, an existing crew, the Marines/World Government, Cipher Pol or the Revolutionaries — and rise through the ranks (or betray them). Take requests from characters that fit their goals, build bonds (friendship, rivalry, romance, loyalty), manage crew morale and your ship, train Haki, chase the four Road Poneglyphs, and fight with dice-based combat that respects the power scale. Every island has a four-stage story arc with a villain climax; Devil Fruit rumors send you racing rival hunters; rising bounties pop a new wanted poster; loyal crewmates open up and give personal quests; and rare world events (Buster Calls, wars, Emperor clashes, the Reverie) unfold around your choices. Progression is D&D-style: roll ability scores, level 1-20 only through real achievements (fights against stronger foes, arcs, quests, events — not grinding), pick a stat on each level-up, and your Haki is capped by your level. Each faction sees you differently, and original code-drawn art marks your first arrival on each island and first meeting with famous characters. Every island has a ruler shown on the map, and events only happen where they make sense, with omens before they begin. Fighting styles, Devil Fruits and Haki unlock named techniques (Divine Departure needs a sword, Conqueror's Haki and level 14), and you plan each fight with a dice-rolled tactic: flank, ambush, trap, study or taunt. Set your AI provider/key from **AI Settings** on the title screen. Code lives in `src/OnePiece/` (data in `src/OnePiece/data/`). The original map game is still at `?classic=1`. Character and island pictures are loaded at view time from the One Piece Wiki (onepiece.fandom.com); no images are stored in this repository, and the original code-drawn art is used when a picture is unavailable. Non-commercial fan project; ONE PIECE © Eiichiro Oda / Shueisha / Toei Animation.
+<p align="center"><img src="public/nk-icon-192.png" width="128" alt="" /></p>
 
-<!-- Open Historia — portions (install, Android app, hub & preset docs) © 2026 Nicholas Krol, MIT (see src/Editor/LICENSE). -->
-<h1 align="center">Open Historia</h1>
+<h1 align="center">NIKKE: Commander's Log</h1>
 
-<div align="center">
-  <strong>An open-source, community-driven alternative to <a href="https://www.paxhistoria.co/games">Pax Historia</a>.</strong>
-</div>
+<p align="center"><b>An AI-narrated RPG set in the world of <i>Goddess of Victory: NIKKE</i>.</b><br />
+You are a new Commander of the Ark. Lead a squad of Nikkes against the Raptures, find your way through the Ark's politics, and decide what humanity's weapons mean to you.</p>
 
-<br />
+<p align="center"><b>▶ Play in your browser or on your phone: <a href="https://rhayne1488.github.io/nikke-commanders-log/">rhayne1488.github.io/nikke-commanders-log</a></b></p>
 
-<div align="center">
-  <!-- Discord -->
-  <a href="https://discord.gg/C3AVwHacZ4">
-    <img src="https://img.shields.io/badge/discord-join-5865F2.svg?style=flat-square&logo=discord&logoColor=white"
-      alt="Discord" />
-  </a>
-  <!-- Reddit -->
-  <a href="https://www.reddit.com/r/OpenHistoria">
-    <img src="https://img.shields.io/badge/reddit-r%2FOpenHistoria-FF4500.svg?style=flat-square&logo=reddit&logoColor=white"
-      alt="Reddit" />
-  </a>
-  <!-- License -->
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square"
-      alt="License: MIT" />
-  </a>
-  <!-- Status -->
-  <a href="#">
-    <img src="https://img.shields.io/badge/status-early%20development-orange.svg?style=flat-square"
-      alt="Early Development" />
-  </a>
-</div>
+## What you can do
 
-<div align="center">
-  <sub>Built with ❤︎ by <a href="https://github.com/Open-Historia/open-historia/graphs/contributors">contributors</a>.
-</div>
+- **Create your Commander.** Roll your stats (command, tactics, charm, grit), pick a background and a difficulty, then rise from Rookie Commander through the ranks with merit.
+- **Play a story the AI writes for you.** An AI Game Master narrates every turn, voices each character in her own personality, and offers 3–4 suggested actions. You can also type anything you want to do. Actions queue up until you press Send.
+- **Build a squad.** Meet and recruit Nikkes from the full roster: Counters, Triangle, Unlimited and more. Each has her real manufacturer, class, weapon, Burst stage and element. Bonds, morale and Corruption change with what you do. Nikkes grow stronger and unlock new forms (Rapi → Rapi: Red Hood).
+- **Fight the Raptures.** In turn-based squad battles, the enemy shows its next move before you order: a heavy shot, a sweep, an exposed core or a shield. Each has an answer: Take Cover, Target the Core, Burst through it, or Retreat. Chain Burst I → II → III for a Full Burst, with each Nikke's Burst cut-in art.
+- **Explore the surface.** The map covers the Ark, the Outpost and the surface wasteland. You can travel anywhere on foot, by vehicle, by aircraft or by ship, and the trip time depends on the distance and how you go. You may be ambushed on the way. Missions mark danger zones where vehicles drop you at the edge and you go the rest on foot.
+- **Take missions.** The Mission Board fills with random surface missions, from Easy to Deadly, sized to your squad's strength. Finishing them pays credits and merit.
+- **Live in the world.** Factions, news, a shop, a Codex of characters and places, and squads that run their own missions while you're away.
+- **Mature mode (optional, 18+).** Off by default and only for adult characters. It has to be switched on when you create your Commander.
 
-<br />
-<br />
+Saves are kept in several slots in your browser or app, and you can export and import them as `.json` files. The game has its own music and sound effects, and an Undo button that takes back the last change.
 
-![](https://github.com/Open-Historia/open-historia/blob/main/public/screenshot.png?raw=true)
+## AI
 
----
+The game needs an AI model to narrate. Open **AI Settings** on the title screen and choose a provider:
 
-## ✨ Features
+- **Gemini, OpenAI or Anthropic:** paste your own API key.
+- **OpenAI-compatible or Anthropic-compatible:** any endpoint that speaks those APIs, such as a local [Ollama](https://ollama.com) server on the desktop app. For local models, a 12B role-play model with a context of at least 16k tokens works best.
 
-- __interactive world map:__ watch territory, borders, and nations shift as history unfolds
-- __ai-generated events:__ dynamic events shaped by your decisions and the state of the world
-- __diplomacy:__ negotiate with AI-controlled nations through natural language chat — click any country to talk to it or get an AI intelligence briefing
-- __ai advisor:__ consult your advisor for strategic guidance, economic analysis, and situation summaries
-- __map editor:__ a full vector map editor (draw, split, merge, paint owners, cities) built into the scenario editor — build a world and hit *Apply & Play*
-- __troops:__ deploy, move and battle armies; deployments stay pending until the AI resolves them; scenarios control which troop types exist in their era
-- __scenario hub:__ browse, vote on and import community scenarios from the in-game **Community** tab, and publish your own
-- __self-hostable:__ run your own instance with your own AI backend completely offline
+Your key is stored only on your device.
 
----
+## Install on your phone
 
-## 🚀 Play
+Open the link above in Chrome (Android) or Safari (iPhone). Then use **⋮ → Add to Home screen** in Chrome, or **Share → Add to Home Screen** in Safari. It installs as an app with its own icon.
 
-### In your browser
+## Run the desktop app
 
-**[openhistoria.com](https://openhistoria.com)** — nothing to install. Games are saved in
-your browser, and you bring your own AI key (it goes straight to your provider, never to
-us). The world map is served by the community [content-node network](https://github.com/Open-Historia/open-historia-node).
-
-Local AI (Ollama, LM Studio) needs one extra step in the browser: the server has to allow
-the site's origin, e.g. start Ollama with `OLLAMA_ORIGINS=https://openhistoria.com`. The
-desktop app below needs no such setup.
-
-### Desktop (offline, single-player)
-
-Download **[`Open-Historia.zip`](https://github.com/Open-Historia/open-historia/releases/tag/app-stable)**
-(~186 MB — code *and* all map data), unzip it anywhere, then:
-
-- **Windows:** double-click **`Launch Open Historia.bat`**
-- **macOS:** double-click **`Launch Open Historia.command`** (first run: right-click → *Open*)
-- **Linux:** run `./"Launch Open Historia.sh"` in a terminal
-
-The launcher checks Node.js, downloads the map data, installs dependencies, builds,
-and opens the game. To update an existing install later, run the matching
-**`Update Open Historia`** script for your platform — it fetches the latest version
-while preserving your saves, scenarios, and map data.
-
-> [!TIP]
-> Run the launcher **normally** — it does not need (and works better without)
-> administrator rights: an elevated window gets the admin account's environment,
-> which can hide a Node.js that was installed for your own account.
-
-<details>
-<summary><b>Windows says "Windows cannot find …Launch Open Historia.bat"?</b></summary>
-
-The file exists — this is Windows' misleading message for a **blocked or broken
-double-click action** on batch files, usually one of:
-
-1. **A broken `ComSpec` system variable** (the launcher also warns about this
-   when started from a terminal). In a Command Prompt run `echo %ComSpec%` —
-   it must print `C:\WINDOWS\system32\cmd.exe`. If it doesn't: System
-   Properties → *Environment Variables* → *System variables* → `ComSpec` → set
-   it to `%SystemRoot%\system32\cmd.exe`, then sign out and back in. Windows
-   needs `ComSpec` to launch any double-clicked batch file, so a broken value
-   produces exactly this error.
-2. **Antivirus / SmartScreen blocking a downloaded .bat.** Before extracting,
-   right-click the downloaded ZIP → *Properties* → check **Unblock** → *OK*, then
-   extract to a simple folder like `C:\Games\Open-Historia` (not Downloads). If
-   you already extracted, do the same on `Launch Open Historia.bat` itself, and
-   check your antivirus' protection log / quarantine.
-3. **A broken .bat file association.** Open a *normal* Command Prompt, `cd` into
-   the folder and run `"Launch Open Historia.bat"` — if that works while
-   double-clicking doesn't, restore the association from an **administrator**
-   Command Prompt: `assoc .bat=batfile` and ensure the registry value
-   `HKEY_CLASSES_ROOT\batfile\shell\open\command` is exactly `"%1" %*`.
-
-Running "as administrator" sidesteps the block, but don't make that the routine —
-see the tip above.
-</details>
-
-#### Android app (thin APK)
-
-Easiest: download **`pax-historia.apk`** from the
-[**Android release**](https://github.com/Open-Historia/open-historia/releases/tag/android)
-and open it to install (allow installs from your browser when Android asks).
-It's a thin client: the game itself runs on whatever server it connects to, so you need
-one of the two:
-
-- **A desktop on the same network** running the launcher — type its address
-  (e.g. `http://192.168.1.20:3000`) into the app once; it's remembered.
-- **[Termux](https://termux.dev/) on the phone itself** running the server — the app
-  finds it on first launch by itself, no address needed.
-
-<details>
-<summary>Build the APK yourself (needs the Android SDK)</summary>
-
-```bash
-cd mobile
+```sh
 npm install
-npx cap sync android
-cd android && ./gradlew assembleDebug   # gradlew.bat on Windows
+npm run build
+npm run electron
 ```
 
-The APK lands in `mobile/android/app/build/outputs/apk/debug/`. (Or open
-`mobile/android` in Android Studio and press Run.) Maintainers: the
-**Build Android APK** action in the Actions tab builds and republishes the
-release APK — run it after changing `mobile/`.
+`npm run dev` starts a development server at `http://localhost:5173`, and `npm test` runs the tests.
 
-</details>
+## Project layout
 
-### Manual
+| Path | What it holds |
+|---|---|
+| `src/Nikke/` | The game: UI (`NikkeGame.jsx`), game rules (`state.js`), combat (`combat.js`), AI prompts (`engine.js`) |
+| `src/Nikke/data/` | The Nikke roster, personalities, world map and duties |
+| `public/` | Icons, the logo and the web app manifest |
+| `.github/workflows/pages.yml` | Builds and deploys the site to GitHub Pages on every push to `main` |
 
-Prerequisites: [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/en) 22 LTS or newer (minimum 20.19 / 22.12 — the client build runs on Vite 7, which requires it).
+Character pictures, battle poses and Burst cut-ins are loaded when they're shown, from the [NIKKE wiki](https://nikke-goddess-of-victory-international.fandom.com). No game images are stored in this repository.
 
-```bash
-git clone https://github.com/Open-Historia/open-historia.git
-cd open-historia
-node scripts/fetch-map-assets.mjs  # Download the world map data (see note below)
-npm install                        # Install dependencies (includes OpenLayers etc. for the editor)
-npm run build                      # Build the client
-node server/server.js              # Start the server
-```
+## Credits and license
 
-Then open **http://localhost:3000** in your browser.
+A private, non-commercial fan project. *GODDESS OF VICTORY: NIKKE* © SHIFT UP / Level Infinite. This project isn't affiliated with or endorsed by them.
 
-> **Note:** the large map binaries (`*.pmtiles`, `public/assets/*-seed.*`, and
-> `server/data/scenarios/default/regions.geojson`) are **not** in the repo — they are
-> hosted as [GitHub Release assets](https://github.com/Open-Historia/open-historia/releases/tag/map-data)
-> and downloaded by `scripts/fetch-map-assets.mjs`. The launcher script for your platform
-> runs this for you automatically, so a plain ZIP download works too — no Git LFS needed.
-
----
-
-## 🌍 Scenarios
-
-**Modern Day** is the only built-in scenario. All other official presets — *World War II — 1939*,
-*Medieval — 1200 AD*, *Rome — 117 AD*, *Mongol World — 1300 AD*, *New World — 1650*, and
-*Bronze Age — 1200 BC* — live on the
-[**Scenario Hub**](https://github.com/Open-Historia/Open-historia-scenarios), pinned at the top of
-the in-game **Community** tab. Import any of them with one click, or publish your own.
-
-To rebuild an official preset from source (specs live in `scripts/presets/`):
-
-```bash
-node scripts/presets/build-preset.mjs scripts/presets/wwii-1939.spec.mjs
-```
-
-To regenerate the built-in Modern Day map: `node scripts/build-default-map.mjs`
-
-## 🗺️ Map editor
-
-Open any scenario's editor and click **🗺️ Open Map Editor** (or visit
-`http://localhost:3000/?editor=1` for the standalone editor). Draw regions, split and
-merge borders freehand, paint owners, import 70k cities, sign your map, then
-**Apply & Play**.
-
-## 🖥️ Host a server node
-
-Want to help the network? Run a **content node** on your own device to cache and serve
-the game's map data to nearby players so everyone loads faster. It's a one-click install
-and deliberately safe — a node only ever serves **read-only, checksum-verified** map
-files, and never touches anyone's games, accounts, AI keys, or code.
-
-➡️ **[Set up a node → Open-Historia/open-historia-node](https://github.com/Open-Historia/open-historia-node)**
-
-Your node registers itself and starts serving players once an admin accepts it. See the
-[node README](https://github.com/Open-Historia/open-historia-node#readme) for the full
-walkthrough (including a free Cloudflare Tunnel to put it online).
+Built on [Open Historia](https://github.com/Open-Historia/open-historia) (MIT License, © 2026 the Open-Historia Organization; portions © 2026 Nicholas Krol). See [LICENSE](LICENSE).
