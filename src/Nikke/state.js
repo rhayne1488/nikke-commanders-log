@@ -981,6 +981,13 @@ export function applyResult(state, r, actionText, rng = Math.random) {
   return s;
 }
 
+// Now and then someone in the scene notices how the Commander looks (the Appearance field).
+export const LOOKS_CHANCE = 0.25;
+export function looksHint(s, rng = Math.random) {
+  if (!str(s.player.look, 200) || !list(s.present).length || rng() >= LOOKS_CHANCE) return "";
+  return `LOOKS: this turn, someone in the scene notices the Commander's appearance ("${s.player.look}") and reacts in character: a comment, a question, a stare, a blush or open interest.`;
+}
+
 export const BOND_SCENES = [25, 50, 75, 100];
 const passed = (bond) => BOND_SCENES.filter((b) => b <= bond).at(-1) || 0;
 // Sex with the Commander can make a Nikke pregnant: a real risk unprotected, almost none with protection.

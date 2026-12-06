@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NIKKES, LOCATIONS, YOUTHFUL } from "./data/world.js";
 import { ABOUT, FORMS } from "./data/personas.js";
-import { BG_PERKS, STARTER_SQUADS, conceive, applyItem, commanderPronouns, markerLive, missionFight, stripOptions, reputationOf, recruitChance, TENDENCIES, skinsOf, setSkin, SKIN_BOND, toggleDeploy, ARK_SPOTS, squadSpot, corrupt, earlyWipe, EARLY_WIPE_COST, applyResult, attemptRecruit, cheat, tagsToResult, findPerson, ntrOwner, ntrSetRival, ntrSetTarget, ntrTargets, ntrTick, rollEvents, setNtr, formOf, intimateActions, localsAt, migrate, missionOf, modesFor, makeBoard, acceptMission, commandStrength, worldTick, newGame, passDays, travel, travelDays } from "./state.js";
+import { looksHint, BG_PERKS, STARTER_SQUADS, conceive, applyItem, commanderPronouns, markerLive, missionFight, stripOptions, reputationOf, recruitChance, TENDENCIES, skinsOf, setSkin, SKIN_BOND, toggleDeploy, ARK_SPOTS, squadSpot, corrupt, earlyWipe, EARLY_WIPE_COST, applyResult, attemptRecruit, cheat, tagsToResult, findPerson, ntrOwner, ntrSetRival, ntrSetTarget, ntrTargets, ntrTick, rollEvents, setNtr, formOf, intimateActions, localsAt, migrate, missionOf, modesFor, makeBoard, acceptMission, commandStrength, worldTick, newGame, passDays, travel, travelDays } from "./state.js";
 import { INTENTS, combatRound, endCombat, startCombat, weakTo } from "./combat.js";
 
 const fresh = () => newGame({ name: "Tester", stats: { command: 14, tactics: 14, charm: 12, grit: 12 } });
@@ -464,4 +464,12 @@ test("mission work with the squad raises their bond and attitude", () => {
   const near = structuredClone(fresh()); near.squad[0].bond = 24; near.squad[0].sceneAt = 0;
   near.squad[0].bond = 26;
   assert.deepEqual(applyResult(near, { narration: "…" }, "").bondScenes, [{ name: near.squad[0].name, bond: 25 }]);
+});
+
+test("people sometimes notice the Commander's looks", () => {
+  const s = newGame({ name: "A", look: "a beauty amongst beauties, scar over one eye", stats: {} });
+  assert.match(looksHint(s, () => 0), /beauty amongst beauties/);
+  assert.equal(looksHint(s, () => 0.9), ""); // not every turn
+  assert.equal(looksHint({ ...s, present: [] }, () => 0), ""); // nobody to see
+  assert.equal(looksHint(newGame({ name: "B", stats: {} }), () => 0), ""); // no appearance given
 });

@@ -4,7 +4,7 @@ import { extractJsonPayload } from "../Game/AI/gameplay.js";
 import { ALL_PEOPLE, BACKGROUNDS, BONDS, DEED_KINDS, FACTIONS, LOCATIONS, NAMED_RAPTURES, RANKS, STAT_KEYS, YOUTHFUL } from "./data/world.js";
 import { RIVALS } from "./data/rivals.js";
 import {
-  OP_STAGES, applyResult, commanderPronouns, fameNote, markerLive, skinOf, squadSpot, bondLevel, controlOf, difficultyOf, findPerson, formOf, localsAt, nextFormAt, memoryOf, ntrStage, ntrTick, rankOf, rollEvents, statMod, tagsToResult, threatOf, tripDays, placeOf, xpToNext,
+  OP_STAGES, applyResult, looksHint, commanderPronouns, fameNote, markerLive, skinOf, squadSpot, bondLevel, controlOf, difficultyOf, findPerson, formOf, localsAt, nextFormAt, memoryOf, ntrStage, ntrTick, rankOf, rollEvents, statMod, tagsToResult, threatOf, tripDays, placeOf, xpToNext,
 } from "./state.js";
 
 const describe = (p) => p.kind === "nikke"
@@ -118,6 +118,7 @@ RULES:
 2. Respect the power scale. A gap of 15+ means the weaker side almost always loses badly. When a real fight with a named or dangerous enemy starts, DON'T resolve it in prose: set combat_start (the game rolls dice). Mooks can be narrated.
 3. Recruiting is decided by the game's dice ("[RECRUIT …]" tells you the result). Never overrule it. Pilgrims rarely follow an Ark Commander. Use squad_join only when clearly earned in the story.
 4. Bonds grow slowly with care, time and shared danger (squad_changes bond +1..+5 normally; more only for huge moments). The game itself adds bond to the deployed squad for each mission step and completion, so don't add more for that. Morale drops with neglect, losses and cruelty. Corruption rises only from Rapture attacks or exposure; record it in squad_changes. It is cured by the game (memory wipes in the Ark Central District, or Vapaus); only lower it yourself when the story itself cures it. A lover's tendency (in RELATIONSHIPS, e.g. yandere, easily jealous) shapes only how she behaves with the Commander — her personality stays her own.
+4a. THE COMMANDER'S LOOKS (the "Look" line above) are real: take them literally. If it says a striking beauty, people find the Commander striking; scars draw glances and questions; odd clothes get remarks. Each character reacts her own way (the shy fluster, the blunt say it outright, some don't care at all), and not every scene. On a first meeting, looks may shape her first impression: relationship_changes up to +10 or -10, once. Childlike characters react only innocently.
 4b. Only DEPLOYED Nikkes travel with the Commander. Nikkes on standby live their own days in the Ark where listed; they appear only if the Commander is there or calls them.
 4c. Story quests: give 2-5 "steps". When the CURRENT step is done, send quests_update with "step_done": true (the game moves on and clears that step's marker). A step at a surface spot gets a waypoint with "quest" set to the quest title.
 5. The Central Government gives orders through Shifty, Andersen or Enikk. Obeying earns merit (merit_change); disobeying costs it. Defecting (to Eden) or deserting sets allegiance_change.
@@ -197,6 +198,8 @@ export async function runTurn(state, actionText, { signal, rng = Math.random } =
     const watch = watchScene(pre, actionText);
     ntrTick(pre, rng, 0.5, watch?.rival); // each story turn moves the rivals on; the watched one most
     if (watch) hints.push(watch.note);
+    const looks = looksHint(pre, rng);
+    if (looks) hints.push(looks);
   }
   const message = actionText || `Begin. Describe the opening scene: my first day as ${state.startSquad || "Counters"}' new Commander at the Outpost.`;
   // Weaker models drift into plain prose (no options, no dialogue) after a few turns; remind them every turn.
