@@ -708,6 +708,7 @@ export function setNtr(state, on) {
   const s = structuredClone(state);
   if (!on) for (const [n, rel] of Object.entries(s.ntr?.prev || {})) { if (rel) s.relations[n] = rel; else delete s.relations[n]; }
   s.ntr = on ? { on: true, rivals: s.ntr?.rivals || {}, prev: s.ntr?.prev || {} } : { on: false, rivals: {}, prev: {} };
+  if (!on) dropRivalBabies(s);
   if (on) delete s.pendingFight; // no encounters in NTR mode
   return s;
 }
@@ -728,7 +729,7 @@ export function ntrSetRival(state, rival, on) {
     delete s.ntr.prev[n];
   }
   if (on) delete s.ntr.rivals[rival];
-  else s.ntr.rivals[rival] = { off: true, target: null, heat: 0, won: [] };
+  else { s.ntr.rivals[rival] = { off: true, target: null, heat: 0, won: [] }; dropRivalBabies(s, rival); }
   return s;
 }
 // Step in before a rival gets any further with her.
@@ -986,7 +987,7 @@ export function applyResult(state, r, actionText, rng = Math.random) {
     const hit = BOND_SCENES.filter((b) => b > (m.sceneAt ?? 0) && m.bond >= b).at(-1); // also counts bond won while traveling
     if (hit) { s.bondScenes.push({ name: m.name, bond: hit }); m.sceneAt = hit; }
   }
-  for (const it of list(r.intimacy).slice(0, 4)) conceive(s, canonName(it?.name), it?.protected === true, rng);
+  for (const it of list(r.intimacy).slice(0, 4)) conceive(s, canonName(it?.name), it?.protected === true, rng, rivalName(it?.with));
   if (r.game_over === true || p.hp <= 0) s.gameOver = true;
   return s;
 }
@@ -998,19 +999,25 @@ export function looksHint(s, rng = Math.random) {
   return `LOOKS: this turn, someone in the scene notices the Commander's appearance ("${s.player.look}") and reacts in character: a comment, a question, a stare, a blush or open interest.`;
 }
 
+const rivalName = (n) => RIVALS.find(([r]) => r.toLowerCase() === String(n || "").trim().toLowerCase())?.[0] || "";
+// Taking a rival out of play undoes what he did, pregnancies included.
+const dropRivalBabies = (s, rival) => { for (const [n, v] of Object.entries(s.pregnant || {})) if (v.father && (!rival || v.father === rival)) delete s.pregnant[n]; };
+
 export const BOND_SCENES = [25, 50, 75, 100];
 const passed = (bond) => BOND_SCENES.filter((b) => b <= bond).at(-1) || 0;
 // Sex with the Commander can make a Nikke pregnant: a real risk unprotected, almost none with protection.
 // Adults only, mature mode only, never childlike characters; the game rolls it, not the story.
 export const CONCEIVE = { unprotected: 0.25, protected: 0.02 };
-export function conceive(s, name, safe, rng = Math.random) {
+// father: "" for the Commander, or an NTR rival's name (only while NTR mode is on and he's in play).
+export function conceive(s, name, safe, rng = Math.random, father = "") {
   const p = findPerson(name);
-  if (!s.mature || !["nikke", "npc"].includes(p?.kind) || p.ai || p.past || isYouthful(name) || s.player.gender === "female") return false;
+  if (!s.mature || !["nikke", "npc"].includes(p?.kind) || p.ai || p.past || isYouthful(name)) return false;
+  if (father ? !s.ntr?.on || s.ntr.rivals[father]?.off || !RIVALS.some(([n]) => n === father) : s.player.gender === "female") return false;
   s.pregnant = s.pregnant || {};
   if (s.pregnant[name] || ["dead", "corrupted"].includes(s.fates[name]?.status)) return false;
   if (!s.sureConceive && rng() >= (safe ? CONCEIVE.protected : CONCEIVE.unprotected)) return false;
-  s.pregnant[name] = { day: s.day };
-  s.conception = { name, turn: s.turns }; // the screen plays the conception cut-in for this turn
+  s.pregnant[name] = { day: s.day, ...(father ? { father } : {}) };
+  s.conception = { name, turn: s.turns, ...(father ? { father } : {}) }; // the screen plays the conception cut-in for this turn
   return true;
 }
 

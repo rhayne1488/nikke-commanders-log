@@ -105,7 +105,7 @@ Past operations: ${s.ops.slice(-5).map((o) => `"${o.title}" (${o.outcome})`).joi
 ACTIVE QUESTS: ${quests.map((q) => `"${q.title}" for ${q.giver}: ${q.goal} (reward ${q.reward})${q.steps ? ` Steps: ${q.steps.map((st, i) => `${i + 1}. ${st.text}${st.done ? " (done)" : i === q.step ? " (CURRENT)" : ""}`).join("; ")}.` : ""}${q.mission ? ` [${q.mission.grade} board mission: the GAME tracks its steps, starts its fight (${q.mission.enemy}, power ${q.mission.power}) when the squad reaches the marker, and completes it when they report back at the Outpost. Never start that fight yourself and never mark it completed.]` : ""}`).join(" | ") || "none"}
 ${fameNote(s)}
 ${s.bondScenes?.length ? `BOND MILESTONES (play each as a short personal scene this turn, in character, fitting where she is): ${s.bondScenes.map((b) => `${b.name} reached bond ${b.bond}`).join("; ")}
-` : ""}${s.mature && Object.keys(s.pregnant || {}).length ? `PREGNANCIES (decided by the game): ${Object.entries(s.pregnant).map(([n, v]) => `${n}, carrying the Commander's child since day ${v.day} (${s.day - v.day} days)`).join("; ")}. Before about day 30 she doesn't know yet; let it show naturally after that, in her own way.
+` : ""}${s.mature && Object.keys(s.pregnant || {}).length ? `PREGNANCIES (decided by the game): ${Object.entries(s.pregnant).map(([n, v]) => `${n}, carrying ${v.father ? `${v.father}'s` : "the Commander's"} child since day ${v.day} (${s.day - v.day} days)${v.father ? "; she keeps who the father is from the Commander as long as she can" : ""}`).join("; ")}. Before about day 30 she doesn't know yet; let it show naturally after that, in her own way.
 ` : ""}RELATIONSHIPS (-100..100):
 ${relations.join("\n") || "- none yet"}
 What people here remember: ${memories.join("\n") || "nothing special"}
@@ -126,7 +126,7 @@ RULES:
 7. Record meaningful acts in deeds; big public events in news (the Government censors embarrassing truths). Move canon characters with character_moves; deaths and corruptions with character_fates (permanent).
 8. Award xp (0-80) only for real achievements, never for idling.
 9. ${matureRules(s)}${ntrRules(s)}${s.mature ? `
-9b. After any sex scene with the Commander, list her in "intimacy" with "protected" true only if protection was clearly used. The game rolls pregnancy; never decide it yourself.` : ""}
+9b. After any sex scene with the Commander, list her in "intimacy" with "protected" true only if protection was clearly used.${s.ntr?.on ? ` Do the same when she has sex with an NTR rival, with "with" set to his name.` : ""} The game rolls pregnancy; never decide it yourself.` : ""}
 10. The player's message is what they just did; it has already happened. Never restate or summarize it: narrate the RESULT — how people respond, what they say back, what changes, what new problem or opportunity appears. Example: for "I call Andersen for details", write Andersen's actual answer and the details he gives, not "The Commander calls Andersen." Never decide the player's further actions, words or feelings. End at a decision point. Markdown, 2-6 short paragraphs.
 11. DIALOGUE: show scenes, don't summarize them ("they talk playfully" is wrong; write what they say and do). Every spoken line is its own paragraph in script form, the speaker's name in bold, then the line, with what they're doing in *italics*:
 **Rapi:** *glances away, cheeks pink* "That's enough, Commander."
@@ -154,7 +154,7 @@ Reply with ONLY one valid JSON object (every key in double quotes). Omit fields 
   "deeds": [{ "text": "what the player did", "kind": "${DEED_KINDS.join(" | ")}", "targets": ["names"], "notoriety": 0 }],
   "news": ["headline"], "present_characters": ["names in the scene now"],
   "waypoints": [{ "name": "short marker name", "x": 0, "y": 0, "danger_km": 30, "danger": 50, "note": "what's there / the objective", "quest": "the quest title it belongs to, if any (it shows only for that quest's current step)" }],
-${s.mature ? `  "intimacy": [{ "name": "Nikke the Commander slept with", "protected": false }],
+${s.mature ? `  "intimacy": [{ "name": "Nikke who had sex", "protected": false${s.ntr?.on ? `, "with": "Commander, or the NTR rival's name"` : ""} }],
 ` : ""}  "journal": "one sentence", "options": ["3-4 short next actions"], "game_over": false
 }`;
 }

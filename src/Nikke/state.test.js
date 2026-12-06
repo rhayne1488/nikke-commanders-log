@@ -498,3 +498,17 @@ test("pregnancy test cheats", () => {
   const sure = cheat(s, "sure");
   assert.ok(conceive(sure, "Anis", true, () => 0.99)); // protected and a bad roll, still conceives
 });
+
+test("NTR rivals can get the women they win pregnant", () => {
+  const rival = "Gonzo Barkley";
+  let s = setNtr(newGame({ name: "A", gender: "female", mature: true, stats: {} }), true);
+  // A female Commander can't, but a rival can.
+  const r = applyResult(s, { narration: "…", intimacy: [{ name: "Rapi", protected: false, with: "gonzo barkley" }, { name: "Anis", protected: false }] }, "", () => 0);
+  assert.deepEqual(r.pregnant, { Rapi: { day: r.day, father: rival } });
+  assert.equal(r.conception.father, rival);
+  assert.ok(!conceive(structuredClone(s), [...YOUTHFUL][0], false, () => 0, rival));
+  assert.ok(!conceive(newGame({ name: "B", mature: true, stats: {} }), "Rapi", false, () => 0, rival)); // NTR off
+  // Taking him out of play, or NTR mode off, undoes it.
+  assert.equal(ntrSetRival(r, rival, false).pregnant.Rapi, undefined);
+  assert.equal(setNtr(r, false).pregnant.Rapi, undefined);
+});

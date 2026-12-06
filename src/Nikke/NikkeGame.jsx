@@ -175,7 +175,7 @@ function CharacterCard({ name, state, setState, act, busy, onClose }) {
             </div>
           )}
           {r && <p><small><b>{attitudeLabel(r.attitude)}</b> ({r.attitude}){r.bond ? ` · ${r.bond}` : ""}{r.tendency ? ` · as a lover: ${r.tendency}` : ""}{r.note ? ` — ${r.note}` : ""}</small></p>}
-          {state?.mature && state.pregnant?.[name] && <p className="nk-mission"><small>Pregnant with your child · since day {state.pregnant[name].day} ({state.day - state.pregnant[name].day} days)</small></p>}
+          {state?.mature && state.pregnant?.[name] && <p className="nk-mission"><small>Pregnant with {state.pregnant[name].father ? `${state.pregnant[name].father}'s` : "your"} child · since day {state.pregnant[name].day} ({state.day - state.pregnant[name].day} days)</small></p>}
           {p?.kind === "nikke" && <p className="nk-muted"><small>{REPUTE_TEXT[reputeOf(name)]}</small></p>}
           {p?.forms?.length > 0 && <p className="nk-formname"><small>Forms: {p.forms.map(([fm], i) => `${fm} (P${p.power + FORM_STEP * (i + 1)})`).join(" → ")}</small></p>}
           {skins.length > 0 && (
@@ -348,7 +348,7 @@ function exportLog(state) {
 }
 // Pregnancy cut-in: the 3x4 panel strip in public/nk-conception.jpg played as a flipbook.
 const CONCEPTION_FRAMES = 12;
-function Conception({ name, onDone }) {
+function Conception({ name, father, onDone }) {
   const [f, setF] = useState(0);
   useEffect(() => {
     if (f >= CONCEPTION_FRAMES + 6) { onDone(); return; } // hold the last panel a moment
@@ -359,7 +359,7 @@ function Conception({ name, onDone }) {
   return (
     <button className="nk-conception" aria-label={`${name} conceived. Close`} onClick={onDone}>
       <span className="nk-conception-frame" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}nk-conception.jpg)`, backgroundPosition: `${(i % 3) * 50}% ${Math.floor(i / 3) * (100 / 3)}%` }} />
-      <b>{name}<small>Conceived</small></b>
+      <b>{name}<small>Conceived{father ? ` · ${father}'s child` : ""}</small></b>
     </button>
   );
 }
@@ -1185,7 +1185,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
       {state.evolved && !state.evolved.seen && <Awakening ev={state.evolved} onClose={() => setState({ ...state, evolved: { ...state.evolved, seen: true } })} />}
       {chat && <SideChat state={state} onClose={() => setChat(false)} />}
       {card && <CharacterCard name={card} state={state} setState={setState} act={act} busy={busy} onClose={() => setCard("")} />}
-      {state.conception?.turn === state.turns && seenConception !== `${state.turns}${state.conception.name}` && <Conception name={state.conception.name} onDone={() => setSeenConception(`${state.turns}${state.conception.name}`)} />}
+      {state.conception?.turn === state.turns && seenConception !== `${state.turns}${state.conception.name}` && <Conception name={state.conception.name} father={state.conception.father} onDone={() => setSeenConception(`${state.turns}${state.conception.name}`)} />}
       {cheats && <CheatMenu state={state} setState={setState} onClose={() => setCheats(false)} />}
     </div>
   );
