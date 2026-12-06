@@ -1,10 +1,11 @@
 // NIKKE RPG state: new game, saves, applying the Game Master's reply, squad, bonds, Corruption, travel.
-// Pure functions (state in, new state out) so they can be tested in node.
 import {
   ALL_PEOPLE, BACKGROUNDS, BONDS, DEED_KINDS, DIFFICULTIES, FACTIONS, FORM_STEP, LOCATIONS, NAMED_RAPTURES, NIKKES, RANKS, RANK_MERIT, SHOP, STAT_KEYS, YOUTHFUL,
 } from "./data/world.js";
 import { DUTIES } from "./data/duties.js";
 import { NTR_STAGES, RIVALS } from "./data/rivals.js";
+import { REPUTE, reputeOf } from "./data/reputation.js";
+import { SKINS } from "./data/skins.js";
 
 export const SAVE_VERSION = 1;
 const INDEX_KEY = "nikke_slots_v1";
@@ -40,6 +41,27 @@ export function nextFormAt(m) {
   const f = formOf(m);
   return f && f.formIndex < (f.forms?.length || 0) ? f.power + FORM_STEP * (f.formIndex + 1) : null;
 }
+// ── Costumes: a squad Nikke close enough to the Commander (bond SKIN_BOND+) changes outfits when asked.
+// Costumes belong to her base self, so a Nikke in a later form (Rapi: Red Hood) wears that form's look. ──
+export const SKIN_BOND = 40;
+export const skinsOf = (name) => SKINS[canonName(name)] || [];
+export const skinOf = (m) => (m?.skin && !formOf(m)?.formIndex ? m.skin : "");
+export function setSkin(state, name, skin) {
+  const m = state.squad.find((x) => x.name === name);
+  if (!m || (skin && (!skinsOf(name).includes(skin) || m.bond < SKIN_BOND))) return state;
+  const s = structuredClone(state);
+  s.squad.find((x) => x.name === name).skin = skin || "";
+  return s;
+}
+
+// Corruption sets in: remember the day and how close she was, so an early memory wipe can take her back
+// to then. Mutates m.
+export function corrupt(m, add, day) {
+  if (m.name === "Rapunzel" || m.immune || add <= 0) return;
+  if (!m.corruption) { m.infectedDay = day; m.bondBefore = m.bond; }
+  m.corruption = clamp(m.corruption + add, 0, 100);
+}
+
 // Raise a squad Nikke's power up to her limit; announces a new form. Mutates s.
 export function growPower(s, m, by) {
   const before = formOf(m)?.formIndex;
@@ -106,6 +128,14 @@ export function migrate(raw) {
   s.squad = s.squad.filter((m) => m?.name).map((m) => ({ ...member(m.name), ...m }));
   if (!placeOf(s)) s.location = "outpost";
   if (!s.board?.missions || s.board.missions.some((m) => !m.zone)) s.board = makeBoard(s); // boards from before danger zones
+  for (const q of s.quests) { // board missions accepted before steps: rebuild them from their marker
+    const w = s.waypoints.find((x) => x.name === q.title);
+    if (q.status !== "active" || !q.mission || q.steps || !w) continue;
+    Object.assign(q.mission, { x: w.x, y: w.y, zone: w.zone || 6 });
+    Object.assign(q, { steps: missionSteps({ ...q.mission }), step: 0 });
+    Object.assign(w, { quest: q.title, step: 0, until: 2 });
+    advanceMissions(s);
+  }
   s.version = SAVE_VERSION;
   return s;
 }
@@ -229,7 +259,7 @@ export function travel(state, to, mode = "vehicle", rng = Math.random) {
     s.location = "field";
     delete s.threat.field; delete s.control.field;
   }
-  passDays(s, days);
+  passDays(s, days, rng);
   const t = threatOf(s, s.location);
   const odds = { foot: 1, vehicle: 0.7, air: 1.5, ship: 0.4 }[mode];
   const risk = (wasSurface || isSurface(s.location)) && !s.ntr?.on ? Math.min(0.85, (t / 200) * Math.sqrt(Math.max(1, days)) * odds) : 0;
@@ -237,7 +267,10 @@ export function travel(state, to, mode = "vehicle", rng = Math.random) {
   const when = days ? ` (${days} day${days > 1 ? "s" : ""})` : "";
   const edge = zone ? ` We can't ${mode === "air" ? "fly" : mode === "ship" ? "sail" : "drive"} into the danger zone around ${zone.name}, so we're dropped at its edge, about ${Math.round(zone.zone * KM)} km out; the rest is on foot.` : "";
   const ambush = rng() < risk ? " [EVENT: Raptures ambush us on the way. Use combat_start.]" : "";
-  return { state: s, text: `We travel ${wasSurface || isSurface(s.location) ? `${how} ` : ""}from ${from} to ${placeOf(s).name}${when}.${edge}${ambush}` };
+  // Story markers that aren't part of a quest are done once the Commander gets there.
+  if (s.location === "field") s.waypoints = list(s.waypoints).filter((w) => w.quest || !at(s, w.x, w.y, 1.5));
+  const notes = advanceMissions(s);
+  return { state: s, text: `We travel ${wasSurface || isSurface(s.location) ? `${how} ` : ""}from ${from} to ${placeOf(s).name}${when}.${edge}${ambush}${notes.length ? ` ${notes.join(" ")}` : ""}` };
 }
 
 // Time passing: Corruption creeps in untreated Nikkes; at 100 they turn Irregular and leave.
@@ -260,6 +293,10 @@ export function passDays(s, days, rng = Math.random) {
 
 // ── The world without you: every squad keeps its duty post and sets out on missions (data/duties.js). ──
 const pick = (arr, rng) => arr[Math.floor(rng() * arr.length)];
+// Where off-duty squad Nikkes spend their days (the Ark, but not its prison).
+export const ARK_SPOTS = Object.keys(LOCATIONS).filter((id) => LOCATIONS[id].region === "ark" && id !== "rehab");
+// Where a squad Nikke is: with the Commander when deployed, else wherever her day off took her.
+export const squadSpot = (s, m) => (m.deployed ? s.location : s.whereabouts[m.name] || "central");
 // The mission a character is on right now, if any.
 export const missionOf = (s, name) => s.missions.find((x) => x.members.includes(name)) || null;
 function worldNote(s, text, secret, rng, quiet) {
@@ -298,6 +335,8 @@ export function worldTick(s, rng = Math.random) {
   for (const ms of s.missions.filter((x) => x.end <= s.day)) endMission(s, ms, rng);
   s.missions = s.missions.filter((x) => x.end > s.day);
   if (!s.board || s.day - s.board.day >= 3) s.board = makeBoard(s, rng); // fresh missions every few days
+  // Squad Nikkes on standby don't follow the Commander: off duty, each spends the day somewhere in the Ark.
+  for (const m of s.squad) if (!m.deployed) s.whereabouts[m.name] = pick(ARK_SPOTS, rng);
   const away = new Set(s.missions.flatMap((x) => x.members));
   for (const [squad, d] of Object.entries(DUTIES)) {
     // On duty = at one of the squad's posts; anyone the story sent elsewhere stays where the story put her.
@@ -358,9 +397,71 @@ export function acceptMission(state, id) {
   const s = structuredClone(state);
   s.board.missions = s.board.missions.filter((x) => x.id !== id);
   push(s.quests, { title: m.title, giver: "Shifty", goal: `${m.goal} Expect ${m.enemy}.`, reward: `${m.credits.toLocaleString()} credits, ${m.merit} merit`, status: "active", day: s.day,
-    mission: { grade: m.grade, power: m.power, enemy: m.enemy, credits: m.credits, merit: m.merit, xp: m.xp } }, MAX.quests);
+    mission: { grade: m.grade, power: m.power, enemy: m.enemy, credits: m.credits, merit: m.merit, xp: m.xp, x: m.x, y: m.y, zone: m.zone },
+    steps: missionSteps(m), step: 0 }, MAX.quests);
   s.waypoints = list(s.waypoints).filter((w) => w.name !== m.title);
-  push(s.waypoints, { name: m.title, x: m.x, y: m.y, zone: m.zone, danger: m.power, note: `${m.goal} Expect ${m.enemy} (power ${m.power}).`, day: s.day }, 8);
+  push(s.waypoints, { name: m.title, x: m.x, y: m.y, zone: m.zone, danger: m.power, note: `${m.goal} Expect ${m.enemy} (power ${m.power}).`, day: s.day, quest: m.title, step: 0, until: 2 }, 8);
+  return s;
+}
+
+// A board mission's steps. The game checks each one off itself (see advanceMissions).
+const missionSteps = (m) => [
+  { kind: "zone", text: `Reach the danger zone (${m.zone * KM} km around the marker)` },
+  { kind: "point", text: "Go in on foot to the objective" },
+  { kind: "fight", text: `Defeat ${m.enemy} (power ${m.power})` },
+  { kind: "return", text: "Return to the Outpost to report" },
+].map((st) => ({ ...st, done: false }));
+
+// Is the Commander standing at this spot (within `r` map units)?
+const at = (s, x, y, r) => s.location === "field" && Math.hypot(s.field.x - x, s.field.y - y) <= r;
+// A quest's markers show only while their step is the current one ("until": the last step they cover).
+export const markerLive = (s, w) => {
+  if (!w.quest) return true;
+  const q = s.quests.find((x) => x.title === w.quest && x.status === "active");
+  return !!q && (q.step ?? 0) >= (w.step ?? 0) && (q.step ?? 0) <= (w.until ?? w.step ?? 0);
+};
+// Finish a quest: pay what it promised and clear its markers. Mutates s.
+function finishQuest(s, q, status) {
+  q.status = status;
+  s.waypoints = list(s.waypoints).filter((w) => w.name !== q.title && w.quest !== q.title);
+  if (status !== "completed") return;
+  if (q.mission) { s.player.credits += q.mission.credits; s.player.merit += q.mission.merit; promote(s); }
+  gainXp(s, q.mission?.xp ?? 60);
+  if (q.giver) s.relations[q.giver] = { ...(s.relations[q.giver] || { bond: "", note: "" }), attitude: clamp((s.relations[q.giver]?.attitude ?? 0) + 15, -100, 100) };
+}
+// Check off whatever board-mission steps the Commander has done; returns lines for the Game Master. Mutates s.
+export function advanceMissions(s) {
+  const notes = [];
+  for (const q of s.quests.filter((x) => x.status === "active" && x.mission && x.steps)) {
+    const m = q.mission;
+    for (let st = q.steps[q.step]; st; st = q.steps[q.step]) {
+      const ok = st.kind === "zone" ? at(s, m.x, m.y, m.zone + 2)
+        : st.kind === "point" ? at(s, m.x, m.y, 1.5)
+        : st.kind === "fight" ? !!m.won
+        : st.kind === "return" ? s.location === "outpost" : false;
+      if (!ok) break;
+      st.done = true;
+      q.step += 1;
+      if (st.kind === "point") notes.push(`[MISSION "${q.title}": the squad reaches the objective. ${m.enemy} (power ${m.power}) is here; the game starts the fight when the player engages.]`);
+      if (st.kind === "fight") notes.push(`[MISSION "${q.title}": objective secured. Next: return to the Outpost to report.]`);
+    }
+    if (q.step >= q.steps.length) {
+      finishQuest(s, q, "completed");
+      notes.push(`[MISSION COMPLETE: "${q.title}". Shifty logs it; the game paid ${m.credits.toLocaleString()} credits and ${m.merit} merit.]`);
+    }
+  }
+  return notes;
+}
+// The fight at a board mission's objective, if the squad is standing there now.
+export const missionFight = (s) => {
+  const q = s.quests.find((x) => x.status === "active" && x.mission && x.steps?.[x.step]?.kind === "fight" && at(s, x.mission.x, x.mission.y, 1.5));
+  return q ? { name: q.mission.enemy.replace(/^a /, ""), power: q.mission.power, quest: q.title } : null;
+};
+// Give up a quest: it fails and its markers go.
+export function abandonQuest(state, title) {
+  const s = structuredClone(state);
+  const q = s.quests.find((x) => x.title === title && x.status === "active");
+  if (q) finishQuest(s, q, "failed");
   return s;
 }
 
@@ -397,6 +498,42 @@ function promote(s) {
 export const bondLevel = (m) => 1 + Math.floor(clamp(m.bond, 0, 100) / 10); // Bond Lv 1-11
 const LOVE = /lover|love|romance|partner|devoted/i;
 export const lovers = (s) => Object.entries(s.relations).filter(([n, r]) => LOVE.test(r?.bond || "") && !isYouthful(n)).map(([n]) => n);
+// How a lover acts toward the Commander. It shapes her behavior with you, never her personality.
+export const TENDENCIES = ["yandere", "easily jealous", "clingy", "possessive", "protective", "shy about it in public", "openly affectionate", "playfully teasing", "insecure and needs reassurance"];
+
+// ── Reputation: how well the Ark knows the Commander — public deeds, rank, finished missions and operations. ──
+const INFAMY = ["betrayed", "insulted", "executed"];
+export function reputationOf(s) {
+  const fame = list(s.deeds).reduce((a, d) => a + (INFAMY.includes(d.kind) ? 0 : num(d.notoriety)), 0);
+  const done = list(s.quests).filter((q) => q.status === "completed").length;
+  const ops = list(s.ops).filter((o) => o.outcome === "won").length;
+  return clamp(Math.round(fame * 3 + done * 4 + ops * 8 + s.player.rank * 10), 0, 100);
+}
+export const REP_LEVELS = [[0, "Unknown"], [15, "Noticed"], [35, "Known"], [60, "Renowned"], [85, "Famous"]];
+export const repLabel = (rep) => REP_LEVELS.filter(([from]) => rep >= from).pop()[1];
+// What the Commander's fame does to a Nikke's willingness to join, by her personality (data/reputation.js).
+export function repEffect(s, name) {
+  const rep = reputationOf(s);
+  const kind = reputeOf(canonName(name));
+  return Math.round(kind === "drawn" ? rep * 0.3 : kind === "scornful" ? -rep * 0.25 : kind === "shy" ? (rep >= 60 ? -8 : 0) : 0);
+}
+// Who on the Ark has heard of the Commander, for the Game Master.
+export const fameNote = (s) => {
+  const rep = reputationOf(s);
+  if (rep < 15) return `Reputation: ${repLabel(rep)} (${rep}/100): hardly anyone in the Ark knows the Commander's name.`;
+  return `Reputation: ${repLabel(rep)} (${rep}/100): Nikkes who haven't met the Commander may have heard of them. Fame draws ${REPUTE.drawn.join(", ")}; puts off ${REPUTE.scornful.join(", ")}; makes ${REPUTE.shy.join(", ")} nervous. Everyone else judges the Commander in person.`;
+};
+
+// Replies often repeat their options at the end of the narration; they already show as buttons.
+export function stripOptions(text, options = []) {
+  let t = String(text || "");
+  const heading = t.match(/\n[ \t*_#>]*(?:options|choices|suggested actions|possible actions|next actions|what (?:do|will) you do(?: next)?)\b[^\n]*(?:\n[ \t]*(?:[-*•]|\d+[.)])[^\n]*)+\s*$/i);
+  if (heading) return t.slice(0, heading.index).trimEnd();
+  const plain = (x) => x.replace(/^[\s>*_-]*(?:\d+[.)]|•)?\s*/, "").replace(/[*_]/g, "").trim().toLowerCase();
+  const opts = new Set(options.map(plain));
+  for (let lines = t.split("\n"); opts.size && lines.length && opts.has(plain(lines.at(-1))); lines = t.split("\n")) t = lines.slice(0, -1).join("\n").trimEnd();
+  return t;
+}
 
 // ── Intimacy (mature mode only). Each action needs enough closeness, and fits only some bodies:
 // you / them = "male" or "female" when the act needs it, "" when it works either way. ──
@@ -557,7 +694,7 @@ export function recruitChance(state, name) {
   const p = findPerson(name);
   if (!p || p.kind !== "nikke" || p.faction === "heretic") return 0;
   const att = state.relations[p.name]?.attitude ?? 0;
-  let c = 20 + att * 0.6 + statMod(state.player.stats.charm) * 4 + state.player.rank * 5;
+  let c = 20 + att * 0.6 + statMod(state.player.stats.charm) * 4 + state.player.rank * 5 + repEffect(state, p.name);
   if (p.faction === "pilgrim") c -= 30; // Pilgrims don't take orders from the Ark
   if (p.faction === "outerrim") c -= 10;
   if (state.allegiance !== "central") c += p.faction === "pilgrim" ? 25 : -20;
@@ -585,6 +722,8 @@ export function toggleDeploy(state, name) {
   if (!m) return state;
   if (!m.deployed && s.squad.filter((x) => x.deployed).length >= MAX_SQUAD) return state;
   m.deployed = !m.deployed;
+  if (m.deployed) delete s.whereabouts[name]; // called back: she rejoins the Commander
+  else s.whereabouts[name] = ARK_SPOTS.includes(s.location) ? s.location : "central"; // back to the Ark, off duty
   return s;
 }
 
@@ -613,6 +752,23 @@ export function applyItem(state, item, name) {
   s.player.items.splice(at, 1);
   return s;
 }
+// Caught early (Corruption under EARLY_WIPE), a memory wipe in the Ark only has to erase the days since she
+// was infected: she's back to how she was with you then. Later, only a full wipe works (below).
+export const EARLY_WIPE = 40;
+export const EARLY_WIPE_COST = 600;
+export function earlyWipe(state, name) {
+  const m = state.squad.find((x) => x.name === name);
+  if (!m || !m.corruption || m.corruption >= EARLY_WIPE || state.location !== "central" || state.player.credits < EARLY_WIPE_COST) return state;
+  const s = structuredClone(state);
+  const x = s.squad.find((y) => y.name === name);
+  const days = s.day - (x.infectedDay ?? s.day);
+  x.corruption = 0;
+  x.bond = Math.min(x.bond, x.bondBefore ?? x.bond);
+  delete x.infectedDay; delete x.bondBefore;
+  s.player.credits -= EARLY_WIPE_COST;
+  s.deeds.push({ day: s.day, text: `had ${name}'s last ${days || "few"} day${days === 1 ? "" : "s"} of memories wiped to stop her Corruption`, kind: "other", targets: [name], notoriety: 0 });
+  return s;
+}
 // A memory wipe in the Ark ends Corruption if caught early, but the Nikke forgets you.
 export const WIPE_COST = 1500;
 export function memoryWipe(state, name) {
@@ -623,6 +779,7 @@ export function memoryWipe(state, name) {
   x.corruption = 0;
   x.bond = 0;
   x.morale = 50;
+  delete x.infectedDay; delete x.bondBefore;
   s.player.credits -= WIPE_COST;
   s.relations[name] = { attitude: 0, bond: "", note: "memory wiped; doesn't remember you" };
   s.deeds.push({ day: s.day, text: `had ${name}'s memory wiped to stop her Corruption`, kind: "other", targets: [name], notoriety: 0 });
@@ -667,21 +824,37 @@ export function tagsToResult(text) {
   return at ? { ...out, narration: (prose + t.slice(at)).trim() } : null;
 }
 
-export function applyResult(state, r, actionText) {
+export function applyResult(state, r, actionText, rng = Math.random) {
   const s = structuredClone(state);
   const p = s.player;
+  const options = list(r.options).map((o) => str(o, 140)).filter(Boolean).slice(0, 4);
   if (actionText) push(s.log, { role: "player", text: str(actionText, 2000) }, MAX.log);
-  push(s.log, { role: "gm", text: str(r.narration, 12000) || "…" }, MAX.log);
+  push(s.log, { role: "gm", text: stripOptions(str(r.narration, 12000), options) || "…" }, MAX.log);
   s.turns += 1;
 
   const days = clamp(Math.round(num(r.day_advance)), 0, 30);
   if (LOCATIONS[r.location] && r.location !== s.location) s.location = r.location;
   // Mission spots anywhere on the surface: markers on the map the player can travel to.
+  // Quest updates first, so a marker given for a quest's next step lands on that step.
+  for (const q of list(r.quests_new).slice(0, 3)) {
+    if (!str(q?.title, 80)) continue;
+    const steps = list(q.steps).map((t) => str(t, 140)).filter(Boolean).slice(0, 6).map((text) => ({ kind: "story", text, done: false }));
+    push(s.quests, { title: str(q.title, 80), giver: canonName(q.giver), goal: str(q.goal, 240), reward: str(q.reward, 120), status: "active", day: s.day, ...(steps.length ? { steps, step: 0 } : {}) }, MAX.quests);
+  }
+  for (const u of list(r.quests_update)) {
+    const q = s.quests.find((x) => x.status === "active" && x.title.toLowerCase() === String(u?.title || "").toLowerCase());
+    if (!q) continue;
+    if (u.step_done && q.steps && !q.mission && q.steps[q.step]) { q.steps[q.step].done = true; q.step += 1; } // board missions check their own steps
+    if (u.status === "failed" || (u.status === "completed" && !(q.mission && q.steps))) finishQuest(s, q, u.status); // the game completes board missions
+    else if (q.steps && !q.mission && q.step >= q.steps.length) finishQuest(s, q, "completed");
+  }
   for (const w of list(r.waypoints).slice(0, 3)) {
     if (!w?.name || !Number.isFinite(Number(w.x)) || !Number.isFinite(Number(w.y))) continue;
+    const q = s.quests.find((x) => x.status === "active" && x.title.toLowerCase() === String(w.quest || "").toLowerCase());
     s.waypoints = list(s.waypoints).filter((x) => x.name !== str(w.name, 60));
     push(s.waypoints, { name: str(w.name, 60), x: clamp(Math.round(Number(w.x)), 5, 595), y: clamp(Math.round(Number(w.y)), 5, 185), note: str(w.note, 200), day: s.day,
-      zone: clamp(Math.round(num(w.danger_km) / KM) || 6, 2, 25), danger: clamp(Math.round(num(w.danger)) || 50, 0, 100) }, 8);
+      zone: clamp(Math.round(num(w.danger_km) / KM) || 6, 2, 25), danger: clamp(Math.round(num(w.danger)) || 50, 0, 100),
+      ...(q ? { quest: q.title, step: q.step ?? 0 } : {}) }, 8);
   }
   passDays(s, days);
   p.hp = clamp(p.hp + clamp(Math.round(num(r.hp_change)), -p.maxHp, p.maxHp), 0, p.maxHp);
@@ -702,7 +875,9 @@ export function applyResult(state, r, actionText) {
     if (!m) continue;
     m.bond = clamp(m.bond + clamp(num(c.bond), -30, 15), 0, 100);
     m.morale = clamp(m.morale + clamp(num(c.morale), -40, 40), 0, 100);
-    if (m.name !== "Rapunzel" && !m.immune) m.corruption = clamp(m.corruption + clamp(num(c.corruption), -100, 40), 0, 100);
+    const dc = clamp(num(c.corruption), -100, 40);
+    if (dc > 0) corrupt(m, dc, s.day);
+    else if (m.name !== "Rapunzel" && !m.immune) m.corruption = clamp(m.corruption + dc, 0, 100);
     m.hp = clamp(m.hp + clamp(num(c.hp), -100, 100), 0, 100);
   }
   for (const c of list(r.relationship_changes).slice(0, 12)) {
@@ -711,27 +886,13 @@ export function applyResult(state, r, actionText) {
     const cur = s.relations[name] || { attitude: 0, bond: "", note: "" };
     let bond = BONDS.includes(c.bond) ? c.bond : cur.bond;
     if (bond === "lover" && isYouthful(name)) bond = "friend";
-    s.relations[name] = { attitude: clamp(cur.attitude + clamp(Math.round(num(c.change)), -60, 30), -100, 100), bond, note: str(c.note, 120) || cur.note };
+    // A new lover settles into a way of being with the Commander; it stays even if the bond changes later.
+    const tendency = cur.tendency || (LOVE.test(bond) ? pick(TENDENCIES, rng) : "");
+    s.relations[name] = { attitude: clamp(cur.attitude + clamp(Math.round(num(c.change)), -60, 30), -100, 100), bond, note: str(c.note, 120) || cur.note, ...(tendency ? { tendency } : {}) };
   }
   for (const f of list(r.faction_changes)) if (FACTIONS[f?.faction] && f.faction !== "rapture") s.factions[f.faction] = clamp(s.factions[f.faction] + clamp(num(f.change), -40, 20), -100, 100);
   if (["central", "rogue", "eden"].includes(r.allegiance_change)) s.allegiance = r.allegiance_change;
 
-  for (const q of list(r.quests_new).slice(0, 3)) if (str(q?.title, 80)) push(s.quests, { title: str(q.title, 80), giver: canonName(q.giver), goal: str(q.goal, 240), reward: str(q.reward, 120), status: "active", day: s.day }, MAX.quests);
-  for (const u of list(r.quests_update)) {
-    const q = s.quests.find((x) => x.status === "active" && x.title.toLowerCase() === String(u?.title || "").toLowerCase());
-    if (!q || !["completed", "failed"].includes(u.status)) continue;
-    q.status = u.status;
-    s.waypoints = list(s.waypoints).filter((w) => w.name !== q.title);
-    if (u.status === "completed" && q.mission) { // a board mission pays what it promised
-      s.player.credits += q.mission.credits;
-      s.player.merit += q.mission.merit;
-      promote(s);
-    }
-    if (u.status === "completed") {
-      gainXp(s, q.mission?.xp ?? 60);
-      if (q.giver) s.relations[q.giver] = { ...(s.relations[q.giver] || { bond: "", note: "" }), attitude: clamp((s.relations[q.giver]?.attitude ?? 0) + 15, -100, 100) };
-    }
-  }
   for (const mv of list(r.character_moves).slice(0, 8)) {
     const name = canonName(mv?.name);
     if (findPerson(name) && LOCATIONS[mv.location] && !inSquad(s, name)) s.whereabouts[name] = mv.location;
@@ -757,9 +918,16 @@ export function applyResult(state, r, actionText) {
   }
   for (const n of list(r.news).slice(0, 3)) if (str(n, 200)) push(s.news, { day: s.day, text: str(n, 200) }, MAX.news);
   if (str(r.journal, 300)) push(s.journal, { day: s.day, text: str(r.journal, 300) }, MAX.journal);
-  s.present = list(r.present_characters).map(canonName).filter(Boolean).slice(0, 10);
-  s.options = list(r.options).map((o) => str(o, 140)).filter(Boolean).slice(0, 4);
-  if (r.combat_start?.name && !s.combat && !s.ntr?.on) s.pendingFight = { name: str(r.combat_start.name, 60), power: clamp(num(r.combat_start.power) || 20, 1, 100), element: str(r.combat_start.element, 10), others: list(r.combat_start.others).slice(0, 3) };
+  if (Array.isArray(r.present_characters)) s.present = r.present_characters.map(canonName).filter(Boolean).slice(0, 10); // omitted = nobody came or went
+  s.options = options;
+  const fight = r.combat_start?.name && !s.combat && !s.ntr?.on
+    ? { name: str(r.combat_start.name, 60), power: clamp(num(r.combat_start.power) || 20, 1, 100), element: str(r.combat_start.element, 10), others: list(r.combat_start.others).slice(0, 3) } : null;
+  // A board mission's enemy waits at its objective: the story can't bring it to the squad anywhere else.
+  const cls = (t) => String(t).match(/Servant|Master|Lord|Tyrant/i)?.[0].toLowerCase() || "";
+  const elsewhere = (q) => q.status === "active" && q.mission && q.steps && Math.abs(q.mission.power - fight.power) <= 3
+    && cls(fight.name) === cls(q.mission.enemy) && !at(s, q.mission.x, q.mission.y, 1.5);
+  if (fight && !s.quests.some(elsewhere)) s.pendingFight = fight;
+  advanceMissions(s); // the story may have moved the Commander (back to the Outpost, say)
   if (r.game_over === true || p.hp <= 0) s.gameOver = true;
   return s;
 }

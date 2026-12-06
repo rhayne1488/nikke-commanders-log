@@ -1,7 +1,7 @@
 // Squad combat: the Commander gives orders, the deployed Nikkes fight. Dice, Code Chip elements,
 // and the Burst chain (I → II → III, never skipping a stage) decide it.
 import { BEATS, ELEMENTS } from "./data/world.js";
-import { clamp, difficultyOf, findPerson, formOf, gainXp, growPower, statMod } from "./state.js";
+import { advanceMissions, clamp, corrupt, difficultyOf, findPerson, formOf, gainXp, growPower, statMod } from "./state.js";
 
 export const MOVES = [
   { id: "fire", name: "Open Fire", desc: "Everyone shoots. Builds the Burst gauge." },
@@ -18,12 +18,20 @@ export const INTENTS = {
   sweep: { label: "Winding up a sweep", hint: "Hits the whole squad — Take Cover." },
   exposed: { label: "Core exposed", hint: "Target the Core can't miss and hits harder; it barely fights back." },
   shield: { label: "Raising a shield", hint: "Gunfire barely scratches it. Burst breaks through; Take Cover to regroup and charge the gauge." },
+  // A swarm of small Raptures fights differently.
+  swarm: { label: "Swarming the squad", hint: "Several Nikkes get hit at once — Take Cover." },
+  rush: { label: "Piling onto one Nikke", hint: "Heavy damage to one Nikke — Take Cover." },
+  cluster: { label: "Bunched together", hint: "Easy targets: Open Fire or Burst hits much harder." },
 };
 const INTENT_WEIGHTS = [["volley", 35], ["charge", 20], ["sweep", 15], ["exposed", 15], ["shield", 15]];
+const SWARM_WEIGHTS = [["swarm", 50], ["rush", 25], ["cluster", 25]];
+// Weak Raptures come in swarms; from SWARM_BELOW power up, one big Rapture fights alone.
+export const SWARM_BELOW = 35;
+export const unitsLeft = (c) => (c.count > 1 ? Math.ceil((c.hp / 100) * c.count) : c.hp > 0 ? 1 : 0);
 function pickIntent(s, rng) {
   const team = deployed(s);
   let r = rng() * 100;
-  const kind = INTENT_WEIGHTS.find(([, w]) => (r -= w) < 0)?.[0] || "volley";
+  const kind = (s.combat.count > 1 ? SWARM_WEIGHTS : INTENT_WEIGHTS).find(([, w]) => (r -= w) < 0)?.[0] || (s.combat.count > 1 ? "swarm" : "volley");
   // Defenders draw fire.
   const target = team.find((m) => formOf(m)?.cls === "Defender" && rng() < 0.5) || team[Math.floor(rng() * team.length)];
   s.combat.intent = { kind, target: target?.name || "" };
@@ -38,14 +46,16 @@ export const avgPower = (team) => (team.length ? team.reduce((a, m) => a + m.pow
 const gapFactor = (gap) => 1.035 ** gap;
 export const fullBurstReady = (s) => ["I", "II", "III"].every((b) => deployed(s).some((m) => formOf(m)?.burst === b));
 
-export function startCombat(state, { name, power, element, others = [] }, rng = Math.random) {
+export function startCombat(state, { name, power, element, others = [], quest }, rng = Math.random) {
   const s = structuredClone(state);
   const p = findPerson(name);
+  const pw = clamp(Math.round(p?.power ?? power ?? 20), 1, 100);
+  const count = pw < SWARM_BELOW && !p ? clamp(Math.round(10 - pw / 5), 3, 9) : 1; // named Raptures always fight alone
   s.combat = {
-    enemy: name, power: clamp(Math.round(p?.power ?? power ?? 20), 1, 100),
+    enemy: name, power: pw, count, quest: quest || "",
     element: ELEMENTS.includes(element) ? element : p?.element || ELEMENTS[Math.floor(rng() * ELEMENTS.length)],
     others: others.map((o) => `${o.name}${o.power ? ` (${o.power})` : ""}`).join(", "),
-    hp: 100, gauge: 0, fullBurst: 0, round: 0, log: [`${name} engages! (power ${Math.round(p?.power ?? power ?? 20)})`], over: "",
+    hp: 100, gauge: 0, fullBurst: 0, round: 0, log: [count > 1 ? `A swarm of ${count} closes in: ${name}! (power ${pw})` : `${name} engages! (power ${pw})`], over: "",
   };
   delete s.pendingFight;
   pickIntent(s, rng);
@@ -95,6 +105,8 @@ export function combatRound(state, move, rng = Math.random) {
   }
   if (c.fullBurst > 0) { mult *= 2.5; c.fullBurst -= 1; }
   if (intent.kind === "shield" && !burstFired && mult > 0) { mult *= 0.3; log.push("Its shield soaks up most of the fire."); }
+  if (intent.kind === "cluster" && mult > 0 && move !== "core") { mult *= 1.6; log.push("They're bunched up: every shot finds a target."); }
+  const before = unitsLeft(c);
   const accuracy = 1 + statMod(st.command) * 0.05;
   let dealt = 0;
   for (const m of team) {
@@ -106,7 +118,7 @@ export function combatRound(state, move, rng = Math.random) {
   dealt = (dealt / Math.max(1, c.power)) * 6 * mult * accuracy / gapFactor(Math.max(0, gap));
   if (team.length) {
     c.hp = clamp(c.hp - Math.round(dealt), 0, 100);
-    if (mult > 0) log.push(`The squad hits for ${Math.round(dealt)}.`);
+    if (mult > 0) log.push(c.count > 1 ? `${before > unitsLeft(c) ? `The squad cuts down ${before - unitsLeft(c)} of them` : "The squad wounds the swarm"} (${unitsLeft(c)} of ${c.count} left).` : `The squad hits for ${Math.round(dealt)}.`);
     c.gauge = clamp(c.gauge + (move === "cover" && intent.kind !== "shield" ? 10 : 25), 0, 100);
   }
   // Supporters patch the most damaged squadmate.
@@ -119,19 +131,22 @@ export function combatRound(state, move, rng = Math.random) {
   // Their attack, as announced.
   const alive = deployed(s);
   const target = alive.find((m) => m.name === intent.target) || alive[Math.floor(rng() * alive.length)];
-  const raw = c.power * (0.5 + rng() * 0.6) / Math.max(10, avgPower(team)) * 10 * gapFactor(Math.max(0, gap)) * difficultyOf(s).dmg;
-  const power = { volley: 1, charge: 2, sweep: 0.45, exposed: 0.4, shield: 0.5 }[intent.kind] ?? 1;
-  const cover = move === "cover" ? (intent.kind === "charge" ? 0.25 : 0.4) : 1;
-  const hit = intent.kind === "sweep" ? alive : target ? [target] : [];
-  if (intent.kind === "charge" && target) log.push(move === "cover" ? "The squad ducks the heavy shot!" : `The heavy shot lands on ${target.name}!`);
+  // A thinned-out swarm hits softer.
+  const raw = c.power * (0.5 + rng() * 0.6) / Math.max(10, avgPower(team)) * 10 * gapFactor(Math.max(0, gap)) * difficultyOf(s).dmg * (unitsLeft(c) / (c.count || 1));
+  const power = { volley: 1, charge: 2, sweep: 0.45, exposed: 0.4, shield: 0.5, swarm: 0.55, rush: 1.8, cluster: 0.3 }[intent.kind] ?? 1;
+  const cover = move === "cover" ? (intent.kind === "charge" || intent.kind === "rush" ? 0.25 : 0.4) : 1;
+  // A swarm spreads over up to three Nikkes, the intended target first.
+  const spread = [target, ...alive.filter((m) => m !== target).sort(() => rng() - 0.5)].filter(Boolean).slice(0, 3);
+  const hit = intent.kind === "sweep" ? alive : intent.kind === "swarm" ? spread : target ? [target] : [];
+  if ((intent.kind === "charge" || intent.kind === "rush") && target) log.push(move === "cover" ? "The squad ducks the heavy blow!" : `It lands on ${target.name}!`);
   for (const m of hit) {
     const taken = Math.round(raw * power * cover * (formOf(m)?.cls === "Defender" ? 0.7 : 1));
     m.hp = clamp(m.hp - taken, 0, 100);
-    log.push(`${c.enemy} hits ${m.name} for ${taken}${m.hp === 0 ? ` — ${m.name} is down!` : ""}.`);
+    log.push(taken ? `${c.enemy} hits ${m.name} for ${taken}${m.hp === 0 ? ` — ${m.name} is down!` : ""}.` : `${c.enemy} grazes ${m.name}.`);
     // Strong Raptures carry Corruption.
     if (c.power >= 50 && m.name !== "Rapunzel" && !m.immune && rng() < 0.25 / hit.length) {
       const add = 10 + Math.floor(rng() * 16);
-      m.corruption = clamp(m.corruption + add, 0, 100);
+      corrupt(m, add, s.day);
       log.push(`A tentacle pierces ${m.name}: Corruption +${add}.`);
     }
   }
@@ -169,7 +184,10 @@ export function endCombat(state) {
   s.combat = null;
   if (c.over === "lost") s.player.hp = Math.max(1, s.player.hp); // rescued, not killed: the story decides what it cost
   if (c.over === "won") s.deeds.push({ day: s.day, text: `destroyed ${c.enemy}`, kind: "defeated", targets: [c.enemy], notoriety: c.power >= 80 ? 2 : 1 });
+  const q = c.over === "won" && c.quest && s.quests.find((x) => x.title === c.quest && x.status === "active" && x.mission);
+  if (q) q.mission.won = true;
+  const notes = advanceMissions(s);
   const hurt = s.squad.filter((m) => m.hp < 50).map((m) => `${m.name} ${m.hp === 0 ? "down" : `at ${m.hp}%`}`);
-  const text = `[BATTLE RESULT vs ${c.enemy} (power ${c.power}): ${c.over === "won" ? "VICTORY" : c.over === "fled" ? "the squad RETREATED" : "DEFEAT — the Commander was overwhelmed and dragged out half-dead"} after ${c.round} rounds.${hurt.length ? ` Damaged: ${hurt.join(", ")}.` : ""} Narrate the aftermath; don't refight it.]`;
+  const text = `[BATTLE RESULT vs ${c.count > 1 ? `a swarm of ${c.count} ` : ""}${c.enemy} (power ${c.power}): ${c.over === "won" ? "VICTORY" : c.over === "fled" ? "the squad RETREATED" : "DEFEAT — the Commander was overwhelmed and dragged out half-dead"} after ${c.round} rounds.${hurt.length ? ` Damaged: ${hurt.join(", ")}.` : ""} Narrate the aftermath; don't refight it.]${notes.length ? ` ${notes.join(" ")}` : ""}`;
   return { state: s, text };
 }

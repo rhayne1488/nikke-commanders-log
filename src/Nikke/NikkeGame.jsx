@@ -8,12 +8,13 @@ import {
   BACKGROUNDS, DIFFICULTIES, ELEMENT_COLOR, FACTIONS, FORM_STEP, HUMANS, LOCATIONS, NAMED_RAPTURES, NIKKES, NPC_NIKKES, RANKS, RAPTURE_CLASSES, SHOP, SQUADS, STAT_HELP, STAT_KEYS, YOUTHFUL,
 } from "./data/world.js";
 import { rawReplyOf, runTurn, sideChat } from "./engine.js";
-import { INTENTS, MOVES, avgPower, combatRound, endCombat, fullBurstReady, startCombat } from "./combat.js";
+import { INTENTS, MOVES, avgPower, combatRound, endCombat, fullBurstReady, startCombat, unitsLeft } from "./combat.js";
 import {
   CHEATS, OP_STAGES, activeSlotId, applyResult, attemptRecruit, bondLevel, buyItem, canShop, cheat, closeness, controlOf, deleteSlot, findPerson, intimateActions, formOf, importSave, nextFormAt, listSlots, loadSlot,
-  localsAt, memoryWipe, missionOf, newGame, ntrIntervene, ntrSetRival, ntrSetTarget, ntrStage, ntrTargets, rankOf, recruitChance, recruitWait, rollStats, setNtr, spendPoint, statMod, threatOf, toggleDeploy, travel, applyItem, acceptMission, commandStrength, KM, placeOf, modesFor, fieldThreat, SEA, writeSlot, xpToNext, WIPE_COST,
+  localsAt, memoryWipe, missionOf, earlyWipe, EARLY_WIPE, EARLY_WIPE_COST, skinsOf, skinOf, setSkin, SKIN_BOND, squadSpot, stripOptions, markerLive, missionFight, abandonQuest, reputationOf, repLabel, tripDays, newGame, ntrIntervene, ntrSetRival, ntrSetTarget, ntrStage, ntrTargets, rankOf, recruitChance, recruitWait, rollStats, setNtr, spendPoint, statMod, threatOf, toggleDeploy, travel, applyItem, acceptMission, commandStrength, KM, placeOf, modesFor, fieldThreat, SEA, writeSlot, xpToNext, WIPE_COST,
 } from "./state.js";
 import { RIVALS } from "./data/rivals.js";
+import { reputeOf } from "./data/reputation.js";
 import { useWikiFile, useWikiImage, wikiFileKey } from "./wikiImages.js";
 import { ApiProviderSelector, ProviderSettingsPanel } from "../Game/GameUI/settings.jsx";
 import { getStoredProvider, loadProviderSettingsFormState, normalizeProvider, persistProviderSetting } from "../Game/AI/providerConfig.js";
@@ -127,6 +128,71 @@ function ZoomView({ url, onClose }) {
       <img src={url} alt="" referrerPolicy="no-referrer" />
       <button className="nk-zoom-close" autoFocus onClick={onClose}>Close</button>
     </div>
+  );
+}
+
+// Open anyone's information card from anywhere (the root shows it).
+const openCard = (name) => window.dispatchEvent(new CustomEvent("nk-card", { detail: name }));
+const CardLink = ({ name, children }) => <button className="nk-link" onClick={() => openCard(name)}>{children || name}</button>;
+
+// A character's full-body art from the wiki: her costume's when she wears one, else her form's.
+function FullBody({ name, page, skin }) {
+  const key = wikiFileKey(page || name);
+  const base = wikiFileKey(name);
+  const url = useWikiFile([...(skin ? [`${base}_(${skin.replaceAll(" ", "_")})_FB.png`] : []), `${key}_FB.png`]);
+  const [broken, setBroken] = useState(false);
+  if (url === undefined) return <div className="nk-fullbody nk-fullbody-wait" aria-hidden="true" />;
+  if (!url || broken) return <div className="nk-fullbody"><Face name={name} page={page} size={140} /></div>;
+  return <div className="nk-fullbody"><img {...zoomProps(url, name)} src={url} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} /></div>;
+}
+
+const REPUTE_TEXT = { drawn: "Your fame draws her in.", scornful: "Your fame puts her off.", shy: "Your fame makes her nervous.", unmoved: "Your fame doesn't sway her; she judges you in person." };
+function CharacterCard({ name, state, setState, act, busy, onClose }) {
+  useEscape(onClose);
+  const p = findPerson(name);
+  const m = state?.squad.find((x) => x.name === name);
+  const f = m ? formOf(m) : p;
+  const r = state?.relations[name];
+  const rapture = p?.kind === "rapture" || NAMED_RAPTURES.some((x) => x.name === name);
+  const skins = m ? skinsOf(name) : [];
+  const where = m ? (m.deployed ? "Deployed with you" : `On standby · ${placeOf(state, squadSpot(state, m))?.name}`) : missionLabel(state, name) || (p?.home && !p.past ? `Usually at ${LOCATIONS[p.home]?.name || "?"}` : "");
+  return createPortal(
+    <div className="nk-modal" role="dialog" aria-modal="true" aria-label={`${name}'s card`} onClick={onClose}>
+      <div className="nk-modal-body nk-charcard" onClick={(e) => e.stopPropagation()}>
+        {!rapture && <FullBody name={name} page={f?.page} skin={m ? skinOf(m) : ""} />}
+        <div className="nk-charinfo">
+          <div className="nk-row-between"><h2>{f?.display || name}</h2><button onClick={onClose}>Close</button></div>
+          {p?.kind === "nikke" && <Tags p={f} />}
+          <p className="nk-muted"><small>{[p?.squad, p?.kind === "nikke" ? `power ${m?.power ?? p.power}` : FACTIONS[p?.faction]?.name, rapture && p?.power ? `power ${p.power}` : "", state.fates[name] ? state.fates[name].status : ""].filter(Boolean).join(" · ")}</small></p>
+          <p>{f?.about || p?.about || "No records."}</p>
+          {where && <p className="nk-mission"><small>{where}</small></p>}
+          {m && (
+            <div className="nk-card">
+              <Bar value={m.hp} color="#80ed99" label="Condition" />
+              <Bar value={m.morale} color="#4cc9f0" label="Morale" />
+              <Bar value={m.bond} color="#ffc531" label={`Bond (Lv ${bondLevel(m)})`} />
+              {m.corruption > 0 && <Bar value={m.corruption} color="#ef233c" label="Corruption" />}
+            </div>
+          )}
+          {r && <p><small><b>{attitudeLabel(r.attitude)}</b> ({r.attitude}){r.bond ? ` · ${r.bond}` : ""}{r.tendency ? ` · as a lover: ${r.tendency}` : ""}{r.note ? ` — ${r.note}` : ""}</small></p>}
+          {p?.kind === "nikke" && <p className="nk-muted"><small>{REPUTE_TEXT[reputeOf(name)]}</small></p>}
+          {p?.forms?.length > 0 && <p className="nk-formname"><small>Forms: {p.forms.map(([fm], i) => `${fm} (P${p.power + FORM_STEP * (i + 1)})`).join(" → ")}</small></p>}
+          {skins.length > 0 && (
+            <div>
+              <small className="nk-muted">Costumes{m.bond < SKIN_BOND ? ` · ask her once your bond reaches ${SKIN_BOND} (now ${m.bond})` : formOf(m).formIndex ? " · not in her current form" : ""}</small>
+              <div className="nk-row nk-wrap">
+                {skinOf(m) && <button className="nk-mini" disabled={busy} onClick={() => act(`I ask ${name} to change back into her usual outfit.`, setSkin(state, name, ""))}>Usual outfit</button>}
+                {skins.map((k) => (
+                  <button key={k} className={`nk-mini${skinOf(m) === k ? " nk-on" : ""}`} disabled={busy || m.bond < SKIN_BOND || !!formOf(m).formIndex || skinOf(m) === k}
+                    onClick={() => act(`I ask ${name} to change into her "${k}" outfit.`, setSkin(state, name, k))}>{k}</button>))}
+              </div>
+            </div>
+          )}
+          {m && setState && <SquadExtras m={m} state={state} setState={setState} />}
+        </div>
+      </div>
+    </div>,
+    document.querySelector(".nk-root") || document.body,
   );
 }
 
@@ -250,14 +316,35 @@ function exportSave(state) {
 
 const MD = { p: ({ children }) => <p>{children}</p> };
 // Each "**Name:** line" on its own paragraph, even when the reply put them on consecutive lines.
-const scriptLines = (t) => String(t).replace(/\n(?=\*\*[^*\n]{1,40}:\*\*)/g, "\n\n");
+const scriptLines = (t) => String(t).replace(/\n(?=\*\*[^*\n]{1,40}(?::\*\*|\*\*:))/g, "\n\n");
+const SPEAKER = /^\*\*([^*\n]{1,40}?)(?::\*\*|\*\*:)\s*([\s\S]*)$/;
+// A narration as boxes: plain narration, and one dialogue box per speaker (their lines in a row merged).
+function Narration({ text, options = [] }) {
+  const blocks = [];
+  for (const para of scriptLines(stripOptions(text, options)).split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean)) {
+    const m = para.match(SPEAKER);
+    const last = blocks.at(-1);
+    if (m && last?.who === m[1]) last.lines.push(m[2]);
+    else blocks.push(m ? { who: m[1], lines: [m[2]] } : { lines: [para] });
+  }
+  return blocks.map((b, i) => {
+    if (!b.who) return <div key={i} className="nk-narr"><ReactMarkdown components={MD}>{b.lines[0]}</ReactMarkdown></div>;
+    const p = findPerson(b.who);
+    return (
+      <div key={i} className="nk-line" style={{ "--who": ELEMENT_COLOR[p?.element] || "var(--nk-accent)" }}>
+        {p && p.kind !== "rapture" ? <button className="nk-line-face" aria-label={`About ${p.name}`} onClick={() => openCard(p.name)}><Face name={p.name} size={44} zoomable={false} /></button> : <span className="nk-face nk-face-txt nk-line-face" aria-hidden="true">{b.who.slice(0, 2)}</span>}
+        <div><b className="nk-speaker">{b.who}</b>{b.lines.map((l, j) => <ReactMarkdown key={j} components={MD}>{l}</ReactMarkdown>)}</div>
+      </div>
+    );
+  });
+}
 function GmEntry({ text, busy, onApply }) {
   const raw = rawReplyOf(text);
-  if (!raw) return <ReactMarkdown components={MD}>{scriptLines(text)}</ReactMarkdown>;
+  if (!raw) return <Narration text={text} />;
   return (
     <div className="nk-card nk-alert">
       <p className="nk-muted"><small>This reply came back garbled, so its changes weren't applied.</small></p>
-      <ReactMarkdown components={MD}>{scriptLines(raw.narration)}</ReactMarkdown>
+      <Narration text={raw.narration} options={raw.options || []} />
       <button disabled={busy} onClick={() => onApply(raw)}>Apply Missed Changes</button>
     </div>
   );
@@ -333,7 +420,7 @@ function WorldMap({ state, selected, onSelect, onEnlarge }) {
           </g>
         );
       })}
-      {(state.waypoints || []).map((w) => {
+      {(state.waypoints || []).filter((w) => markerLive(state, w)).map((w) => {
         const on = selected?.name === w.name;
         return (
           <g key={w.name} className="nk-map-node" tabIndex={0} role="button" aria-label={`Mission marker: ${w.name}`}
@@ -406,7 +493,7 @@ function MapTab({ state, act, busy, setState }) {
             </button>))}
           </div>
         )}
-        {point && sel.name && <button className="nk-mini" onClick={() => { setState({ ...state, waypoints: state.waypoints.filter((w) => w.name !== sel.name) }); setSel(state.location); }}>Remove marker</button>}
+        {point && sel.name && !sel.quest && <button className="nk-mini" onClick={() => { setState({ ...state, waypoints: state.waypoints.filter((w) => w.name !== sel.name) }); setSel(state.location); }}>Remove marker</button>}
       </div>
   );
   return (
@@ -462,7 +549,8 @@ function PersonActions({ name, state, act, busy, setState }) {
 }
 
 function PeopleTab({ state, act, busy, setState }) {
-  const here = [...new Set([...state.present.filter((n) => !state.squad.some((m) => m.name === n)), ...localsAt(state, state.location).map((p) => p.name)])];
+  const offDuty = state.squad.filter((m) => !m.deployed && squadSpot(state, m) === state.location).map((m) => m.name);
+  const here = [...new Set([...offDuty, ...state.present.filter((n) => !state.squad.some((m) => m.name === n)), ...localsAt(state, state.location).map((p) => p.name)])];
   if (!here.length) return <p className="nk-muted">Nobody notable here.</p>;
   return (
     <ul className="nk-list">
@@ -472,7 +560,7 @@ function PeopleTab({ state, act, busy, setState }) {
         return (
           <li key={n} className="nk-card">
             <div className="nk-person"><Face name={n} />
-              <div><b>{n}</b>{r && <span className="nk-muted"> · {attitudeLabel(r.attitude)}{r.bond ? ` [${r.bond}]` : ""}</span>}<br /><Tags p={p} />
+              <div><b><CardLink name={n} /></b>{offDuty.includes(n) && <span className="nk-good"> · your squad, off duty</span>}{r && <span className="nk-muted"> · {attitudeLabel(r.attitude)}{r.bond ? ` [${r.bond}]` : ""}</span>}<br /><Tags p={p} />
                 <small className="nk-muted">{p?.about}</small></div>
             </div>
             <PersonActions name={n} state={state} act={act} busy={busy} setState={setState} />
@@ -492,8 +580,9 @@ function SquadCard({ m, state, setState, act, busy }) {
     <li className={`nk-card${m.deployed ? "" : " nk-standby"}`}>
       <div className="nk-person"><Face key={p?.page} name={m.name} page={p?.page} size={56} />
         <div className="nk-grow">
-          <div className="nk-row-between"><b className={p?.formIndex ? "nk-formname" : ""}>{p?.display || m.name}</b><span className="nk-muted nk-num">P{m.power} · Bond Lv {bondLevel(m)}</span></div>
+          <div className="nk-row-between"><b className={p?.formIndex ? "nk-formname" : ""}><CardLink name={m.name}>{p?.display || m.name}</CardLink></b><span className="nk-muted nk-num">P{m.power} · Bond Lv {bondLevel(m)}</span></div>
           <Tags p={p} />
+          {!m.deployed && <small className="nk-muted"><br />Off duty at {placeOf(state, squadSpot(state, m))?.name}</small>}
           {next && <div className="nk-nextform" title={`Next form: ${m.name}: ${p.forms[p.formIndex][0]}`}>Next form at P{next}<Bar value={FORM_STEP - (next - m.power)} max={FORM_STEP} color="#ffc531" label="Progress to next form" /></div>}
           <Bar value={m.hp} color="#80ed99" label="Condition" />
           <Bar value={m.morale} color="#4cc9f0" label="Morale" />
@@ -510,14 +599,29 @@ function SquadCard({ m, state, setState, act, busy }) {
             <button className="nk-mini" disabled={!item} onClick={() => { const s = applyItem(state, item, m.name); if (s) { sfx("heal"); setState(s); setItem(""); } }}>Use</button>
           </>
         )}
-        {m.corruption > 0 && state.location === "central" && (
-          <button className="nk-mini nk-danger" disabled={state.player.credits < WIPE_COST} onClick={() => {
-            if (window.confirm(`Wipe ${m.name}'s memory to stop her Corruption? She'll forget you (bond resets). ${credits(WIPE_COST)}.`)) setState(memoryWipe(state, m.name));
-          }}>Memory wipe</button>
-        )}
         <PersonActions name={m.name} state={state} act={act} busy={busy} setState={setState} />
       </div>
+      <SquadExtras m={m} state={state} setState={setState} />
     </li>
+  );
+}
+
+// What can be done about a Nikke's Corruption, run by the game rather than the story.
+function SquadExtras({ m, state, setState }) {
+  if (!m.corruption) return null;
+  const inArk = state.location === "central";
+  const early = m.corruption < EARLY_WIPE;
+  const days = state.day - (m.infectedDay ?? state.day);
+  return (
+    <div className="nk-corrupt" role="group" aria-label={`${m.name}'s Corruption`}>
+      <small><b>Corrupted {m.corruption}/100</b>, rising every day. At 100 she turns Irregular and is lost.
+        {inArk ? "" : " Treat her in the Ark Central District:"} {early ? `an early wipe erases only the ${days || "few"} day${days === 1 ? "" : "s"} since she was infected (under ${EARLY_WIPE})` : "only a full memory wipe works now; she'll forget you"}{state.player.items.includes("Vapaus") ? ", or give her Vapaus (Use item)." : "."}</small>
+      {inArk && (early
+        ? <button className="nk-mini" disabled={state.player.credits < EARLY_WIPE_COST} onClick={() => setState(earlyWipe(state, m.name))}>Early wipe · {credits(EARLY_WIPE_COST)}</button>
+        : <button className="nk-mini nk-danger" disabled={state.player.credits < WIPE_COST} onClick={() => {
+          if (window.confirm(`Wipe ${m.name}'s memory to stop her Corruption? She'll forget you (bond resets). ${credits(WIPE_COST)}.`)) setState(memoryWipe(state, m.name));
+        }}>Full memory wipe · {credits(WIPE_COST)}</button>)}
+    </div>
   );
 }
 
@@ -534,6 +638,7 @@ function Sheet({ state, setState }) {
         <dt>Credits</dt><dd className="nk-num">{credits(p.credits)}</dd>
         <dt>Merit</dt><dd className="nk-num">{p.merit}{p.rank < RANKS.length - 1 ? ` → ${RANKS[p.rank + 1]}` : ""}</dd>
         <dt>Allegiance</dt><dd>{state.allegiance === "central" ? "Central Government" : state.allegiance === "eden" ? "Eden" : "Rogue"}</dd>
+        <dt title="From public deeds, rank, finished missions and operations. Some Nikkes are drawn to fame, some put off by it.">Reputation</dt><dd className="nk-num">{repLabel(reputationOf(state))} ({reputationOf(state)})</dd>
       </dl>
       <div className="nk-abilities">
         {STAT_KEYS.map((k) => (
@@ -568,13 +673,13 @@ function CombatPanel({ state, setState, onFinish }) {
     <section className="nk-combat" aria-label="Battle">
       <div className="nk-row-between">
         <h2>{c.enemy} <small className="nk-muted">power {c.power} · <span style={{ color: ELEMENT_COLOR[c.element] }}>{c.element}</span></small></h2>
-        <span className="nk-muted">Round {c.round}</span>
+        <span className="nk-muted">{c.count > 1 && <b className="nk-swarm">{unitsLeft(c)}/{c.count} left · </b>}Round {c.round}</span>
       </div>
       {c.others && <p className="nk-muted"><small>With: {c.others}</small></p>}
       <div key={c.hp} className={`nk-enemybar${c.round ? " nk-hit" : ""}`}><Bar value={c.hp} color="#ff3b5c" label={`${c.enemy} HP`} /></div>
       {!c.over && c.intent && (
         <p className={`nk-intent nk-intent-${c.intent.kind}`} aria-live="polite">
-          <b>Next: {INTENTS[c.intent.kind].label}{c.intent.kind === "volley" || c.intent.kind === "charge" ? ` → ${c.intent.target}` : ""}</b>
+          <b>Next: {INTENTS[c.intent.kind].label}{["volley", "charge", "rush"].includes(c.intent.kind) && c.intent.target ? ` → ${c.intent.target}` : ""}</b>
           <small>{INTENTS[c.intent.kind].hint}</small>
         </p>
       )}
@@ -611,14 +716,13 @@ function Codex({ state }) {
       </div>
       <input className="nk-search" placeholder="Search…" aria-label="Search the codex" value={q} onChange={(e) => setQ(e.target.value)} />
       {tab === "nikkes" && <ul className="nk-list">{NIKKES.filter(match).map((p) => (
-        <li key={p.name} className="nk-card"><div className="nk-person"><Face name={p.name} size={40} /><div><b>{p.name}</b> <span className="nk-muted">{p.squad} · power {p.power}{state.fates[p.name] ? ` · ${state.fates[p.name].status}` : ""}</span><br /><Tags p={p} />
-          {missionLabel(state, p.name) && <small className="nk-mission"><br />{missionLabel(state, p.name)}</small>}<small className="nk-muted">{p.about}</small>
-          {p.forms.length > 0 && <small className="nk-formname"><br />Forms: {p.forms.map(([f], i) => `${f} (P${p.power + FORM_STEP * (i + 1)})`).join(" → ")}</small>}</div></div></li>))}</ul>}
+        <li key={p.name}><button className="nk-card nk-codex-entry" onClick={() => openCard(p.name)}><div className="nk-person"><Face name={p.name} size={40} zoomable={false} /><div><b>{p.name}</b> <span className="nk-muted">{p.squad} · power {p.power}{state.fates[p.name] ? ` · ${state.fates[p.name].status}` : ""}</span><br /><Tags p={p} />
+          {missionLabel(state, p.name) && <small className="nk-mission"><br />{missionLabel(state, p.name)}</small>}<small className="nk-muted nk-clamp">{p.about}</small></div></div></button></li>))}</ul>}
       {tab === "people" && <ul className="nk-list">{[...HUMANS, ...NPC_NIKKES].filter(match).map((p) => (
-        <li key={p.name} className="nk-card"><div className="nk-person"><Face name={p.name} size={40} /><div><b>{p.name}</b> <span className="nk-muted">{p.kind === "npc" ? "Nikke · " : ""}{FACTIONS[p.faction]?.name}{p.past ? " · gone before the story" : ""}</span><br /><small>{p.about}</small></div></div></li>))}</ul>}
+        <li key={p.name}><button className="nk-card nk-codex-entry" onClick={() => openCard(p.name)}><div className="nk-person"><Face name={p.name} size={40} zoomable={false} /><div><b>{p.name}</b> <span className="nk-muted">{p.kind === "npc" ? "Nikke · " : ""}{FACTIONS[p.faction]?.name}{p.past ? " · gone before the story" : ""}</span><br /><small className="nk-clamp">{p.about}</small></div></div></button></li>))}</ul>}
       {tab === "squads" && <ul className="nk-list">{Object.entries(SQUADS).filter(match).map(([n, [d]]) => <li key={n} className="nk-card"><b>{n}</b>: <small>{d} Members: {NIKKES.filter((p) => p.squad === n).map((p) => p.name).join(", ")}</small></li>)}</ul>}
       {tab === "raptures" && <ul className="nk-list">
-        {RAPTURE_CLASSES.map((r) => <li key={r.id} className="nk-card"><b>{r.name}-class</b> <span className="nk-muted">~power {r.power}</span><br /><small>{r.desc} Named: {NAMED_RAPTURES.filter((n) => n.cls === r.id).map((n) => n.about ? `${n.name} — ${n.about}` : n.name).join(" · ") || "—"}</small></li>)}
+        {RAPTURE_CLASSES.map((r) => <li key={r.id} className="nk-card"><b>{r.name}-class</b> <span className="nk-muted">~power {r.power}</span><br /><small>{r.desc} Named: {NAMED_RAPTURES.filter((n) => n.cls === r.id).map((n, i) => <span key={n.name}>{i ? " · " : ""}<CardLink name={n.name} /></span>)}{NAMED_RAPTURES.some((n) => n.cls === r.id) ? "" : "—"}</small></li>)}
       </ul>}
       {tab === "factions" && <ul className="nk-list">{Object.entries(FACTIONS).filter(match).map(([id, f]) => <li key={id} className="nk-card"><b style={{ color: f.color }}>{f.name}</b> <span className="nk-muted">standing {state.factions[id] ?? 0}</span><br /><small>{f.note}</small></li>)}</ul>}
       <p className="nk-muted"><small>Data: the Nikke wiki and prydwen.gg. Collaboration characters aren't included.</small></p>
@@ -627,11 +731,50 @@ function Codex({ state }) {
 }
 
 const GRADE_COLOR = { Easy: "#7bd389", Fair: "#8ecae6", Hard: "#ffb703", Deadly: "#ff5d6c" };
-function OpsTab({ state, setState }) {
+// The deployed squad heads somewhere and the Game Master hears about the trip.
+function goTo(state, setState, act, to, mode) {
+  const t = travel(state, to, mode);
+  setState(t.state);
+  act(t.text, t.state);
+}
+
+function MissionsTab({ state, setState, act, busy }) {
   const active = state.quests.filter((q) => q.status === "active");
   const board = state.board?.missions || [];
+  const done = state.quests.filter((q) => q.status !== "active").slice(-6).reverse();
+  const fight = missionFight(state);
+  const locked = busy || !!state.combat;
   return (
     <div>
+      <h3>Active</h3>
+      {active.length ? <ul className="nk-list">{active.map((q) => {
+        const cur = q.steps?.[q.step];
+        const spot = q.mission && { x: q.mission.x, y: q.mission.y, name: q.title };
+        return (
+          <li key={q.title} className="nk-card nk-quest">
+            <div className="nk-row-between"><b>{q.title}</b>{q.mission ? <span style={{ color: GRADE_COLOR[q.mission.grade] }}>{q.mission.grade}</span> : <span className="nk-muted">for {q.giver || "?"}</span>}</div>
+            <small>{q.goal}</small>
+            {q.steps && (
+              <ol className="nk-steps">{q.steps.map((st, i) => (
+                <li key={i} className={st.done ? "nk-done" : i === q.step ? "nk-now" : ""} aria-current={i === q.step ? "step" : undefined}>{st.text}</li>))}
+              </ol>
+            )}
+            <div className="nk-row nk-wrap">
+              {cur?.kind === "zone" && modesFor(state, spot).filter(([m]) => m !== "foot").map(([m, label, days]) => (
+                <button key={m} className={m === "vehicle" ? "nk-primary" : ""} disabled={locked} onClick={() => goTo(state, setState, act, spot, m)}>{label} · {days ? `${days}d` : "same day"}</button>))}
+              {(cur?.kind === "zone" || cur?.kind === "point") && (
+                <button className={cur.kind === "point" ? "nk-primary" : ""} disabled={locked} onClick={() => goTo(state, setState, act, spot, "foot")}>On foot · {tripDays(state, spot, "foot") || "same day"}{tripDays(state, spot, "foot") ? "d" : ""}</button>)}
+              {cur?.kind === "fight" && fight?.quest === q.title && <button className="nk-primary" disabled={locked} onClick={() => setState(startCombat(state, fight))}>Engage {fight.name}</button>}
+              {cur?.kind === "fight" && fight?.quest !== q.title && <small className="nk-muted">Get back to the objective to finish the fight.</small>}
+              {cur?.kind === "return" && state.location !== "outpost" && modesFor(state, "outpost").map(([m, label, days]) => (
+                <button key={m} className={m === "vehicle" ? "nk-primary" : ""} disabled={locked} onClick={() => goTo(state, setState, act, "outpost", m)}>{label} to the Outpost · {days ? `${days}d` : "same day"}</button>))}
+              <button className="nk-mini nk-danger" disabled={locked} onClick={() => { if (window.confirm(`Abandon "${q.title}"? It counts as failed.`)) setState(abandonQuest(state, q.title)); }}>Abandon</button>
+            </div>
+            {!q.steps && <small className="nk-muted">The story decides when this one is done.</small>}
+            <small className="nk-muted">Reward: {q.reward || "—"}</small>
+          </li>
+        );
+      })}</ul> : <p className="nk-muted">No missions. Take one from the board below, or ask around.</p>}
       <h3>Mission Board</h3>
       <p className="nk-muted"><small>Your strength: {commandStrength(state)} (deployed squad's average power + your level and rank). New missions every 3 days.</small></p>
       {board.length ? <ul className="nk-list">{board.map((m) => (
@@ -641,6 +784,14 @@ function OpsTab({ state, setState }) {
           <small className="nk-muted">Reward: {credits(m.credits)}, {m.merit} merit, {m.xp} XP</small>
           <div className="nk-row"><button className="nk-primary" onClick={() => setState(acceptMission(state, m.id))}>Accept</button></div>
         </li>))}</ul> : <p className="nk-muted">The board is empty. New missions come in every few days.</p>}
+      {done.length > 0 && <><h3>Finished</h3><ul className="nk-list"><small>{done.map((q) => <li key={`${q.title}${q.day}`}>{q.title}: {q.status}</li>)}</small></ul></>}
+    </div>
+  );
+}
+
+function OpsTab({ state }) {
+  return (
+    <div>
       <h3>Operation</h3>
       {state.op
         ? <div className="nk-card"><b>{state.op.title}</b> <span className="nk-muted">at {LOCATIONS[state.op.location]?.name}</span>
@@ -651,8 +802,6 @@ function OpsTab({ state, setState }) {
       {state.missions.some((m) => !m.secret)
         ? <ul className="nk-list">{state.missions.filter((m) => !m.secret).map((m) => <li key={`${m.squad}${m.members[0]}${m.start}`} className="nk-card"><b>{m.squad === "Pioneer" ? m.members[0] : m.squad}</b> <span className="nk-muted">at {LOCATIONS[m.location]?.name} · {m.end - state.day}d left</span><br /><small>{m.text} — {m.members.join(", ")}</small></li>)}</ul>
         : <p className="nk-muted">No public operations under way.</p>}
-      <h3>Requests</h3>
-      {active.length ? <ul className="nk-list">{active.map((q) => <li key={q.title} className="nk-card"><b>{q.title}</b> <span className="nk-muted">for {q.giver}</span><br /><small>{q.goal} — reward: {q.reward}</small></li>)}</ul> : <p className="nk-muted">None.</p>}
       <h3>History</h3>
       <ul className="nk-list"><small>{state.ops.slice(-8).reverse().map((o) => <li key={`${o.title}${o.end}`}>{o.title}: {o.outcome}</li>)}</small></ul>
     </div>
@@ -826,6 +975,12 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
   const [cheats, setCheats] = useState(false);
   const [lastAction, setLastAction] = useState(null);
   const [queue, setQueue] = useState([]);
+  const [card, setCard] = useState("");
+  useEffect(() => {
+    const on = (e) => setCard(e.detail);
+    window.addEventListener("nk-card", on);
+    return () => window.removeEventListener("nk-card", on);
+  }, []);
   const abortRef = useRef(null);
   const logRef = useRef(null);
   const started = useRef(false);
@@ -883,7 +1038,8 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
             <div className="nk-log nk-storylog" ref={logRef}>
               {entries.map((e, i) => (
                 <div key={state.log.length - entries.length + i} className={e.role === "gm" ? "nk-gm" : "nk-you"}>
-                  {e.role === "gm" ? <GmEntry text={e.text} busy={busy} onApply={(raw) => setState(applyResult(state, raw, ""))} /> : <p>▸ {e.text}</p>}
+                  {e.role === "gm" ? <GmEntry text={e.text} busy={busy} onApply={(raw) => setState(applyResult(state, raw, ""))} />
+                    : <div className="nk-line nk-line-you"><div><b className="nk-speaker">{state.player.name}</b>{e.text.split(/\n\n+/).map((t) => t.replace(/\[[A-Z][^\]]*\]/g, "").trim()).filter(Boolean).map((t, j) => <p key={j}>{t}</p>)}</div></div>}
                 </div>
               ))}
               {busy && <p className="nk-muted nk-writing" role="status">The Game Master is writing…</p>}
@@ -925,7 +1081,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
       </main>
       <aside className="nk-panel nk-side">
         <div className="nk-row nk-wrap" role="tablist">
-          {[["map", "Map"], ["squad", `Squad (${state.squad.length})`], ["people", "Here"], ["ops", "Ops"], ["news", "News"], ["shop", "Shop"], ["codex", "Codex"], ...(state.ntr?.on ? [["rivals", "Rivals"]] : [])].map(([id, label]) => (
+          {[["map", "Map"], ["missions", `Missions${state.quests.some((q) => q.status === "active") ? ` (${state.quests.filter((q) => q.status === "active").length})` : ""}`], ["squad", `Squad (${state.squad.length})`], ["people", "Here"], ["ops", "Ops"], ["news", "News"], ["shop", "Shop"], ["codex", "Codex"], ...(state.ntr?.on ? [["rivals", "Rivals"]] : [])].map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "nk-on" : ""} onClick={() => setTab(id)}>{label}</button>
           ))}
         </div>
@@ -935,7 +1091,8 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
           <ul className="nk-list">{state.squad.map((m) => <SquadCard key={m.name} m={m} state={state} setState={setState} act={act} busy={busy} />)}</ul>
         )}
         {tab === "people" && <PeopleTab state={state} act={act} busy={busy} setState={setState} />}
-        {tab === "ops" && <OpsTab state={state} setState={setState} />}
+        {tab === "missions" && <MissionsTab state={state} setState={setState} act={act} busy={busy} />}
+        {tab === "ops" && <OpsTab state={state} />}
         {tab === "news" && <NewsTab state={state} />}
         {tab === "shop" && <ShopTab state={state} setState={setState} />}
         {tab === "codex" && <Codex state={state} />}
@@ -944,6 +1101,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
       </aside>
       {state.evolved && !state.evolved.seen && <Awakening ev={state.evolved} onClose={() => setState({ ...state, evolved: { ...state.evolved, seen: true } })} />}
       {chat && <SideChat state={state} onClose={() => setChat(false)} />}
+      {card && <CharacterCard name={card} state={state} setState={setState} act={act} busy={busy} onClose={() => setCard("")} />}
       {cheats && <CheatMenu state={state} setState={setState} onClose={() => setCheats(false)} />}
     </div>
   );

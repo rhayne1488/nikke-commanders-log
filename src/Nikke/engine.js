@@ -4,7 +4,7 @@ import { extractJsonPayload } from "../Game/AI/gameplay.js";
 import { ALL_PEOPLE, BACKGROUNDS, BONDS, DEED_KINDS, FACTIONS, LOCATIONS, NAMED_RAPTURES, RANKS, STAT_KEYS, YOUTHFUL } from "./data/world.js";
 import { RIVALS } from "./data/rivals.js";
 import {
-  OP_STAGES, applyResult, commanderPronouns, bondLevel, controlOf, difficultyOf, findPerson, formOf, localsAt, nextFormAt, memoryOf, ntrStage, ntrTick, rankOf, rollEvents, statMod, tagsToResult, threatOf, tripDays, placeOf, xpToNext,
+  OP_STAGES, applyResult, commanderPronouns, fameNote, markerLive, skinOf, squadSpot, bondLevel, controlOf, difficultyOf, findPerson, formOf, localsAt, nextFormAt, memoryOf, ntrStage, ntrTick, rankOf, rollEvents, statMod, tagsToResult, threatOf, tripDays, placeOf, xpToNext,
 } from "./state.js";
 
 const describe = (p) => p.kind === "nikke"
@@ -47,9 +47,9 @@ function buildSystemPrompt(s) {
   const squad = s.squad.map((m) => {
     const c = formOf(m);
     const next = nextFormAt(m);
-    return `- ${c?.display || m.name} (${c ? `${c.cls}, ${c.weapon}, Burst ${c.burst}, ${c.element}; ` : ""}power ${m.power}; condition ${m.hp}%; bond Lv ${bondLevel(m)} (${m.bond}/100); morale ${m.morale}; Corruption ${m.corruption}/100${m.immune ? ", immune (Vapaus)" : ""}${m.deployed ? "" : "; on standby at the Outpost"}${next ? `; next form at power ${next}` : ""}): ${c?.about || ""}${c?.formIndex ? ` Now in her "${c.display}" form: same person, stronger, with that form's look and gear.` : ""}`;
+    return `- ${c?.display || m.name} (${c ? `${c.cls}, ${c.weapon}, Burst ${c.burst}, ${c.element}; ` : ""}power ${m.power}; condition ${m.hp}%; bond Lv ${bondLevel(m)} (${m.bond}/100); morale ${m.morale}; Corruption ${m.corruption}/100${m.immune ? ", immune (Vapaus)" : ""}${m.deployed ? "; deployed, with the Commander" : `; on standby, off duty at ${placeOf(s, squadSpot(s, m))?.name} — NOT with the Commander`}${skinOf(m) ? `; wearing her "${skinOf(m)}" costume` : ""}${next ? `; next form at power ${next}` : ""}): ${c?.about || ""}${c?.formIndex ? ` Now in her "${c.display}" form: same person, stronger, with that form's look and gear.` : ""}`;
   });
-  const relations = Object.entries(s.relations).slice(-25).map(([n, r]) => `- ${n}: ${r.attitude > 0 ? "+" : ""}${r.attitude}${r.bond ? ` [${r.bond}]` : ""} (${r.note || ""})`);
+  const relations = Object.entries(s.relations).slice(-25).map(([n, r]) => `- ${n}: ${r.attitude > 0 ? "+" : ""}${r.attitude}${r.bond ? ` [${r.bond}]` : ""}${r.tendency ? ` {as a lover she is ${r.tendency} toward the Commander}` : ""} (${r.note || ""})`);
   const memories = present.map((c) => {
     const m = memoryOf(s, c.name);
     return m.deeds.length ? `- ${c.name}: ${m.deeds.map((d) => `Day ${d.day}: ${d.text}`).join("; ")}` : "";
@@ -57,6 +57,8 @@ function buildSystemPrompt(s) {
   const map = Object.entries(LOCATIONS).map(([id, l]) => `${id} = ${l.name} (${l.region}; held by ${FACTIONS[controlOf(s, id)]?.name || "the player"}; threat ${threatOf(s, id)}; ${l.region === "surface" ? `at (${l.x},${l.y}); ` : ""}${tripDays(s, id)} days away by vehicle)`);
   const fates = Object.entries(s.fates).map(([n, f]) => `${n}: ${f.status} (day ${f.day})`);
   const quests = s.quests.filter((q) => q.status === "active");
+  const here = placeOf(s);
+  const kmTo = (w) => (here.region === "surface" ? Math.round(Math.hypot(here.x - w.x, here.y - w.y) * 4) : null);
 
   return `You are the Game Master of an open-world role-playing game set in the world of GODDESS OF VICTORY: NIKKE. Narrate in its spirit: a ruined surface ruled by Raptures, humanity hiding in the underground Ark, Nikkes who are humanity's weapons and still people — warmth, banter, grief, political rot, and real danger.
 
@@ -86,7 +88,8 @@ LOCATION: ${loc.name}${s.location === "field" ? ` (open surface at (${loc.x},${l
 MAP (id = place): ${map.join("; ")}
 Travel takes the days listed; the Elevator links the Ark and the Outpost. The game moves the player when they travel from the map (on foot slowest, vehicles faster, aircraft fastest but Raptures rule the sky, ships only on the water around Blue Water Island); only if the story itself moves them to a named place, set "location" and "day_advance".
 The surface is a wasteland of ruins with Rapture patrols everywhere; the named places are only landmarks. Surface coordinates: x 0-600 west to east, y 0-190 north to south, 1 unit is about 4 km (the surface is ~2,400 km across; on foot ~30 km a day, vehicles ~250, aircraft ~1,500). Missions and objectives can be ANYWHERE on the surface: give each spot as a "waypoints" entry with coordinates near the landmarks above (e.g. a crashed transport 160 km north-east of the Ruined City is about (260,110)), with "danger_km" for how far around it the danger zone reaches (more dangerous, wider). Vehicles and aircraft can't enter a danger zone: they drop the squad at its edge and the rest is on foot. The game puts a marker on the map and the player travels there themselves.
-Mission markers now: ${(s.waypoints || []).map((w) => `${w.name} at (${w.x},${w.y})${w.zone ? `, danger zone ${Math.round(w.zone * 4)} km around it` : ""}${w.note ? `: ${w.note}` : ""}`).join("; ") || "none"}
+Mission markers now: ${(s.waypoints || []).filter((w) => markerLive(s, w)).map((w) => `${w.name} at (${w.x},${w.y})${w.zone ? `, danger zone ${Math.round(w.zone * 4)} km around it` : ""}${kmTo(w) !== null ? ` — ${kmTo(w)} km from the Commander` : " — far from the Commander, out on the surface"}${w.note ? `: ${w.note}` : ""}`).join("; ") || "none"}
+Whatever is at a marker or another place STAYS there: never have an enemy reported elsewhere show up where the Commander is, unless the story moves it there over days and says so.
 Canon characters here now:
 ${locals.map(describe).join("\n") || "- nobody notable; ordinary citizens, mass-produced Nikkes or Raptures may appear"}
 In the scene: ${present.map((c) => c.name).join(", ") || "nobody notable"}
@@ -99,7 +102,8 @@ Fates so far (permanent): ${fates.join("; ") || "none"}
 
 OPERATION: ${s.op ? `"${s.op.title}" at ${placeOf(s, s.op.location)?.name} — stage ${s.op.stage + 1}/4 (${OP_STAGES[s.op.stage]}); target ${s.op.villain} (power ${s.op.villainPower}). ${s.op.hook}` : "none active"}
 Past operations: ${s.ops.slice(-5).map((o) => `"${o.title}" (${o.outcome})`).join("; ") || "none"}
-ACTIVE QUESTS: ${quests.map((q) => `"${q.title}" for ${q.giver}: ${q.goal} (reward ${q.reward})${q.mission ? ` [${q.mission.grade} board mission at its map marker: when the squad gets there, the enemy is ${q.mission.enemy}, power ${q.mission.power}; start that fight with combat_start at this power. Mark it completed or failed in quests_update; the game pays the reward.]` : ""}`).join(" | ") || "none"}
+ACTIVE QUESTS: ${quests.map((q) => `"${q.title}" for ${q.giver}: ${q.goal} (reward ${q.reward})${q.steps ? ` Steps: ${q.steps.map((st, i) => `${i + 1}. ${st.text}${st.done ? " (done)" : i === q.step ? " (CURRENT)" : ""}`).join("; ")}.` : ""}${q.mission ? ` [${q.mission.grade} board mission: the GAME tracks its steps, starts its fight (${q.mission.enemy}, power ${q.mission.power}) when the squad reaches the marker, and completes it when they report back at the Outpost. Never start that fight yourself and never mark it completed.]` : ""}`).join(" | ") || "none"}
+${fameNote(s)}
 RELATIONSHIPS (-100..100):
 ${relations.join("\n") || "- none yet"}
 What people here remember: ${memories.join("\n") || "nothing special"}
@@ -111,7 +115,9 @@ RULES:
 1. Canon characters act exactly like themselves: personality, speech, loyalties, goals, what they know at this point in the story. Use real names. Any named NIKKE character not listed may appear if canon allows (except collaboration guests).
 2. Respect the power scale. A gap of 15+ means the weaker side almost always loses badly. When a real fight with a named or dangerous enemy starts, DON'T resolve it in prose: set combat_start (the game rolls dice). Mooks can be narrated.
 3. Recruiting is decided by the game's dice ("[RECRUIT …]" tells you the result). Never overrule it. Pilgrims rarely follow an Ark Commander. Use squad_join only when clearly earned in the story.
-4. Bonds grow slowly with care, time and shared danger (squad_changes bond +1..+5 normally; more only for huge moments). Morale drops with neglect, losses and cruelty. Corruption rises only from Rapture attacks or exposure; record it in squad_changes.
+4. Bonds grow slowly with care, time and shared danger (squad_changes bond +1..+5 normally; more only for huge moments). Morale drops with neglect, losses and cruelty. Corruption rises only from Rapture attacks or exposure; record it in squad_changes. It is cured by the game (memory wipes in the Ark Central District, or Vapaus); only lower it yourself when the story itself cures it. A lover's tendency (in RELATIONSHIPS, e.g. yandere, easily jealous) shapes only how she behaves with the Commander — her personality stays her own.
+4b. Only DEPLOYED Nikkes travel with the Commander. Nikkes on standby live their own days in the Ark where listed; they appear only if the Commander is there or calls them.
+4c. Story quests: give 2-5 "steps". When the CURRENT step is done, send quests_update with "step_done": true (the game moves on and clears that step's marker). A step at a surface spot gets a waypoint with "quest" set to the quest title.
 5. The Central Government gives orders through Shifty, Andersen or Enikk. Obeying earns merit (merit_change); disobeying costs it. Defecting (to Eden) or deserting sets allegiance_change.
 6. OPERATIONS are four-stage arcs: Briefing → Deployment → Showdown (the boss fight) → Extraction. Start one with op_start, advance with op_advance, finish with op_end "won"/"lost". Winning one on Rapture-held land reclaims it (the game handles control).
 7. Record meaningful acts in deeds; big public events in news (the Government censors embarrassing truths). Move canon characters with character_moves; deaths and corruptions with character_fates (permanent).
@@ -134,8 +140,8 @@ Reply with ONLY one valid JSON object (every key in double quotes). Omit fields 
   "relationship_changes": [{ "name": "string", "change": 0, "note": "short reason", "bond": "${BONDS.join(" | ")}" }],
   "faction_changes": [{ "faction": "${Object.keys(FACTIONS).join(" | ")}", "change": 0 }],
   "allegiance_change": "central | eden | rogue",
-  "quests_new": [{ "giver": "name", "title": "short", "goal": "what to do", "reward": "what they offer" }],
-  "quests_update": [{ "title": "exact title", "status": "completed | failed" }],
+  "quests_new": [{ "giver": "name", "title": "short", "goal": "what to do", "reward": "what they offer", "steps": ["2-5 short steps in order"] }],
+  "quests_update": [{ "title": "exact title", "step_done": true, "status": "completed | failed" }],
   "character_moves": [{ "name": "canon name", "location": "location id" }],
   "character_fates": [{ "name": "string", "status": "dead | corrupted | captured | freed" }],
   "control_changes": [{ "location": "id", "faction": "faction id" }], "threat_changes": [{ "location": "id", "change": 0 }],
@@ -143,7 +149,7 @@ Reply with ONLY one valid JSON object (every key in double quotes). Omit fields 
   "op_start": { "title": "string", "villain": "name", "villain_power": 0, "hook": "the situation" }, "op_advance": false, "op_end": "won | lost",
   "deeds": [{ "text": "what the player did", "kind": "${DEED_KINDS.join(" | ")}", "targets": ["names"], "notoriety": 0 }],
   "news": ["headline"], "present_characters": ["names in the scene now"],
-  "waypoints": [{ "name": "short marker name", "x": 0, "y": 0, "danger_km": 30, "danger": 50, "note": "what's there / the objective" }],
+  "waypoints": [{ "name": "short marker name", "x": 0, "y": 0, "danger_km": 30, "danger": 50, "note": "what's there / the objective", "quest": "the quest title it belongs to, if any (it shows only for that quest's current step)" }],
   "journal": "one sentence", "options": ["3-4 short next actions"], "game_over": false
 }`;
 }
@@ -196,7 +202,7 @@ export async function runTurn(state, actionText, { signal, rng = Math.random } =
   const text = typeof raw === "string" ? raw : raw?.rawText || "";
   const result = extractJsonPayload(text);
   const tags = typeof result?.narration === "string" ? null : tagsToResult(text); // prose with [FIELD: ...] tags instead of JSON
-  return applyResult(pre, tags || (result && typeof result === "object" ? result : { narration: text }), actionText);
+  return applyResult(pre, tags || (result && typeof result === "object" ? result : { narration: text }), actionText, rng);
 }
 
 // A private scene between two characters, directed by the player. Story-only: it changes no game state.

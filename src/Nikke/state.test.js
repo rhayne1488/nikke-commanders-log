@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NIKKES, LOCATIONS, YOUTHFUL } from "./data/world.js";
 import { ABOUT, FORMS } from "./data/personas.js";
-import { applyItem, commanderPronouns, applyResult, attemptRecruit, cheat, tagsToResult, findPerson, ntrOwner, ntrSetRival, ntrSetTarget, ntrTargets, ntrTick, rollEvents, setNtr, formOf, intimateActions, localsAt, migrate, missionOf, modesFor, makeBoard, acceptMission, commandStrength, worldTick, newGame, passDays, travel, travelDays } from "./state.js";
-import { combatRound, endCombat, startCombat } from "./combat.js";
+import { applyItem, commanderPronouns, markerLive, missionFight, stripOptions, reputationOf, recruitChance, TENDENCIES, skinsOf, setSkin, SKIN_BOND, toggleDeploy, ARK_SPOTS, squadSpot, corrupt, earlyWipe, EARLY_WIPE_COST, applyResult, attemptRecruit, cheat, tagsToResult, findPerson, ntrOwner, ntrSetRival, ntrSetTarget, ntrTargets, ntrTick, rollEvents, setNtr, formOf, intimateActions, localsAt, migrate, missionOf, modesFor, makeBoard, acceptMission, commandStrength, worldTick, newGame, passDays, travel, travelDays } from "./state.js";
+import { INTENTS, combatRound, endCombat, startCombat } from "./combat.js";
 
 const fresh = () => newGame({ name: "Tester", stats: { command: 14, tactics: 14, charm: 12, grit: 12 } });
 
@@ -257,10 +257,118 @@ test("mission board: random surface missions sized to your strength; accepting m
   const took = acceptMission(s, m.id);
   assert.ok(took.quests.at(-1).mission && took.waypoints.some((w) => w.name === m.title && w.x === m.x));
   assert.equal(took.board.missions.length, 3);
-  const done = applyResult(took, { narration: "x", quests_update: [{ title: m.title, status: "completed" }] }, "go");
-  assert.equal(done.player.credits, s.player.credits + m.credits);
-  assert.equal(done.player.merit, s.player.merit + m.merit);
-  assert.ok(!done.waypoints.some((w) => w.name === m.title));
+  // The story can't complete a board mission: the game does, step by step (see the mission steps test).
+  const early = applyResult(took, { narration: "x", quests_update: [{ title: m.title, status: "completed" }] }, "go");
+  assert.equal(early.player.credits, s.player.credits);
+  assert.equal(early.quests.at(-1).status, "active");
+});
+
+test("mission steps: zone, objective on foot, the fight, report back; the marker goes once the objective is done", () => {
+  const s = fresh();
+  const m = s.board.missions[1];
+  let t = acceptMission(s, m.id);
+  const q = () => t.quests.find((x) => x.title === m.title);
+  const live = () => t.waypoints.filter((w) => markerLive(t, w)).map((w) => w.name);
+  assert.deepEqual(q().steps.map((st) => st.kind), ["zone", "point", "fight", "return"]);
+  assert.ok(live().includes(m.title));
+  t = travel(t, { x: m.x, y: m.y }, "vehicle", () => 0.99).state; // vehicles stop at the zone's edge
+  assert.equal(q().step, 1);
+  assert.equal(missionFight(t), null);
+  const walk = travel(t, { x: m.x, y: m.y }, "foot", () => 0.99);
+  t = walk.state;
+  assert.equal(q().step, 2);
+  assert.match(walk.text, /reaches the objective/);
+  const fight = missionFight(t);
+  assert.equal(fight.power, m.power);
+  // A story turn can't throw this mission's enemy at the squad somewhere else...
+  const away = { ...t, location: "outpost" };
+  assert.equal(applyResult(away, { narration: "x", combat_start: { name: fight.name, power: m.power } }, "go").pendingFight, undefined);
+  // ...but here, beating it secures the objective and the marker disappears on its own.
+  let c = startCombat(t, fight, () => 0.5);
+  c.squad.forEach((x) => { x.power = 99; });
+  for (let i = 0; i < 40 && !c.combat.over; i++) c = combatRound(c, "fire", () => 0.5);
+  assert.equal(c.combat.over, "won");
+  t = endCombat(c).state;
+  assert.equal(q().step, 3);
+  assert.deepEqual(live(), []);
+  const paid = t.player.credits;
+  t = travel(t, "outpost", "vehicle", () => 0.99).state;
+  assert.equal(q().status, "completed");
+  assert.equal(t.player.credits, paid + m.credits);
+});
+
+test("story quests: steps, a marker for the current step only, and it moves on when the story says so", () => {
+  let s = applyResult(fresh(), { narration: "x", quests_new: [{ giver: "Shifty", title: "Signal", goal: "g", steps: ["Find the beacon", "Bring it back"] }],
+    waypoints: [{ name: "Beacon", x: 200, y: 100, quest: "Signal" }] }, "go");
+  const live = () => s.waypoints.filter((w) => markerLive(s, w)).map((w) => w.name);
+  assert.deepEqual(live(), ["Beacon"]);
+  s = applyResult(s, { narration: "x", quests_update: [{ title: "Signal", step_done: true }] }, "go");
+  assert.equal(s.quests.at(-1).step, 1);
+  assert.deepEqual(live(), []);
+  s = applyResult(s, { narration: "x", quests_update: [{ title: "Signal", step_done: true }] }, "go");
+  assert.equal(s.quests.at(-1).status, "completed");
+});
+
+test("options the reply repeats at the end of its narration are cut", () => {
+  const opts = ["Ask Rapi about it", "Head out"];
+  assert.equal(stripOptions("Rapi nods.\n\n**Options:**\n1. Ask Rapi about it\n2. Head out", opts), "Rapi nods.");
+  assert.equal(stripOptions("Rapi nods.\n\n- Ask Rapi about it\n- **Head out**", opts), "Rapi nods.");
+  assert.equal(stripOptions("Rapi nods.\n\nWhat do you do, Commander?", opts), "Rapi nods.\n\nWhat do you do, Commander?");
+});
+
+test("reputation: fame sways some Nikkes, puts others off, and leaves most unmoved", () => {
+  const s = fresh();
+  const famous = { ...s, player: { ...s.player, rank: 4 }, deeds: Array.from({ length: 12 }, () => ({ kind: "saved", notoriety: 2, targets: [] })) };
+  assert.ok(reputationOf(famous) >= 85 && reputationOf(s) === 0);
+  assert.ok(recruitChance(famous, "Mint") - recruitChance(s, "Mint") > recruitChance(famous, "Rapi") - recruitChance(s, "Rapi"));
+  assert.ok(recruitChance(famous, "Crow") - recruitChance(s, "Crow") < recruitChance(famous, "Delta") - recruitChance(s, "Delta"));
+});
+
+test("lovers get a tendency toward the Commander that stays", () => {
+  let s = applyResult(fresh(), { narration: "x", relationship_changes: [{ name: "Rapi", change: 10, bond: "lover" }] }, "go", () => 0);
+  assert.equal(s.relations.Rapi.tendency, TENDENCIES[0]);
+  s = applyResult(s, { narration: "x", relationship_changes: [{ name: "Rapi", change: 1, bond: "devoted" }] }, "go", () => 0.99);
+  assert.equal(s.relations.Rapi.tendency, TENDENCIES[0]);
+  assert.equal(applyResult(fresh(), { narration: "x", relationship_changes: [{ name: "Anis", change: 5, bond: "friend" }] }, "go").relations.Anis.tendency, undefined);
+});
+
+test("costumes: only real wiki costumes, only once she's close enough", () => {
+  const s = fresh();
+  const skin = skinsOf("Rapi")[0];
+  assert.ok(skin);
+  assert.equal(setSkin(s, "Rapi", skin), s); // bond too low
+  const close = { ...s, squad: s.squad.map((m) => (m.name === "Rapi" ? { ...m, bond: SKIN_BOND } : m)) };
+  assert.equal(setSkin(close, "Rapi", skin).squad[0].skin, skin);
+  assert.equal(setSkin(close, "Rapi", "Made Up"), close);
+});
+
+test("standby Nikkes stay in the Ark on their own; deployed ones follow the Commander", () => {
+  let s = toggleDeploy(fresh(), "Neon");
+  s = travel(s, "ruins", "vehicle", () => 0.99).state;
+  const neon = s.squad.find((m) => m.name === "Neon");
+  assert.ok(ARK_SPOTS.includes(squadSpot(s, neon)));
+  assert.equal(squadSpot(s, s.squad[0]), "ruins");
+  s = toggleDeploy(s, "Neon");
+  assert.equal(squadSpot(s, s.squad.find((m) => m.name === "Neon")), "ruins");
+});
+
+test("swarms: weak Raptures come many at once, strong ones alone", () => {
+  assert.ok(startCombat(fresh(), { name: "Rapture pack", power: 15 }).combat.count > 3);
+  assert.equal(startCombat(fresh(), { name: "Rapture", power: 60 }).combat.count, 1);
+  const swarm = startCombat(fresh(), { name: "Rapture pack", power: 20 }, () => 0.5);
+  assert.ok(INTENTS[swarm.combat.intent.kind] && ["swarm", "rush", "cluster"].includes(swarm.combat.intent.kind));
+});
+
+test("an early memory wipe ends Corruption and only forgets the days since", () => {
+  let s = { ...fresh(), location: "central" };
+  s.squad[0].bond = 30;
+  corrupt(s.squad[0], 20, s.day);
+  s.squad[0].bond = 45;
+  const w = earlyWipe(s, "Rapi");
+  assert.equal(w.squad[0].corruption, 0);
+  assert.equal(w.squad[0].bond, 30);
+  assert.equal(w.player.credits, s.player.credits - EARLY_WIPE_COST);
+  assert.equal(earlyWipe({ ...s, location: "outpost" }, "Rapi").squad[0].corruption, 20); // only in the Ark
 });
 
 test("travel: a big world, and vehicles stop at a mission's danger zone so you walk the rest", () => {

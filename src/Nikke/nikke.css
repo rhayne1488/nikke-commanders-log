@@ -232,6 +232,38 @@
 @keyframes nk-burst { 0% { opacity: 0; transform: scaleX(0.2) skewX(-20deg); } 20% { opacity: 1; transform: scaleX(1) skewX(-20deg); } 75% { opacity: 1; } 100% { opacity: 0; transform: scaleX(1.1) skewX(-20deg); } }
 @keyframes nk-glitch { 0%, 92%, 100% { transform: none; } 93% { transform: translate(-3px, 1px) skewX(-4deg); } 95% { transform: translate(3px, -1px); } 97% { transform: translate(-1px, 0) skewX(3deg); } }
 
+/* Story log as dialogue: narration reads as prose, each speaker gets a box tinted by her element. */
+.nk-storylog { font-size: 1.02rem; }
+.nk-storylog .nk-gm, .nk-storylog > .nk-line-you { max-width: 46rem; }
+.nk-narr { color: #d6dcea; margin: 0.5rem 0; }
+.nk-narr p { margin: 0 0 0.55rem; }
+.nk-line { display: flex; gap: 10px; align-items: flex-start; margin: 0.55rem 0; padding: 8px 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--who, var(--nk-accent)) 14%, #101624), #101624ee); border: 1px solid color-mix(in srgb, var(--who, var(--nk-accent)) 40%, transparent); border-left: 3px solid var(--who, var(--nk-accent)); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+.nk-line p { margin: 0.15rem 0 0.35rem; }
+.nk-line-you { --who: var(--nk-cyan); flex-direction: row-reverse; margin-left: auto; text-align: right; width: fit-content; max-width: 46rem; }
+.nk-speaker { display: block; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--who, var(--nk-accent)); }
+.nk-line-face { flex: none; padding: 0 !important; border: 0 !important; background: none !important; width: 44px; height: 44px; }
+.nk-link { padding: 0 !important; border: 0 !important; background: none !important; color: var(--nk-cyan); text-decoration: underline dotted; cursor: pointer; }
+/* Character card: full-body art beside the dossier. */
+.nk-charcard { width: min(860px, 100%); display: flex; gap: 1rem; }
+.nk-charinfo { flex: 1; min-width: 0; }
+.nk-charinfo h2 { margin: 0; color: var(--nk-accent); font-style: italic; }
+.nk-fullbody { flex: none; width: 260px; display: flex; align-items: flex-end; justify-content: center; background: radial-gradient(ellipse at 50% 70%, #24345a, transparent 70%); }
+.nk-fullbody img { max-width: 100%; max-height: 72vh; object-fit: contain; filter: drop-shadow(0 0 14px #000a); }
+.nk-fullbody-wait { min-height: 300px; animation: nk-pulse-glow 1.6s ease-in-out infinite; }
+.nk-corrupt { margin-top: 0.6rem; padding: 6px 10px; border-left: 3px solid #ef233c; background: #ef233c14; }
+/* Missions */
+.nk-quest { list-style: none; }
+.nk-steps { margin: 0.4rem 0; padding-left: 1.3rem; }
+.nk-steps li { margin: 0.2rem 0; color: var(--nk-muted); }
+.nk-steps .nk-done { text-decoration: line-through; color: #7dffa8aa; }
+.nk-steps .nk-now { color: var(--nk-accent); font-weight: 700; }
+.nk-codex-entry { display: block; width: 100%; text-align: left; margin-bottom: 0.4rem; }
+.nk-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nk-swarm { color: var(--nk-hot); }
+.nk-intent-rush { border-color: var(--nk-hot); }
+.nk-intent-rush b { color: var(--nk-hot); }
+.nk-intent-cluster { border-color: #80ed99; }
+.nk-intent-cluster b { color: #80ed99; }
 @media (prefers-reduced-motion: reduce) {
   .nk-root *, .nk-root *::before, .nk-root *::after { animation: none !important; transition: none !important; }
 }
@@ -241,6 +273,9 @@
   .nk-sheet { grid-column: 1 / -1; max-height: 30vh; }
 }
 @media (max-width: 760px) {
+  .nk-charcard { flex-direction: column; }
+  .nk-fullbody { width: 100%; }
+  .nk-fullbody img { max-height: 45vh; }
   .nk-play { display: flex; flex-direction: column; height: auto; min-height: 100%; }
   .nk-panel { overflow: visible; }
   .nk-storylog { max-height: 60vh; }
