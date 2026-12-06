@@ -446,3 +446,22 @@ test("formations trade damage; the Codex learns weaknesses", () => {
   assert.equal(fight("balanced").intel["Test Rapture"], "Fire");
   assert.equal(weakTo("Fire"), "Water");
 });
+
+test("mission work with the squad raises their bond and attitude", () => {
+  const s = fresh();
+  s.squad[2].deployed = false; // standby misses out
+  const took = acceptMission(s, s.board.missions[0].id);
+  const m = took.quests.at(-1).mission;
+  const there = travel(took, { x: m.x, y: m.y }, "foot", () => 0.99).state; // zone + objective: two steps
+  assert.equal(there.squad[0].bond, s.squad[0].bond + 2);
+  assert.equal(there.squad[2].bond, s.squad[2].bond);
+  const won = endCombat(combatRound({ ...startCombat(there, missionFight(there)), combat: { ...startCombat(there, missionFight(there)).combat, hp: 1 } }, "fire", () => 0.9)).state;
+  const home = travel(won, "outpost", "foot", () => 0.99).state;
+  assert.equal(home.quests.at(-1).status, "completed");
+  assert.equal(home.squad[0].bond, s.squad[0].bond + 4 + 4); // fight + return steps, then +4 on completion
+  assert.equal(home.relations[s.squad[0].name].attitude, s.relations[s.squad[0].name].attitude + 5);
+  // A story step reached across travel still earns its milestone scene on the next turn.
+  const near = structuredClone(fresh()); near.squad[0].bond = 24; near.squad[0].sceneAt = 0;
+  near.squad[0].bond = 26;
+  assert.deepEqual(applyResult(near, { narration: "…" }, "").bondScenes, [{ name: near.squad[0].name, bond: 25 }]);
+});

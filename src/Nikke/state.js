@@ -89,7 +89,7 @@ export function rollStats(rng = Math.random) {
 
 const member = (name, day = 1, extra = {}) => {
   const p = findPerson(name);
-  return { name: p?.name || name, power: p?.power ?? 40, hp: 100, bond: 10, morale: 70, corruption: 0, deployed: true, joined: day, ...extra };
+  return { name: p?.name || name, power: p?.power ?? 40, hp: 100, bond: 10, morale: 70, corruption: 0, deployed: true, joined: day, sceneAt: 0, ...extra };
 };
 
 // What each background changes at the start (its flavor text is in data/world.js).
@@ -153,7 +153,7 @@ export function migrate(raw) {
   const s = { ...base, ...raw, player: { ...base.player, ...raw.player } };
   for (const k of ["squad", "quests", "deeds", "news", "journal", "log", "options", "present", "ops", "missions", "worldLog", "waypoints"]) s[k] = list(s[k]);
   for (const k of ["relations", "factions", "control", "threat", "whereabouts", "fates", "recruitTries"]) s[k] = s[k] && typeof s[k] === "object" ? s[k] : {};
-  s.squad = s.squad.filter((m) => m?.name).map((m) => ({ ...member(m.name), ...m }));
+  s.squad = s.squad.filter((m) => m?.name).map((m) => ({ ...member(m.name), ...m, sceneAt: m.sceneAt ?? passed(m.bond ?? 10) })); // old saves: no scenes for milestones already behind them
   if (!placeOf(s)) s.location = "outpost";
   if (!s.board?.missions || s.board.missions.some((m) => !m.zone)) s.board = makeBoard(s); // boards from before danger zones
   for (const q of s.quests) { // board missions accepted before steps: rebuild them from their marker
@@ -429,7 +429,7 @@ export function acceptMission(state, id) {
   const s = structuredClone(state);
   s.board.missions = s.board.missions.filter((x) => x.id !== id);
   push(s.quests, { title: m.title, giver: "Shifty", goal: `${m.goal} Expect ${m.enemy}.`, reward: `${m.credits.toLocaleString()} credits, ${m.merit} merit`, status: "active", day: s.day,
-    mission: { grade: m.grade, power: m.power, enemy: m.enemy, credits: m.credits, merit: m.merit, xp: m.xp, x: m.x, y: m.y, zone: m.zone, due: s.day + tripDays(s, m, "foot") + 5 },
+    mission: { grade: m.grade, power: m.power, enemy: m.enemy, credits: m.credits, merit: m.merit, xp: m.xp, x: m.x, y: m.y, zone: m.zone, due: s.day + tripDays(s, m, "foot") * 2 + 3 }, // time to walk there and back, with a few days spare
     steps: missionSteps(m), step: 0 }, MAX.quests);
   s.waypoints = list(s.waypoints).filter((w) => w.name !== m.title);
   push(s.waypoints, { name: m.title, x: m.x, y: m.y, zone: m.zone, danger: m.power, note: `${m.goal} Expect ${m.enemy} (power ${m.power}).`, day: s.day, quest: m.title, step: 0, until: 2 }, 8);
@@ -453,12 +453,21 @@ export const markerLive = (s, w) => {
   return !!q && (q.step ?? 0) >= (w.step ?? 0) && (q.step ?? 0) <= (w.until ?? w.step ?? 0);
 };
 // Finish a quest: pay what it promised and clear its markers. Mutates s.
+// Working a mission together brings the deployed squad closer to the Commander.
+export const TEAMWORK = { step: 1, done: 4, attitude: 5 };
+function teamwork(s, bond, attitude = 0) {
+  for (const m of s.squad.filter((x) => x.deployed)) {
+    m.bond = clamp(m.bond + bond, 0, 100);
+    if (attitude) { const r = (s.relations[m.name] ||= { attitude: 0, bond: "", note: "" }); r.attitude = clamp(r.attitude + attitude, -100, 100); }
+  }
+}
 function finishQuest(s, q, status) {
   q.status = status;
   s.waypoints = list(s.waypoints).filter((w) => w.name !== q.title && w.quest !== q.title);
   if (status !== "completed") return;
   if (q.mission) { s.player.credits += q.mission.credits; s.player.merit += q.mission.merit; promote(s); }
   gainXp(s, q.mission?.xp ?? 60);
+  teamwork(s, TEAMWORK.done, TEAMWORK.attitude);
   if (q.giver) s.relations[q.giver] = { ...(s.relations[q.giver] || { bond: "", note: "" }), attitude: clamp((s.relations[q.giver]?.attitude ?? 0) + 15, -100, 100) };
 }
 // Check off whatever board-mission steps the Commander has done; returns lines for the Game Master. Mutates s.
@@ -473,6 +482,7 @@ export function advanceMissions(s) {
         : st.kind === "return" ? s.location === "outpost" : false;
       if (!ok) break;
       st.done = true;
+      teamwork(s, TEAMWORK.step);
       q.step += 1;
       if (st.kind === "point") notes.push(`[MISSION "${q.title}": the squad reaches the objective. ${m.enemy} (power ${m.power}) is here; the game starts the fight when the player engages.]`);
       if (st.kind === "fight") notes.push(`[MISSION "${q.title}": objective secured. Next: return to the Outpost to report.]`);
@@ -863,7 +873,6 @@ export function applyResult(state, r, actionText, rng = Math.random) {
   if (actionText) push(s.log, { role: "player", text: str(actionText, 2000) }, MAX.log);
   push(s.log, { role: "gm", text: stripOptions(str(r.narration, 12000), options) || "…" }, MAX.log);
   s.turns += 1;
-  const bondsBefore = Object.fromEntries(s.squad.map((m) => [m.name, m.bond]));
   s.bondScenes = []; // the last prompt already asked for them
 
   const days = clamp(Math.round(num(r.day_advance)), 0, 30);
@@ -878,7 +887,7 @@ export function applyResult(state, r, actionText, rng = Math.random) {
   for (const u of list(r.quests_update)) {
     const q = s.quests.find((x) => x.status === "active" && x.title.toLowerCase() === String(u?.title || "").toLowerCase());
     if (!q) continue;
-    if (u.step_done && q.steps && !q.mission && q.steps[q.step]) { q.steps[q.step].done = true; q.step += 1; } // board missions check their own steps
+    if (u.step_done && q.steps && !q.mission && q.steps[q.step]) { q.steps[q.step].done = true; q.step += 1; teamwork(s, TEAMWORK.step); } // board missions check their own steps
     if (u.status === "failed" || (u.status === "completed" && !(q.mission && q.steps))) finishQuest(s, q, u.status); // the game completes board missions
     else if (q.steps && !q.mission && q.step >= q.steps.length) finishQuest(s, q, "completed");
   }
@@ -964,8 +973,8 @@ export function applyResult(state, r, actionText, rng = Math.random) {
   advanceMissions(s); // the story may have moved the Commander (back to the Outpost, say)
   // Crossing a bond milestone earns her a personal scene next turn.
   for (const m of s.squad) {
-    const hit = BOND_SCENES.find((b) => (bondsBefore[m.name] ?? m.bond) < b && m.bond >= b);
-    if (hit) s.bondScenes.push({ name: m.name, bond: hit });
+    const hit = BOND_SCENES.filter((b) => b > (m.sceneAt ?? 0) && m.bond >= b).at(-1); // also counts bond won while traveling
+    if (hit) { s.bondScenes.push({ name: m.name, bond: hit }); m.sceneAt = hit; }
   }
   for (const it of list(r.intimacy).slice(0, 4)) conceive(s, canonName(it?.name), it?.protected === true, rng);
   if (r.game_over === true || p.hp <= 0) s.gameOver = true;
@@ -973,6 +982,7 @@ export function applyResult(state, r, actionText, rng = Math.random) {
 }
 
 export const BOND_SCENES = [25, 50, 75, 100];
+const passed = (bond) => BOND_SCENES.filter((b) => b <= bond).at(-1) || 0;
 // Sex with the Commander can make a Nikke pregnant: a real risk unprotected, almost none with protection.
 // Adults only, mature mode only, never childlike characters; the game rolls it, not the story.
 export const CONCEIVE = { unprotected: 0.25, protected: 0.02 };
