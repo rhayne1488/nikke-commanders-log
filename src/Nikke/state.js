@@ -654,6 +654,8 @@ export function cheat(state, kind, name) {
   else if (kind === "heal") { for (const x of s.squad) x.hp = 100; s.player.hp = s.player.maxHp; }
   else if (kind === "credits") s.player.credits += 10000;
   else if (kind === "level") gainXp(s, xpToNext(s.player.level) - s.player.xp);
+  else if (kind === "conceive") { if (!conceive(s, canonName(name), false, () => 0)) return state; } // test the pregnancy now
+  else if (kind === "sure") s.sureConceive = !s.sureConceive; // every reported scene conceives, protected or not
   else if (kind === "revive") for (const n of Object.keys(s.fates)) { delete s.fates[n]; delete s.whereabouts[n]; }
   else return state;
   return s;
@@ -1006,7 +1008,7 @@ export function conceive(s, name, safe, rng = Math.random) {
   if (!s.mature || !["nikke", "npc"].includes(p?.kind) || p.ai || p.past || isYouthful(name) || s.player.gender === "female") return false;
   s.pregnant = s.pregnant || {};
   if (s.pregnant[name] || ["dead", "corrupted"].includes(s.fates[name]?.status)) return false;
-  if (rng() >= (safe ? CONCEIVE.protected : CONCEIVE.unprotected)) return false;
+  if (!s.sureConceive && rng() >= (safe ? CONCEIVE.protected : CONCEIVE.unprotected)) return false;
   s.pregnant[name] = { day: s.day };
   s.conception = { name, turn: s.turns }; // the screen plays the conception cut-in for this turn
   return true;

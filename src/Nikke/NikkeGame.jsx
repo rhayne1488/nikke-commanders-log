@@ -959,6 +959,12 @@ function CheatMenu({ state, setState, onClose }) {
         <div className="nk-row nk-wrap">{CHEATS.filter(([, , who]) => who).map(([k, label]) => <button key={k} onClick={() => use(k, label)}>{label}</button>)}</div>
         <div className="nk-row nk-wrap">{CHEATS.filter(([, , who]) => !who).map(([k, label]) => <button key={k} onClick={() => use(k, label)}>{label}</button>)}</div>
         {state.mature && (
+          <div className="nk-row nk-wrap">
+            <button onClick={() => { const next = cheat(state, "conceive", name); setState(next); setDone(next === state ? `${name} can't conceive (only adult Nikkes, not already pregnant, mature on, not with a female Commander).` : `${name} conceived.`); }}>Conceive now</button>
+            <label className="nk-row"><input type="checkbox" checked={!!state.sureConceive} onChange={() => { setState((cur) => cheat(cur, "sure")); setDone(state.sureConceive ? "Pregnancy odds back to normal." : "Sure pregnancy: every scene the story reports conceives."); }} /> Sure pregnancy</label>
+          </div>
+        )}
+        {state.mature && (
           <label className="nk-row"><input type="checkbox" checked={!!state.ntr?.on} onChange={(e) => { const on = e.target.checked; setState((cur) => setNtr(cur, on)); setDone(on ? "NTR mode on: rivals are circling." : "NTR mode off: everyone they took is back."); }} /> NTR mode (rivals seduce women you know; see the Rivals tab)</label>
         )}
         <p className="nk-muted" aria-live="polite"><small>{done || "Every cheat can be taken back with Undo."}</small></p>
@@ -1046,7 +1052,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
   const [lastAction, setLastAction] = useState(null);
   const [queue, setQueue] = useState([]);
   const [card, setCard] = useState("");
-  const [seenConception, setSeenConception] = useState(-1);
+  const [seenConception, setSeenConception] = useState("");
   const [hiddenTrip, setHiddenTrip] = useState("");
   useEffect(() => {
     const on = (e) => setCard(e.detail);
@@ -1179,7 +1185,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
       {state.evolved && !state.evolved.seen && <Awakening ev={state.evolved} onClose={() => setState({ ...state, evolved: { ...state.evolved, seen: true } })} />}
       {chat && <SideChat state={state} onClose={() => setChat(false)} />}
       {card && <CharacterCard name={card} state={state} setState={setState} act={act} busy={busy} onClose={() => setCard("")} />}
-      {state.conception?.turn === state.turns && seenConception !== state.turns && <Conception name={state.conception.name} onDone={() => setSeenConception(state.turns)} />}
+      {state.conception?.turn === state.turns && seenConception !== `${state.turns}${state.conception.name}` && <Conception name={state.conception.name} onDone={() => setSeenConception(`${state.turns}${state.conception.name}`)} />}
       {cheats && <CheatMenu state={state} setState={setState} onClose={() => setCheats(false)} />}
     </div>
   );

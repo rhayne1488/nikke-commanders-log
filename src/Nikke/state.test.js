@@ -490,3 +490,11 @@ test("the story can't re-issue an active mission; travel records the trip", () =
   assert.ok(t.edge && t.km > 0 && t.from === "Outpost" && t.turn === took.turns);
   assert.equal(travel(fresh(), "central", "vehicle", () => 0.99).state.trip.mode, "transit");
 });
+
+test("pregnancy test cheats", () => {
+  const s = newGame({ name: "A", gender: "male", mature: true, stats: {} });
+  assert.ok(cheat(s, "conceive", "Rapi").pregnant.Rapi);
+  assert.equal(cheat(s, "conceive", [...YOUTHFUL][0]), s); // still refused
+  const sure = cheat(s, "sure");
+  assert.ok(conceive(sure, "Anis", true, () => 0.99)); // protected and a bad roll, still conceives
+});
