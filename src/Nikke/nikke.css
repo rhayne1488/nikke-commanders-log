@@ -305,3 +305,25 @@
 .nk-conception-frame { width: min(70vmin, 420px); aspect-ratio: 231 / 233; background-size: 300% 400%; background-repeat: no-repeat; border-radius: 6px; box-shadow: 0 0 40px #ff4fa3aa; }
 .nk-conception b { font-size: 1.6rem; font-style: italic; color: #fff; text-shadow: 0 0 10px #ff4fa3; text-align: center; }
 .nk-conception small { display: block; font-size: 0.8rem; letter-spacing: 0.3em; text-transform: uppercase; color: #ff9fd0; }
+
+/* Travel strip: the ride crosses from where we set out to where we arrived while the ground scrolls by. */
+.nk-trip { margin-bottom: 0.6rem; padding: 6px 8px; border: 1px solid var(--nk-line); background: #0b1020; animation: nk-rise 250ms ease-out both; }
+.nk-trip b { color: var(--nk-accent); font-size: 0.85rem; }
+.nk-trip-strip { position: relative; height: 64px; margin: 6px 0 2px; overflow: hidden; border-radius: 3px; background-repeat: repeat-x; animation: nk-trip-scroll 1.2s linear 3; }
+.nk-trip-waste { background-color: #2b2230; background-image: linear-gradient(transparent 70%, #3d2f2a 70%), repeating-linear-gradient(90deg, transparent 0 14px, #1a1520 14px 20px, transparent 20px 34px, #1a1520 34px 36px); background-size: 100% 100%, 72px 46px; background-position: 0 0, 0 0; }
+.nk-trip-sea { background-color: #12324a; background-image: repeating-linear-gradient(90deg, #1f5a7a 0 10px, #2a7fb8 10px 20px); background-size: 40px 18px; background-position: 0 100%; }
+.nk-trip-sky { background-color: #1b2a4a; background-image: radial-gradient(ellipse 16px 6px, #ffffff33 98%, transparent), radial-gradient(ellipse 22px 7px, #ffffff22 98%, transparent); background-size: 90px 30px, 130px 40px; background-position: 0 8px, 40px 30px; }
+.nk-trip-tunnel { background-color: #161b26; background-image: repeating-linear-gradient(90deg, #2a3550 0 3px, transparent 3px 26px); background-size: 52px 100%; }
+.nk-trip-line { position: absolute; left: 14px; right: 14px; top: 46px; border-top: 2px dashed #ffffff55; }
+.nk-trip-dot { position: absolute; top: 41px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; background: var(--nk-cyan); }
+.nk-trip-a { left: 9px; }
+.nk-trip-b { right: 9px; background: var(--nk-accent); }
+.nk-trip-ride { position: absolute; top: 18px; left: 4px; color: var(--nk-accent); filter: drop-shadow(0 0 4px #000); animation: nk-trip-go 3s ease-in-out both; }
+.nk-ride-air { top: 6px; }
+.nk-ride-foot .nk-ride-legs { animation: nk-step 0.35s steps(2) 8; transform-origin: 9px 14px; }
+.nk-trip-names small:first-child { color: var(--nk-cyan); }
+.nk-trip-names small:last-child { color: var(--nk-accent); text-align: right; }
+@keyframes nk-trip-go { from { left: 4px; } to { left: calc(100% - 34px); } }
+@keyframes nk-trip-scroll { to { background-position: -72px 0, -72px 0; } }
+@keyframes nk-step { 50% { transform: scaleX(-1); } }
+@media (prefers-reduced-motion: reduce) { .nk-trip-strip, .nk-trip-ride, .nk-ride-legs { animation: none !important; } .nk-trip-ride { left: calc(100% - 34px); } }

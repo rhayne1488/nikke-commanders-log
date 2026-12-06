@@ -473,3 +473,20 @@ test("people sometimes notice the Commander's looks", () => {
   assert.equal(looksHint({ ...s, present: [] }, () => 0), ""); // nobody to see
   assert.equal(looksHint(newGame({ name: "B", stats: {} }), () => 0), ""); // no appearance given
 });
+
+test("the story can't re-issue an active mission; travel records the trip", () => {
+  const s = fresh();
+  const took = acceptMission(s, s.board.missions[0].id);
+  const title = took.quests.at(-1).title;
+  const again = applyResult(took, { narration: "…", quests_new: [{ title: title.toUpperCase(), giver: "Shifty", goal: "same", steps: ["a", "b"] }] }, "");
+  assert.equal(again.quests.filter((q) => q.status === "active").length, 1);
+  // A save that already has the copy loses it on load.
+  const dup = structuredClone(took);
+  dup.quests.push({ title, giver: "Shifty", goal: "copy", status: "active", day: 1, steps: [{ kind: "story", text: "x", done: false }], step: 0 });
+  assert.deepEqual(migrate(dup).quests.filter((q) => q.title === title).map((q) => !!q.mission), [true]);
+  const m = took.quests.at(-1).mission;
+  const t = travel(took, { x: m.x, y: m.y }, "vehicle", () => 0.99).state.trip;
+  assert.equal(t.mode, "vehicle");
+  assert.ok(t.edge && t.km > 0 && t.from === "Outpost" && t.turn === took.turns);
+  assert.equal(travel(fresh(), "central", "vehicle", () => 0.99).state.trip.mode, "transit");
+});

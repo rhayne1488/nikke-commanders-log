@@ -146,6 +146,8 @@ export function newGame(form) {
   return s;
 }
 
+const sameTitle = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
 // Old or hand-edited saves: fill anything missing so the game never crashes on load.
 export function migrate(raw) {
   if (!raw || typeof raw !== "object" || !raw.player) throw new Error("That isn't a NIKKE save.");
@@ -156,6 +158,8 @@ export function migrate(raw) {
   s.squad = s.squad.filter((m) => m?.name).map((m) => ({ ...member(m.name), ...m, sceneAt: m.sceneAt ?? passed(m.bond ?? 10) })); // old saves: no scenes for milestones already behind them
   if (!placeOf(s)) s.location = "outpost";
   if (!s.board?.missions || s.board.missions.some((m) => !m.zone)) s.board = makeBoard(s); // boards from before danger zones
+  // Story copies of an active board mission (the narrator used to re-issue them): keep the board one.
+  s.quests = s.quests.filter((q) => q.mission || q.status !== "active" || !s.quests.some((x) => x.mission && x.status === "active" && sameTitle(x.title, q.title)));
   for (const q of s.quests) { // board missions accepted before steps: rebuild them from their marker
     const w = s.waypoints.find((x) => x.name === q.title);
     if (q.status !== "active" || !q.mission || q.steps || !w) continue;
@@ -278,7 +282,8 @@ export function travel(state, to, mode = "vehicle", rng = Math.random) {
   const { to: dest, zone } = endOf(state, to, mode);
   const days = tripDays(state, dest, mode);
   const s = structuredClone(state);
-  const from = placeOf(s).name;
+  const start = placeOf(s);
+  const from = start.name;
   const wasSurface = isSurface(s.location);
   if (typeof dest === "string") s.location = dest;
   else {
@@ -298,6 +303,9 @@ export function travel(state, to, mode = "vehicle", rng = Math.random) {
   // Story markers that aren't part of a quest are done once the Commander gets there.
   if (s.location === "field") s.waypoints = list(s.waypoints).filter((w) => w.quest || !at(s, w.x, w.y, 1.5));
   const notes = advanceMissions(s);
+  const end = placeOf(s);
+  // For the travel panel: what we used, how long, from where to where. Shown until the story answers.
+  s.trip = { from, to: end.name, mode: wasSurface || isSurface(s.location) ? mode : "transit", days, edge: !!zone, km: wasSurface || isSurface(s.location) ? Math.round(Math.hypot(end.x - start.x, end.y - start.y) * KM) : 0, turn: s.turns, day: s.day };
   return { state: s, text: `We travel ${wasSurface || isSurface(s.location) ? `${how} ` : ""}from ${from} to ${placeOf(s).name}${when}.${edge}${ambush}${notes.length ? ` ${notes.join(" ")}` : ""}` };
 }
 
@@ -880,7 +888,7 @@ export function applyResult(state, r, actionText, rng = Math.random) {
   // Mission spots anywhere on the surface: markers on the map the player can travel to.
   // Quest updates first, so a marker given for a quest's next step lands on that step.
   for (const q of list(r.quests_new).slice(0, 3)) {
-    if (!str(q?.title, 80)) continue;
+    if (!str(q?.title, 80) || s.quests.some((x) => x.status === "active" && sameTitle(x.title, q.title))) continue; // the story re-issuing a quest already on
     const steps = list(q.steps).map((t) => str(t, 140)).filter(Boolean).slice(0, 6).map((text) => ({ kind: "story", text, done: false }));
     push(s.quests, { title: str(q.title, 80), giver: canonName(q.giver), goal: str(q.goal, 240), reward: str(q.reward, 120), status: "active", day: s.day, ...(steps.length ? { steps, step: 0 } : {}) }, MAX.quests);
   }

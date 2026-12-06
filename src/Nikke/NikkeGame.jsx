@@ -311,6 +311,32 @@ function SaveSlots({ onLoad, onChanged }) {
   );
 }
 
+// The trip just taken, as a strip (like the One Piece game's voyage strip): the ground scrolls past and
+// the ride moves from where we set out to where we arrived, with what we used, how long and how far.
+const RIDES = {
+  foot: ["On foot", <g key="f"><circle cx="9" cy="3" r="3" /><path d="M9 6v8M9 9l-5 3M9 9l5 2" strokeWidth="2.2" stroke="currentColor" fill="none" /><path className="nk-ride-legs" d="M9 14l-4 7M9 14l4 7" strokeWidth="2.2" stroke="currentColor" fill="none" /></g>],
+  vehicle: ["Vehicle", <g key="v"><path d="M0 8h14V3h7l5 5v7H0z" /><circle cx="6" cy="16" r="3" fill="#111" stroke="currentColor" /><circle cx="20" cy="16" r="3" fill="#111" stroke="currentColor" /></g>],
+  air: ["Aircraft", <path key="a" d="M0 9h9l5-8h3l-2 8h6l3-4h2l-1 5 1 5h-2l-3-4h-6l2 8h-3l-5-8H0z" />],
+  ship: ["Ship", <g key="s"><path d="M0 12h26l-4 6H4z" /><path d="M12 0v12M13 1l8 9h-8z" stroke="currentColor" /></g>],
+  transit: ["Transit", <g key="t"><rect x="3" y="0" width="18" height="20" rx="2" /><path d="M8 4h8M8 8h8" stroke="#111" strokeWidth="2" /></g>],
+};
+function TravelPanel({ trip, onClose }) {
+  const [label, icon] = RIDES[trip.mode] || RIDES.vehicle;
+  const ground = trip.mode === "ship" ? "nk-trip-sea" : trip.mode === "air" ? "nk-trip-sky" : trip.mode === "transit" ? "nk-trip-tunnel" : "nk-trip-waste";
+  return (
+    <section className="nk-trip" aria-label={`${label} from ${trip.from} to ${trip.to}, ${trip.days} days`}>
+      <div className="nk-row-between"><b>{label} · {trip.days ? `${trip.days} day${trip.days > 1 ? "s" : ""}` : "same day"}{trip.km ? ` · ${trip.km.toLocaleString()} km` : ""}</b><button className="nk-mini" aria-label="Hide the trip" onClick={onClose}>✕</button></div>
+      <div key={`${trip.day}-${trip.to}`} className={`nk-trip-strip ${ground}`} aria-hidden="true">
+        <span className="nk-trip-line" />
+        <span className="nk-trip-dot nk-trip-a" /><span className="nk-trip-dot nk-trip-b" />
+        <svg className={`nk-trip-ride nk-ride-${trip.mode}`} width="30" height="24" viewBox="-2 -2 30 26" fill="currentColor">{icon}</svg>
+      </div>
+      <div className="nk-row-between nk-trip-names"><small>{trip.from}</small><small>→ {trip.to}</small></div>
+      {trip.edge && <small className="nk-muted">Dropped at the danger zone's edge; the rest is on foot.</small>}
+    </section>
+  );
+}
+
 function exportLog(state) {
   const text = state.log.map((e) => (e.role === "gm" ? e.text : `> ${state.player.name}: ${e.text}`)).join("\n\n");
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
@@ -1021,6 +1047,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
   const [queue, setQueue] = useState([]);
   const [card, setCard] = useState("");
   const [seenConception, setSeenConception] = useState(-1);
+  const [hiddenTrip, setHiddenTrip] = useState("");
   useEffect(() => {
     const on = (e) => setCard(e.detail);
     window.addEventListener("nk-card", on);
@@ -1129,6 +1156,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
         )}
       </main>
       <aside className="nk-panel nk-side">
+        {state.trip?.turn === state.turns && hiddenTrip !== state.trip.day + state.trip.to && <TravelPanel trip={state.trip} onClose={() => setHiddenTrip(state.trip.day + state.trip.to)} />}
         <div className="nk-row nk-wrap" role="tablist">
           {[["map", "Map"], ["missions", `Missions${state.quests.some((q) => q.status === "active") ? ` (${state.quests.filter((q) => q.status === "active").length})` : ""}`], ["squad", `Squad (${state.squad.length})`], ["people", "Here"], ["ops", "Ops"], ["news", "News"], ["shop", "Shop"], ["codex", "Codex"], ...(state.ntr?.on ? [["rivals", "Rivals"]] : [])].map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "nk-on" : ""} onClick={() => setTab(id)}>{label}</button>
