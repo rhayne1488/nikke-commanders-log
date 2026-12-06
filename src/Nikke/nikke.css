@@ -298,3 +298,10 @@
 .nk-cutin figcaption { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-weight: 900; font-style: italic; color: #fff; text-shadow: 0 0 8px #000, 0 0 3px #000; }
 .nk-cutin figcaption small { display: block; color: var(--nk-accent); letter-spacing: 0.2em; }
 @keyframes nk-cutin { 0% { opacity: 0; transform: translateX(60px) skewX(-8deg); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateX(-30px); } }
+
+/* Pinned current mission step, conception cut-in */
+.nk-pin { font-size: 0.8rem; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nk-accent) !important; text-decoration: none !important; }
+.nk-conception { position: fixed !important; inset: 0; z-index: 90; display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem; background: #000c !important; border: 0 !important; cursor: pointer; animation: nk-fade 250ms both; }
+.nk-conception-frame { width: min(70vmin, 420px); aspect-ratio: 231 / 233; background-size: 300% 400%; background-repeat: no-repeat; border-radius: 6px; box-shadow: 0 0 40px #ff4fa3aa; }
+.nk-conception b { font-size: 1.6rem; font-style: italic; color: #fff; text-shadow: 0 0 10px #ff4fa3; text-align: center; }
+.nk-conception small { display: block; font-size: 0.8rem; letter-spacing: 0.3em; text-transform: uppercase; color: #ff9fd0; }

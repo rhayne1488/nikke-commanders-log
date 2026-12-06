@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NIKKES, LOCATIONS, YOUTHFUL } from "./data/world.js";
 import { ABOUT, FORMS } from "./data/personas.js";
-import { applyItem, commanderPronouns, markerLive, missionFight, stripOptions, reputationOf, recruitChance, TENDENCIES, skinsOf, setSkin, SKIN_BOND, toggleDeploy, ARK_SPOTS, squadSpot, corrupt, earlyWipe, EARLY_WIPE_COST, applyResult, attemptRecruit, cheat, tagsToResult, findPerson, ntrOwner, ntrSetRival, ntrSetTarget, ntrTargets, ntrTick, rollEvents, setNtr, formOf, intimateActions, localsAt, migrate, missionOf, modesFor, makeBoard, acceptMission, commandStrength, worldTick, newGame, passDays, travel, travelDays } from "./state.js";
-import { INTENTS, combatRound, endCombat, startCombat } from "./combat.js";
+import { BG_PERKS, STARTER_SQUADS, conceive, applyItem, commanderPronouns, markerLive, missionFight, stripOptions, reputationOf, recruitChance, TENDENCIES, skinsOf, setSkin, SKIN_BOND, toggleDeploy, ARK_SPOTS, squadSpot, corrupt, earlyWipe, EARLY_WIPE_COST, applyResult, attemptRecruit, cheat, tagsToResult, findPerson, ntrOwner, ntrSetRival, ntrSetTarget, ntrTargets, ntrTick, rollEvents, setNtr, formOf, intimateActions, localsAt, migrate, missionOf, modesFor, makeBoard, acceptMission, commandStrength, worldTick, newGame, passDays, travel, travelDays } from "./state.js";
+import { INTENTS, combatRound, endCombat, startCombat, weakTo } from "./combat.js";
 
 const fresh = () => newGame({ name: "Tester", stats: { command: 14, tactics: 14, charm: 12, grit: 12 } });
 
@@ -393,4 +393,56 @@ test("the AI is told the Commander's pronouns", () => {
   assert.match(as("female"), /a woman.*she\/her, never he\/him/);
   assert.match(as("male"), /a man.*he\/him/);
   assert.match(as("nonbinary"), /nonbinary.*they\/them/);
+});
+
+test("pregnancy: a real risk unprotected, almost none protected, never for the childlike", () => {
+  const s = { ...newGame({ name: "A", gender: "male", mature: true, stats: {} }) };
+  assert.ok(conceive(s, "Rapi", false, () => 0.2)); // 20% roll under the 25% risk
+  assert.ok(s.pregnant.Rapi && s.conception.name === "Rapi");
+  assert.ok(!conceive(s, "Rapi", false, () => 0)); // already pregnant
+  assert.ok(!conceive(s, "Anis", true, () => 0.05)); // protected: only 2%
+  assert.ok(conceive(s, "Anis", true, () => 0.01));
+  assert.ok(!conceive(s, [...YOUTHFUL][0], false, () => 0));
+  assert.ok(!conceive(newGame({ name: "B", gender: "male", stats: {} }), "Rapi", false, () => 0)); // mature off
+  assert.ok(!conceive(newGame({ name: "C", gender: "female", mature: true, stats: {} }), "Rapi", false, () => 0));
+  // The story reports it; the game rolls.
+  const r = applyResult(newGame({ name: "D", gender: "male", mature: true, stats: {} }), { narration: "…", intimacy: [{ name: "Neon", protected: false }] }, "", () => 0);
+  assert.ok(r.pregnant.Neon);
+});
+
+test("backgrounds, starting squads, ironman and seeded boards", () => {
+  const heir = newGame({ name: "A", background: "Big Three Heir", stats: { charm: 10 } });
+  assert.equal(heir.player.credits, 3000 + BG_PERKS["Big Three Heir"].credits);
+  assert.equal(heir.player.stats.charm, 12);
+  const vet = newGame({ name: "A", background: "Disgraced Veteran", stats: {} });
+  assert.ok(reputationOf(vet) >= 10);
+  assert.equal(STARTER_SQUADS[0][0], "Counters");
+  const [name, members] = STARTER_SQUADS.find(([n]) => n !== "Counters");
+  const alt = newGame({ name: "A", squad: name, ironman: true, stats: {} });
+  assert.deepEqual(alt.squad.map((m) => m.name), members);
+  assert.ok(alt.ironman && alt.startSquad === name && members.every((m) => !YOUTHFUL.has(m)));
+  const titles = (seed) => newGame({ name: "A", seed, stats: {} }).board.missions.map((m) => m.title).join();
+  assert.equal(titles("abc"), titles("abc"));
+  assert.notEqual(titles("abc"), titles("xyz"));
+});
+
+test("board missions have a deadline; bond milestones ask for a scene", () => {
+  const s = fresh();
+  const took = acceptMission(s, s.board.missions[0].id);
+  const q = took.quests.at(-1);
+  assert.ok(q.mission.due > s.day);
+  const late = structuredClone(took);
+  passDays(late, q.mission.due - late.day + 1);
+  assert.equal(late.quests.at(-1).status, "failed");
+  const r = applyResult(fresh(), { narration: "…", squad_changes: [{ name: "Rapi", bond: 15 }] }, "");
+  assert.deepEqual(r.bondScenes, [{ name: "Rapi", bond: 25 }]);
+  assert.deepEqual(applyResult(r, { narration: "…" }, "").bondScenes, []);
+});
+
+test("formations trade damage; the Codex learns weaknesses", () => {
+  const fight = (formation) => { const s = startCombat({ ...fresh(), formation }, { name: "Test Rapture", power: 40, element: "Fire" }, () => 0.5); return s; };
+  const dmg = (s) => 100 - combatRound(s, "fire", () => 0.5).combat.hp;
+  assert.ok(dmg(fight("assault")) > dmg(fight("balanced")) && dmg(fight("balanced")) > dmg(fight("defensive")));
+  assert.equal(fight("balanced").intel["Test Rapture"], "Fire");
+  assert.equal(weakTo("Fire"), "Water");
 });

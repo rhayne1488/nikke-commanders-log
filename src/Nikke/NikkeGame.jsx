@@ -8,10 +8,10 @@ import {
   BACKGROUNDS, DIFFICULTIES, ELEMENT_COLOR, FACTIONS, FORM_STEP, HUMANS, LOCATIONS, NAMED_RAPTURES, NIKKES, NPC_NIKKES, RANKS, RAPTURE_CLASSES, SHOP, SQUADS, STAT_HELP, STAT_KEYS, YOUTHFUL,
 } from "./data/world.js";
 import { rawReplyOf, runTurn, sideChat } from "./engine.js";
-import { INTENTS, MOVES, avgPower, combatRound, endCombat, fullBurstReady, startCombat, unitsLeft } from "./combat.js";
+import { FORMATIONS, INTENTS, MOVES, avgPower, combatRound, endCombat, fullBurstReady, startCombat, unitsLeft, weakTo } from "./combat.js";
 import {
   CHEATS, OP_STAGES, activeSlotId, applyResult, attemptRecruit, bondLevel, buyItem, canShop, cheat, closeness, controlOf, deleteSlot, findPerson, intimateActions, formOf, importSave, nextFormAt, listSlots, loadSlot,
-  localsAt, memoryWipe, missionOf, earlyWipe, EARLY_WIPE, EARLY_WIPE_COST, skinsOf, skinOf, setSkin, SKIN_BOND, squadSpot, stripOptions, markerLive, missionFight, abandonQuest, reputationOf, repLabel, tripDays, newGame, ntrIntervene, ntrSetRival, ntrSetTarget, ntrStage, ntrTargets, rankOf, recruitChance, recruitWait, rollStats, setNtr, spendPoint, statMod, threatOf, toggleDeploy, travel, applyItem, acceptMission, commandStrength, KM, placeOf, modesFor, fieldThreat, SEA, writeSlot, xpToNext, WIPE_COST,
+  localsAt, memoryWipe, missionOf, earlyWipe, EARLY_WIPE, EARLY_WIPE_COST, skinsOf, skinOf, setSkin, SKIN_BOND, squadSpot, stripOptions, markerLive, missionFight, abandonQuest, reputationOf, repLabel, tripDays, newGame, BG_PERKS, STARTER_SQUADS, ntrIntervene, ntrSetRival, ntrSetTarget, ntrStage, ntrTargets, rankOf, recruitChance, recruitWait, rollStats, setNtr, spendPoint, statMod, threatOf, toggleDeploy, travel, applyItem, acceptMission, commandStrength, KM, placeOf, modesFor, fieldThreat, SEA, writeSlot, xpToNext, WIPE_COST,
 } from "./state.js";
 import { RIVALS } from "./data/rivals.js";
 import { reputeOf } from "./data/reputation.js";
@@ -175,6 +175,7 @@ function CharacterCard({ name, state, setState, act, busy, onClose }) {
             </div>
           )}
           {r && <p><small><b>{attitudeLabel(r.attitude)}</b> ({r.attitude}){r.bond ? ` · ${r.bond}` : ""}{r.tendency ? ` · as a lover: ${r.tendency}` : ""}{r.note ? ` — ${r.note}` : ""}</small></p>}
+          {state?.mature && state.pregnant?.[name] && <p className="nk-mission"><small>Pregnant with your child · since day {state.pregnant[name].day} ({state.day - state.pregnant[name].day} days)</small></p>}
           {p?.kind === "nikke" && <p className="nk-muted"><small>{REPUTE_TEXT[reputeOf(name)]}</small></p>}
           {p?.forms?.length > 0 && <p className="nk-formname"><small>Forms: {p.forms.map(([fm], i) => `${fm} (P${p.power + FORM_STEP * (i + 1)})`).join(" → ")}</small></p>}
           {skins.length > 0 && (
@@ -251,22 +252,28 @@ function Tags({ p }) {
 
 // ── Commander creation ──
 function Creator({ onStart, onBack }) {
-  const [form, setForm] = useState(() => ({ name: "", gender: "male", age: 24, background: "Academy Graduate", look: "", difficulty: "normal", mature: false, adult: false, stats: rollStats() }));
+  const [form, setForm] = useState(() => ({ name: "", gender: "male", age: 24, background: "Academy Graduate", look: "", difficulty: "normal", mature: false, adult: false, squad: "Counters", ironman: false, seed: "", stats: rollStats() }));
+  const squad = STARTER_SQUADS.find(([n]) => n === form.squad) || STARTER_SQUADS[0];
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const ok = form.name.trim() && Number(form.age) >= 18 && (!form.mature || form.adult);
   return (
     <div className="nk-screen">
       <div className="nk-row-between"><h1>New Commander</h1><button onClick={onBack}>Back</button></div>
-      <p className="nk-muted">You're a human Commander fresh from the Ark's military academy, assigned to Counters — Rapi, Anis and Neon — at the Outpost.</p>
+      <p className="nk-muted">You're a human Commander fresh from the Ark's military academy, assigned to {squad[0]} ({squad[1].join(", ")}) at the Outpost.</p>
       <div className="nk-form">
         <label>Name<input value={form.name} onChange={set("name")} maxLength={40} autoFocus /></label>
         <label>Gender<select value={form.gender} onChange={set("gender")}><option>male</option><option>female</option><option>nonbinary</option></select></label>
         <label>Age<input type="number" min="18" max="80" value={form.age} onChange={set("age")} /></label>
         <label>Background<select value={form.background} onChange={set("background")}>{Object.keys(BACKGROUNDS).map((b) => <option key={b}>{b}</option>)}</select>
-          <small>{BACKGROUNDS[form.background]}</small></label>
+          <small>{BACKGROUNDS[form.background]} <b>{BG_PERKS[form.background]?.text}</b></small></label>
+        <label>Starting squad<select value={form.squad} onChange={set("squad")}>{STARTER_SQUADS.map(([n, ms]) => <option key={n} value={n}>{n} ({ms.join(", ")})</option>)}</select>
+          <small>{form.squad === "Counters" ? "The canon start." : "An alternate start: Counters are still at the Outpost."}</small></label>
         <label className="nk-wide">Appearance<input value={form.look} onChange={set("look")} maxLength={200} placeholder="e.g. tall, tired eyes, academy coat worn open" /></label>
         <label>Difficulty<select value={form.difficulty} onChange={set("difficulty")}>{DIFFICULTIES.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</select>
           <small>{DIFFICULTIES.find((d) => d.id === form.difficulty).desc}</small></label>
+        <label>Mission seed<input value={form.seed} onChange={set("seed")} maxLength={40} placeholder="blank = random" />
+          <small>The same seed deals the same mission boards.</small></label>
+        <label className="nk-check"><input type="checkbox" checked={form.ironman} onChange={set("ironman")} /> Ironman: no Undo, no Cheats</label>
       </div>
       <h2>Abilities</h2>
       <div className="nk-abilities">
@@ -301,6 +308,33 @@ function SaveSlots({ onLoad, onChanged }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function exportLog(state) {
+  const text = state.log.map((e) => (e.role === "gm" ? e.text : `> ${state.player.name}: ${e.text}`)).join("\n\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `nikke-${state.player.name.replace(/[^\w-]+/g, "_")}-log-day${state.day}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+// Pregnancy cut-in: the 3x4 panel strip in public/nk-conception.jpg played as a flipbook.
+const CONCEPTION_FRAMES = 12;
+function Conception({ name, onDone }) {
+  const [f, setF] = useState(0);
+  useEffect(() => {
+    if (f >= CONCEPTION_FRAMES + 6) { onDone(); return; } // hold the last panel a moment
+    const t = setTimeout(() => setF(f + 1), 280);
+    return () => clearTimeout(t);
+  }, [f, onDone]);
+  const i = Math.min(f, CONCEPTION_FRAMES - 1);
+  return (
+    <button className="nk-conception" aria-label={`${name} conceived. Close`} onClick={onDone}>
+      <span className="nk-conception-frame" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}nk-conception.jpg)`, backgroundPosition: `${(i % 3) * 50}% ${Math.floor(i / 3) * (100 / 3)}%` }} />
+      <b>{name}<small>Conceived</small></b>
+    </button>
   );
 }
 
@@ -676,6 +710,11 @@ function CombatPanel({ state, setState, onFinish }) {
         <span className="nk-muted">{c.count > 1 && <b className="nk-swarm">{unitsLeft(c)}/{c.count} left · </b>}Round {c.round}</span>
       </div>
       {c.others && <p className="nk-muted"><small>With: {c.others}</small></p>}
+      <div className="nk-row nk-wrap" role="group" aria-label="Formation">
+        <small className="nk-muted">Weak to <b style={{ color: ELEMENT_COLOR[weakTo(c.element)] }}>{weakTo(c.element)}</b> · Formation:</small>
+        {Object.entries(FORMATIONS).map(([id, f]) => (
+          <button key={id} className={`nk-mini${(state.formation || "balanced") === id ? " nk-on" : ""}`} title={f.hint} aria-pressed={(state.formation || "balanced") === id} disabled={!!c.over} onClick={() => setState({ ...state, formation: id })}>{f.label}</button>))}
+      </div>
       <div key={c.hp} className={`nk-enemybar${c.round ? " nk-hit" : ""}`}><Bar value={c.hp} color="#ff3b5c" label={`${c.enemy} HP`} /></div>
       {!c.over && c.intent && (
         <p className={`nk-intent nk-intent-${c.intent.kind}`} aria-live="polite">
@@ -722,8 +761,11 @@ function Codex({ state }) {
         <li key={p.name}><button className="nk-card nk-codex-entry" onClick={() => openCard(p.name)}><div className="nk-person"><Face name={p.name} size={40} zoomable={false} /><div><b>{p.name}</b> <span className="nk-muted">{p.kind === "npc" ? "Nikke · " : ""}{FACTIONS[p.faction]?.name}{p.past ? " · gone before the story" : ""}</span><br /><small className="nk-clamp">{p.about}</small></div></div></button></li>))}</ul>}
       {tab === "squads" && <ul className="nk-list">{Object.entries(SQUADS).filter(match).map(([n, [d]]) => <li key={n} className="nk-card"><b>{n}</b>: <small>{d} Members: {NIKKES.filter((p) => p.squad === n).map((p) => p.name).join(", ")}</small></li>)}</ul>}
       {tab === "raptures" && <ul className="nk-list">
-        {RAPTURE_CLASSES.map((r) => <li key={r.id} className="nk-card"><b>{r.name}-class</b> <span className="nk-muted">~power {r.power}</span><br /><small>{r.desc} Named: {NAMED_RAPTURES.filter((n) => n.cls === r.id).map((n, i) => <span key={n.name}>{i ? " · " : ""}<CardLink name={n.name} /></span>)}{NAMED_RAPTURES.some((n) => n.cls === r.id) ? "" : "—"}</small></li>)}
+        {RAPTURE_CLASSES.map((r) => <li key={r.id} className="nk-card"><b>{r.name}-class</b> <span className="nk-muted">~power {r.power}</span><br /><small>{r.desc} Named: {NAMED_RAPTURES.filter((n) => n.cls === r.id).map((n, i) => <span key={n.name}>{i ? " · " : ""}<CardLink name={n.name} />{state.intel?.[n.name] && <small className="nk-muted"> ({state.intel[n.name]}, weak to {weakTo(state.intel[n.name])})</small>}</span>)}{NAMED_RAPTURES.some((n) => n.cls === r.id) ? "" : "—"}</small></li>)}
       </ul>}
+      {tab === "raptures" && Object.keys(state.intel || {}).length > 0 && (
+        <><h3>Fought</h3><ul className="nk-list">{Object.entries(state.intel).filter(([n]) => match(n)).map(([n, el]) => (
+          <li key={n}><small><b>{n}</b>: <span style={{ color: ELEMENT_COLOR[el] }}>{el}</span>, weak to <span style={{ color: ELEMENT_COLOR[weakTo(el)] }}>{weakTo(el)}</span></small></li>))}</ul></>)}
       {tab === "factions" && <ul className="nk-list">{Object.entries(FACTIONS).filter(match).map(([id, f]) => <li key={id} className="nk-card"><b style={{ color: f.color }}>{f.name}</b> <span className="nk-muted">standing {state.factions[id] ?? 0}</span><br /><small>{f.note}</small></li>)}</ul>}
       <p className="nk-muted"><small>Data: the Nikke wiki and prydwen.gg. Collaboration characters aren't included.</small></p>
     </div>
@@ -738,15 +780,17 @@ function goTo(state, setState, act, to, mode) {
   act(t.text, t.state);
 }
 
-function MissionsTab({ state, setState, act, busy }) {
+function MissionsTab({ state, setState, act, busy, queued }) {
   const active = state.quests.filter((q) => q.status === "active");
   const board = state.board?.missions || [];
   const done = state.quests.filter((q) => q.status !== "active").slice(-6).reverse();
   const fight = missionFight(state);
-  const locked = busy || !!state.combat;
+  // One step at a time: the story plays out each move before the next one.
+  const locked = busy || !!state.combat || queued;
   return (
     <div>
       <h3>Active</h3>
+      {queued && active.some((q) => q.steps) && <p className="nk-muted" role="status"><small>Send your queued action first; the story plays out each step.</small></p>}
       {active.length ? <ul className="nk-list">{active.map((q) => {
         const cur = q.steps?.[q.step];
         const spot = q.mission && { x: q.mission.x, y: q.mission.y, name: q.title };
@@ -771,7 +815,7 @@ function MissionsTab({ state, setState, act, busy }) {
               <button className="nk-mini nk-danger" disabled={locked} onClick={() => { if (window.confirm(`Abandon "${q.title}"? It counts as failed.`)) setState(abandonQuest(state, q.title)); }}>Abandon</button>
             </div>
             {!q.steps && <small className="nk-muted">The story decides when this one is done.</small>}
-            <small className="nk-muted">Reward: {q.reward || "—"}</small>
+            <small className="nk-muted">Reward: {q.reward || "—"}{q.mission?.due ? ` · due by day ${q.mission.due}` : ""}</small>
           </li>
         );
       })}</ul> : <p className="nk-muted">No missions. Take one from the board below, or ask around.</p>}
@@ -976,6 +1020,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
   const [lastAction, setLastAction] = useState(null);
   const [queue, setQueue] = useState([]);
   const [card, setCard] = useState("");
+  const [seenConception, setSeenConception] = useState(-1);
   useEffect(() => {
     const on = (e) => setCard(e.detail);
     window.addEventListener("nk-card", on);
@@ -1004,26 +1049,30 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
   // act(text, base): what buttons do. Their state change happens now; their action waits in the queue until Send.
   const act = (text, base = state) => {
     if (base !== state) setState(base);
-    if (text) setQueue((q) => [...q, text]);
+    if (text) setQueue((q) => [...q, { text, from: base }]); // Undo of the state it made drops it again
   };
-  const send = () => { const text = [...queue, input.trim()].filter(Boolean).join("\n\n"); if (text) run(text); };
+  const send = () => { const text = [...queue.map((q) => q.text), input.trim()].filter(Boolean).join("\n\n"); if (text) run(text); };
   useEffect(() => {
     if (!state.log.length && !started.current) { started.current = true; run(""); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" }); }, [state.log.length, busy]);
 
   const entries = state.log.slice(-30);
+  const nowQuest = state.quests.find((q) => q.status === "active" && q.steps?.[q.step]);
+  const nowStep = nowQuest && `${nowQuest.steps[nowQuest.step].text}${nowQuest.mission?.due ? ` (due day ${nowQuest.mission.due})` : ""}`;
   const fight = state.pendingFight;
   return (
     <div className="nk-play">
       <header className="nk-top">
         <b>NIKKE · Commander's Log</b>
         <span className="nk-muted">Day {state.day} · {placeOf(state).name} · {credits(state.player.credits)}</span>
+        {nowStep && <button className="nk-link nk-pin" title="Open Missions" onClick={() => setTab("missions")}>▶ {nowStep}</button>}
         <span className="nk-row">
-          <button disabled={!canUndo || busy} title="Take back the last change" onClick={onUndo}>↶ Undo</button>
+          {!state.ironman && <button disabled={!canUndo || busy} title="Take back the last change" onClick={() => { setQueue((q) => q.filter((x) => x.from !== state)); onUndo(); }}>↶ Undo</button>}
           <button onClick={() => setChat(true)}>Private Scene</button>
-          <button onClick={() => setCheats(true)}>Cheats</button>
+          {!state.ironman && <button onClick={() => setCheats(true)}>Cheats</button>}
           <button onClick={() => exportSave(state)}>Export</button>
+          <button title="Download the Story Log as text" onClick={() => exportLog(state)}>Log</button>
           <button onClick={onSound}>Sound</button>
           <button onClick={onSettings}>AI</button>
           <button onClick={onMenu}>Menu</button>
@@ -1067,7 +1116,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
             </div>
             {queue.length > 0 && (
               <ol className="nk-queue" aria-label="Queued actions">{queue.map((q, i) => (
-                <li key={i}><span>{q}</span><button className="nk-mini" aria-label="Remove from queue" disabled={busy} onClick={() => setQueue(queue.filter((_, j) => j !== i))}>✕</button></li>))}
+                <li key={i}><span>{q.text}</span><button className="nk-mini" aria-label="Remove from queue" disabled={busy} onClick={() => setQueue(queue.filter((_, j) => j !== i))}>✕</button></li>))}
               </ol>
             )}
             <form className="nk-input" onSubmit={(e) => { e.preventDefault(); send(); }}>
@@ -1091,7 +1140,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
           <ul className="nk-list">{state.squad.map((m) => <SquadCard key={m.name} m={m} state={state} setState={setState} act={act} busy={busy} />)}</ul>
         )}
         {tab === "people" && <PeopleTab state={state} act={act} busy={busy} setState={setState} />}
-        {tab === "missions" && <MissionsTab state={state} setState={setState} act={act} busy={busy} />}
+        {tab === "missions" && <MissionsTab state={state} setState={setState} act={act} busy={busy} queued={queue.length > 0} />}
         {tab === "ops" && <OpsTab state={state} />}
         {tab === "news" && <NewsTab state={state} />}
         {tab === "shop" && <ShopTab state={state} setState={setState} />}
@@ -1102,6 +1151,7 @@ function Play({ state, setState, onMenu, onSettings, onSound, saveError, canUndo
       {state.evolved && !state.evolved.seen && <Awakening ev={state.evolved} onClose={() => setState({ ...state, evolved: { ...state.evolved, seen: true } })} />}
       {chat && <SideChat state={state} onClose={() => setChat(false)} />}
       {card && <CharacterCard name={card} state={state} setState={setState} act={act} busy={busy} onClose={() => setCard("")} />}
+      {state.conception?.turn === state.turns && seenConception !== state.turns && <Conception name={state.conception.name} onDone={() => setSeenConception(state.turns)} />}
       {cheats && <CheatMenu state={state} setState={setState} onClose={() => setCheats(false)} />}
     </div>
   );

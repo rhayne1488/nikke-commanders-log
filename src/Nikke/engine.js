@@ -70,7 +70,7 @@ WORLD FACTS (canon — keep them straight):
 - The Ark: the Central Government (Deputy Chiefs Andersen, Burningum, Doban; the AI Enikk judges merit and promotes Commanders), and the Big Three manufacturers (Elysion — Ingrid; Missilis — Syuen; Tetra Line — Mustang). The Outer Rim slums. Squads are legally capped at three Nikkes. Officially there are no human survivors on the surface (there are a few; only Andersen and the CEOs know).
 - Pilgrims: old powerful Nikkes living free on the surface (Pioneer: Snow White, Scarlet, Rapunzel, Nayuta; Inherit at Eden: Dorothy, Harran, Isabel, Noah; White Knight at the Crown Kingdom: Crown, Chime; Old Tales: Cinderella, Grave, Little Mermaid, Hansel, Gretel; Red Hood of the old Goddess squad is missing, rumored alive). They don't take Ark orders.
 - Heretics now: Modernia (once Marian of Counters — the Commander's first loss), Nihilister, Liberalio, Indivilia; the Tyrant Chatterbox secretly dealt with Enikk.
-STORY START: the player is a rookie Commander just out of the academy, assigned to Counters (Rapi, Anis, Neon) at the Outpost, early in the main story. Let canon events unfold only as the story earns them; the player can change them.
+STORY START: the player is a rookie Commander just out of the academy, assigned to ${s.startSquad || "Counters"} (${s.squad.filter((m) => m.joined === 1).map((m) => m.name).join(", ") || "Rapi, Anis, Neon"}) at the Outpost, early in the main story. Let canon events unfold only as the story earns them; the player can change them.
 DIFFICULTY: ${difficultyOf(s).label} — ${difficultyOf(s).desc}
 
 THE PLAYER (a human Commander; they control ONLY this person; they give orders, carry a sidearm, but can't fight Raptures themselves):
@@ -104,7 +104,9 @@ OPERATION: ${s.op ? `"${s.op.title}" at ${placeOf(s, s.op.location)?.name} — s
 Past operations: ${s.ops.slice(-5).map((o) => `"${o.title}" (${o.outcome})`).join("; ") || "none"}
 ACTIVE QUESTS: ${quests.map((q) => `"${q.title}" for ${q.giver}: ${q.goal} (reward ${q.reward})${q.steps ? ` Steps: ${q.steps.map((st, i) => `${i + 1}. ${st.text}${st.done ? " (done)" : i === q.step ? " (CURRENT)" : ""}`).join("; ")}.` : ""}${q.mission ? ` [${q.mission.grade} board mission: the GAME tracks its steps, starts its fight (${q.mission.enemy}, power ${q.mission.power}) when the squad reaches the marker, and completes it when they report back at the Outpost. Never start that fight yourself and never mark it completed.]` : ""}`).join(" | ") || "none"}
 ${fameNote(s)}
-RELATIONSHIPS (-100..100):
+${s.bondScenes?.length ? `BOND MILESTONES (play each as a short personal scene this turn, in character, fitting where she is): ${s.bondScenes.map((b) => `${b.name} reached bond ${b.bond}`).join("; ")}
+` : ""}${s.mature && Object.keys(s.pregnant || {}).length ? `PREGNANCIES (decided by the game): ${Object.entries(s.pregnant).map(([n, v]) => `${n}, carrying the Commander's child since day ${v.day} (${s.day - v.day} days)`).join("; ")}. Before about day 30 she doesn't know yet; let it show naturally after that, in her own way.
+` : ""}RELATIONSHIPS (-100..100):
 ${relations.join("\n") || "- none yet"}
 What people here remember: ${memories.join("\n") || "nothing special"}
 Faction standing: ${Object.entries(s.factions).filter(([, v]) => v).map(([k, v]) => `${FACTIONS[k].name} ${v}`).join(", ")}
@@ -122,7 +124,8 @@ RULES:
 6. OPERATIONS are four-stage arcs: Briefing → Deployment → Showdown (the boss fight) → Extraction. Start one with op_start, advance with op_advance, finish with op_end "won"/"lost". Winning one on Rapture-held land reclaims it (the game handles control).
 7. Record meaningful acts in deeds; big public events in news (the Government censors embarrassing truths). Move canon characters with character_moves; deaths and corruptions with character_fates (permanent).
 8. Award xp (0-80) only for real achievements, never for idling.
-9. ${matureRules(s)}${ntrRules(s)}
+9. ${matureRules(s)}${ntrRules(s)}${s.mature ? `
+9b. After any sex scene with the Commander, list her in "intimacy" with "protected" true only if protection was clearly used. The game rolls pregnancy; never decide it yourself.` : ""}
 10. The player's message is what they just did; it has already happened. Never restate or summarize it: narrate the RESULT — how people respond, what they say back, what changes, what new problem or opportunity appears. Example: for "I call Andersen for details", write Andersen's actual answer and the details he gives, not "The Commander calls Andersen." Never decide the player's further actions, words or feelings. End at a decision point. Markdown, 2-6 short paragraphs.
 11. DIALOGUE: show scenes, don't summarize them ("they talk playfully" is wrong; write what they say and do). Every spoken line is its own paragraph in script form, the speaker's name in bold, then the line, with what they're doing in *italics*:
 **Rapi:** *glances away, cheeks pink* "That's enough, Commander."
@@ -150,7 +153,8 @@ Reply with ONLY one valid JSON object (every key in double quotes). Omit fields 
   "deeds": [{ "text": "what the player did", "kind": "${DEED_KINDS.join(" | ")}", "targets": ["names"], "notoriety": 0 }],
   "news": ["headline"], "present_characters": ["names in the scene now"],
   "waypoints": [{ "name": "short marker name", "x": 0, "y": 0, "danger_km": 30, "danger": 50, "note": "what's there / the objective", "quest": "the quest title it belongs to, if any (it shows only for that quest's current step)" }],
-  "journal": "one sentence", "options": ["3-4 short next actions"], "game_over": false
+${s.mature ? `  "intimacy": [{ "name": "Nikke the Commander slept with", "protected": false }],
+` : ""}  "journal": "one sentence", "options": ["3-4 short next actions"], "game_over": false
 }`;
 }
 
@@ -194,7 +198,7 @@ export async function runTurn(state, actionText, { signal, rng = Math.random } =
     ntrTick(pre, rng, 0.5, watch?.rival); // each story turn moves the rivals on; the watched one most
     if (watch) hints.push(watch.note);
   }
-  const message = actionText || "Begin. Describe the opening scene: my first day as Counters' new Commander at the Outpost.";
+  const message = actionText || `Begin. Describe the opening scene: my first day as ${state.startSquad || "Counters"}' new Commander at the Outpost.`;
   // Weaker models drift into plain prose (no options, no dialogue) after a few turns; remind them every turn.
   hints.push(commanderPronouns(pre), TURN_REMINDER);
   history.push({ role: "user", parts: [{ text: `${message}\n\n[${hints.join(" | ")}]` }] });

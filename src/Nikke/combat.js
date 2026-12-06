@@ -44,6 +44,15 @@ const deployed = (s) => s.squad.filter((m) => m.deployed && m.hp > 0);
 export const avgPower = (team) => (team.length ? team.reduce((a, m) => a + m.power, 0) / team.length : 0);
 // Each point of power gap makes the stronger side hit harder and shrug off more.
 const gapFactor = (gap) => 1.035 ** gap;
+// The squad's stance, picked any time: trades damage dealt for damage taken.
+export const FORMATIONS = {
+  balanced: { label: "Balanced", deal: 1, take: 1, hint: "No trade-off." },
+  assault: { label: "Assault", deal: 1.25, take: 1.25, hint: "+25% damage dealt and taken." },
+  defensive: { label: "Defensive", deal: 0.8, take: 0.7, hint: "-20% damage dealt, -30% taken." },
+};
+const formation = (s) => FORMATIONS[s.formation] || FORMATIONS.balanced;
+// Which element beats this one (Code Chips: Fire > Wind > Iron > Electric > Water > Fire).
+export const weakTo = (element) => Object.keys(BEATS).find((k) => BEATS[k] === element) || "";
 export const fullBurstReady = (s) => ["I", "II", "III"].every((b) => deployed(s).some((m) => formOf(m)?.burst === b));
 
 export function startCombat(state, { name, power, element, others = [], quest }, rng = Math.random) {
@@ -58,6 +67,7 @@ export function startCombat(state, { name, power, element, others = [], quest },
     hp: 100, gauge: 0, fullBurst: 0, round: 0, log: [count > 1 ? `A swarm of ${count} closes in: ${name}! (power ${pw})` : `${name} engages! (power ${pw})`], over: "",
   };
   delete s.pendingFight;
+  s.intel = { ...s.intel, [name]: s.combat.element }; // the Codex remembers what it's weak to
   pickIntent(s, rng);
   if (!deployed(s).length) s.combat.log.push("No Nikke is fit to fight — retreat or be torn apart.");
   return s;
@@ -115,7 +125,7 @@ export function combatRound(state, move, rng = Math.random) {
     const hit = m.power * (0.6 + rng() * 0.6) * (BEATS[el] === c.element ? 1.3 : 1) * (cls === "Attacker" ? 1.2 : 1);
     dealt += hit;
   }
-  dealt = (dealt / Math.max(1, c.power)) * 6 * mult * accuracy / gapFactor(Math.max(0, gap));
+  dealt = (dealt / Math.max(1, c.power)) * 6 * mult * accuracy * formation(s).deal / gapFactor(Math.max(0, gap));
   if (team.length) {
     c.hp = clamp(c.hp - Math.round(dealt), 0, 100);
     if (mult > 0) log.push(c.count > 1 ? `${before > unitsLeft(c) ? `The squad cuts down ${before - unitsLeft(c)} of them` : "The squad wounds the swarm"} (${unitsLeft(c)} of ${c.count} left).` : `The squad hits for ${Math.round(dealt)}.`);
@@ -140,7 +150,7 @@ export function combatRound(state, move, rng = Math.random) {
   const hit = intent.kind === "sweep" ? alive : intent.kind === "swarm" ? spread : target ? [target] : [];
   if ((intent.kind === "charge" || intent.kind === "rush") && target) log.push(move === "cover" ? "The squad ducks the heavy blow!" : `It lands on ${target.name}!`);
   for (const m of hit) {
-    const taken = Math.round(raw * power * cover * (formOf(m)?.cls === "Defender" ? 0.7 : 1));
+    const taken = Math.round(raw * power * cover * formation(s).take * (formOf(m)?.cls === "Defender" ? 0.7 : 1));
     m.hp = clamp(m.hp - taken, 0, 100);
     log.push(taken ? `${c.enemy} hits ${m.name} for ${taken}${m.hp === 0 ? ` — ${m.name} is down!` : ""}.` : `${c.enemy} grazes ${m.name}.`);
     // Strong Raptures carry Corruption.

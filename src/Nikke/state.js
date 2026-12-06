@@ -92,29 +92,57 @@ const member = (name, day = 1, extra = {}) => {
   return { name: p?.name || name, power: p?.power ?? 40, hp: 100, bond: 10, morale: 70, corruption: 0, deployed: true, joined: day, ...extra };
 };
 
+// What each background changes at the start (its flavor text is in data/world.js).
+export const BG_PERKS = {
+  "Academy Graduate": { stats: { tactics: 1 }, text: "+1 Tactics" },
+  "Outer Rim Kid": { stats: { grit: 2 }, credits: -1500, factions: { outerrim: 20, central: -10 }, text: "+2 Grit, -1,500 credits, Outer Rim likes you, Central less" },
+  "Big Three Heir": { stats: { charm: 2 }, credits: 4000, text: "+2 Charm, +4,000 credits" },
+  "Disgraced Veteran": { stats: { tactics: 1, grit: 1 }, fame: 10, text: "+1 Tactics, +1 Grit, already talked about (+10 reputation)" },
+};
+// Squads you can start with: Ark squads of three or more adults, no stronger than 50 on average.
+const FAR = ["ruins", "eden", "crystal", "outerrim", "rehab", "north"];
+export const STARTER_SQUADS = Object.entries(NIKKES.reduce((a, p) => {
+  if (p.squad && !p.past && !YOUTHFUL.has(p.name) && !FAR.includes(p.home)) (a[p.squad] ||= []).push(p);
+  return a;
+}, {})).filter(([, ms]) => ms.length >= 3 && ms.slice(0, 3).reduce((t, m) => t + m.power, 0) / 3 <= 50)
+  .map(([squad, ms]) => [squad, ms.slice(0, 3).map((m) => m.name)])
+  .sort(([a], [b]) => (a === "Counters" ? -1 : b === "Counters" ? 1 : a.localeCompare(b)));
+// A seeded rng (mulberry32 over a string hash), so the same seed deals the same mission boards.
+export function seeded(text) {
+  let h = 1779033703;
+  for (const ch of String(text)) h = Math.imul(h ^ ch.charCodeAt(0), 3432918353);
+  return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const boardRng = (s, rng) => (s.seed ? seeded(`${s.seed}:${s.day}`) : rng);
+
 export function newGame(form) {
+  const bg = BACKGROUNDS[form.background] ? form.background : "Academy Graduate";
+  const perk = BG_PERKS[bg] || {};
   const stats = { ...Object.fromEntries(STAT_KEYS.map((k) => [k, 10])), ...form.stats };
+  for (const [k, v] of Object.entries(perk.stats || {})) stats[k] = (stats[k] ?? 10) + v;
+  const [startSquad, members] = STARTER_SQUADS.find(([n]) => n === form.squad) || ["Counters", ["Rapi", "Anis", "Neon"]];
   const s = {
     version: SAVE_VERSION, slotId: "", day: 1, location: "outpost", turns: 0,
     difficulty: DIFFICULTIES.some((d) => d.id === form.difficulty) ? form.difficulty : "normal",
     mature: !!form.mature,
     player: {
       name: str(form.name, 40) || "Commander", gender: str(form.gender, 20) || "male", age: clamp(Math.round(num(form.age) || 24), 18, 80),
-      background: BACKGROUNDS[form.background] ? form.background : "Academy Graduate", look: str(form.look, 200),
+      background: bg, look: str(form.look, 200), fame: perk.fame || 0,
       stats, level: 1, xp: 0, points: 0, hp: 20 + statMod(stats.grit) * 3, maxHp: 20 + statMod(stats.grit) * 3,
-      credits: 3000, items: ["Repair Kit", "Repair Kit"], rank: 0, merit: 0,
+      credits: 3000 + (perk.credits || 0), items: ["Repair Kit", "Repair Kit"], rank: 0, merit: 0,
     },
     allegiance: "central",
-    squad: ["Rapi", "Anis", "Neon"].map((n) => member(n)),
+    squad: members.map((n) => member(n)), startSquad, ironman: !!form.ironman, seed: str(form.seed, 40), formation: "balanced",
     relations: {}, factions: Object.fromEntries(Object.keys(FACTIONS).map((k) => [k, 0])),
     control: {}, threat: {}, whereabouts: {}, fates: {},
-    quests: [], deeds: [], news: [], journal: [], log: [], options: [], missions: [], worldLog: [], waypoints: [], present: ["Rapi", "Anis", "Neon", "Shifty"],
+    quests: [], deeds: [], news: [], journal: [], log: [], options: [], missions: [], worldLog: [], waypoints: [], present: [...members, "Shifty"],
     op: null, ops: [], combat: null, recruitTries: {}, gameOver: false,
   };
   s.factions.rapture = -100;
   s.factions.heretic = -60;
-  for (const m of s.squad) s.relations[m.name] = { attitude: 20, bond: "", note: "assigned to your squad, Counters" };
-  s.board = makeBoard(s);
+  for (const [k, v] of Object.entries(perk.factions || {})) s.factions[k] += v;
+  for (const m of s.squad) s.relations[m.name] = { attitude: 20, bond: "", note: `assigned to your squad, ${startSquad}` };
+  s.board = makeBoard(s, boardRng(s, Math.random));
   return s;
 }
 
@@ -334,7 +362,11 @@ export function worldTick(s, rng = Math.random) {
   s.worldLog = list(s.worldLog);
   for (const ms of s.missions.filter((x) => x.end <= s.day)) endMission(s, ms, rng);
   s.missions = s.missions.filter((x) => x.end > s.day);
-  if (!s.board || s.day - s.board.day >= 3) s.board = makeBoard(s, rng); // fresh missions every few days
+  if (!s.board || s.day - s.board.day >= 3) s.board = makeBoard(s, boardRng(s, rng));
+  for (const q of s.quests.filter((x) => x.status === "active" && x.mission?.due < s.day)) { // ran out of time
+    finishQuest(s, q, "failed");
+    push(s.worldLog, { day: s.day, text: `The Commander missed the deadline on "${q.title}"; Shifty marks it failed.` }, 30);
+  } // fresh missions every few days
   // Squad Nikkes on standby don't follow the Commander: off duty, each spends the day somewhere in the Ark.
   for (const m of s.squad) if (!m.deployed) s.whereabouts[m.name] = pick(ARK_SPOTS, rng);
   const away = new Set(s.missions.flatMap((x) => x.members));
@@ -397,7 +429,7 @@ export function acceptMission(state, id) {
   const s = structuredClone(state);
   s.board.missions = s.board.missions.filter((x) => x.id !== id);
   push(s.quests, { title: m.title, giver: "Shifty", goal: `${m.goal} Expect ${m.enemy}.`, reward: `${m.credits.toLocaleString()} credits, ${m.merit} merit`, status: "active", day: s.day,
-    mission: { grade: m.grade, power: m.power, enemy: m.enemy, credits: m.credits, merit: m.merit, xp: m.xp, x: m.x, y: m.y, zone: m.zone },
+    mission: { grade: m.grade, power: m.power, enemy: m.enemy, credits: m.credits, merit: m.merit, xp: m.xp, x: m.x, y: m.y, zone: m.zone, due: s.day + tripDays(s, m, "foot") + 5 },
     steps: missionSteps(m), step: 0 }, MAX.quests);
   s.waypoints = list(s.waypoints).filter((w) => w.name !== m.title);
   push(s.waypoints, { name: m.title, x: m.x, y: m.y, zone: m.zone, danger: m.power, note: `${m.goal} Expect ${m.enemy} (power ${m.power}).`, day: s.day, quest: m.title, step: 0, until: 2 }, 8);
@@ -507,7 +539,7 @@ export function reputationOf(s) {
   const fame = list(s.deeds).reduce((a, d) => a + (INFAMY.includes(d.kind) ? 0 : num(d.notoriety)), 0);
   const done = list(s.quests).filter((q) => q.status === "completed").length;
   const ops = list(s.ops).filter((o) => o.outcome === "won").length;
-  return clamp(Math.round(fame * 3 + done * 4 + ops * 8 + s.player.rank * 10), 0, 100);
+  return clamp(Math.round(fame * 3 + done * 4 + ops * 8 + s.player.rank * 10 + num(s.player.fame)), 0, 100);
 }
 export const REP_LEVELS = [[0, "Unknown"], [15, "Noticed"], [35, "Known"], [60, "Renowned"], [85, "Famous"]];
 export const repLabel = (rep) => REP_LEVELS.filter(([from]) => rep >= from).pop()[1];
@@ -831,6 +863,8 @@ export function applyResult(state, r, actionText, rng = Math.random) {
   if (actionText) push(s.log, { role: "player", text: str(actionText, 2000) }, MAX.log);
   push(s.log, { role: "gm", text: stripOptions(str(r.narration, 12000), options) || "…" }, MAX.log);
   s.turns += 1;
+  const bondsBefore = Object.fromEntries(s.squad.map((m) => [m.name, m.bond]));
+  s.bondScenes = []; // the last prompt already asked for them
 
   const days = clamp(Math.round(num(r.day_advance)), 0, 30);
   if (LOCATIONS[r.location] && r.location !== s.location) s.location = r.location;
@@ -928,8 +962,29 @@ export function applyResult(state, r, actionText, rng = Math.random) {
     && cls(fight.name) === cls(q.mission.enemy) && !at(s, q.mission.x, q.mission.y, 1.5);
   if (fight && !s.quests.some(elsewhere)) s.pendingFight = fight;
   advanceMissions(s); // the story may have moved the Commander (back to the Outpost, say)
+  // Crossing a bond milestone earns her a personal scene next turn.
+  for (const m of s.squad) {
+    const hit = BOND_SCENES.find((b) => (bondsBefore[m.name] ?? m.bond) < b && m.bond >= b);
+    if (hit) s.bondScenes.push({ name: m.name, bond: hit });
+  }
+  for (const it of list(r.intimacy).slice(0, 4)) conceive(s, canonName(it?.name), it?.protected === true, rng);
   if (r.game_over === true || p.hp <= 0) s.gameOver = true;
   return s;
+}
+
+export const BOND_SCENES = [25, 50, 75, 100];
+// Sex with the Commander can make a Nikke pregnant: a real risk unprotected, almost none with protection.
+// Adults only, mature mode only, never childlike characters; the game rolls it, not the story.
+export const CONCEIVE = { unprotected: 0.25, protected: 0.02 };
+export function conceive(s, name, safe, rng = Math.random) {
+  const p = findPerson(name);
+  if (!s.mature || !["nikke", "npc"].includes(p?.kind) || p.ai || p.past || isYouthful(name) || s.player.gender === "female") return false;
+  s.pregnant = s.pregnant || {};
+  if (s.pregnant[name] || ["dead", "corrupted"].includes(s.fates[name]?.status)) return false;
+  if (rng() >= (safe ? CONCEIVE.protected : CONCEIVE.unprotected)) return false;
+  s.pregnant[name] = { day: s.day };
+  s.conception = { name, turn: s.turns }; // the screen plays the conception cut-in for this turn
+  return true;
 }
 
 // An operation (a four-stage story arc) ends. Winning on Rapture ground reclaims it.
