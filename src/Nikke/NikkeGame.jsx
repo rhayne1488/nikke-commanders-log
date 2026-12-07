@@ -714,6 +714,8 @@ function Sheet({ state, setState }) {
   );
 }
 
+// HP colors with the number always beside them (never color alone).
+const hpColor = (pct) => (pct >= 60 ? "#80ed99" : pct >= 30 ? "#ffd166" : "#ff3b5c");
 function CombatPanel({ state, setState, onFinish }) {
   const c = state.combat;
   const team = state.squad.filter((m) => m.deployed);
@@ -741,7 +743,7 @@ function CombatPanel({ state, setState, onFinish }) {
         {Object.entries(FORMATIONS).map(([id, f]) => (
           <button key={id} className={`nk-mini${(state.formation || "balanced") === id ? " nk-on" : ""}`} title={f.hint} aria-pressed={(state.formation || "balanced") === id} disabled={!!c.over} onClick={() => setState({ ...state, formation: id })}>{f.label}</button>))}
       </div>
-      <div key={c.hp} className={`nk-enemybar${c.round ? " nk-hit" : ""}`}><Bar value={c.hp} color="#ff3b5c" label={`${c.enemy} HP`} /></div>
+      <div key={c.hp} className={`nk-enemybar nk-row${c.round ? " nk-hit" : ""}`}><Bar value={c.hp} color="#ff3b5c" label={`${c.enemy} HP`} /><small className="nk-unit-hp">{c.hp}%</small></div>
       {!c.over && c.intent && (
         <p className={`nk-intent nk-intent-${c.intent.kind}`} aria-live="polite">
           <b>Next: {INTENTS[c.intent.kind].label}{["volley", "charge", "rush"].includes(c.intent.kind) && c.intent.target ? ` → ${c.intent.target}` : ""}</b>
@@ -759,8 +761,22 @@ function CombatPanel({ state, setState, onFinish }) {
       <div className={`nk-row${c.gauge >= 100 ? " nk-gauge-full" : ""}`}><small>Burst gauge</small><Bar value={c.gauge} color="#ffd166" label="Burst gauge" />{c.fullBurst > 0 && <b className="nk-good">FULL BURST ×{c.fullBurst}</b>}</div>
       <p className="nk-muted"><small>Squad power {Math.round(avgPower(team))} avg · {fullBurstReady(state) ? "Burst chain I→II→III ready" : "Missing a Burst stage: no Full Burst"}</small></p>
       <ul className="nk-squadline">
-        {team.map((m) => <li key={m.name}><BattlePose key={`${formOf(m)?.page}-${pose}`} m={m} pose={pose} /><span>{formOf(m)?.display || m.name}</span><Bar value={m.hp} color="#80ed99" label={`${m.name} condition`} /></li>)}
+        {team.map((m) => {
+          const f = formOf(m);
+          const aimed = !c.over && c.intent && (c.intent.kind === "sweep" || (c.intent.target === m.name && ["volley", "charge", "rush", "swarm"].includes(c.intent.kind)));
+          return (
+            <li key={m.name} className={m.hp <= 0 ? "nk-unit-down" : m.hp < 30 ? "nk-unit-low" : ""}>
+              <BattlePose key={`${f?.page}-${pose}`} m={m} pose={pose} />
+              {aimed && <b className="nk-aimed">{c.intent.kind === "sweep" ? "▼ HIT ALL" : "▼ TARGETED"}</b>}
+              <span>{f?.display || m.name}</span>
+              <small className="nk-unit-tags"><span style={{ color: ELEMENT_COLOR[f?.element] }}>{f?.element}</span> · Burst {f?.burst} · {f?.cls}</small>
+              <Bar value={m.hp} color={hpColor(m.hp)} label={`${m.name} HP`} />
+              <small className="nk-unit-hp">{m.hp <= 0 ? "DOWN" : `HP ${m.hp}`}{m.corruption > 0 && <b className="nk-unit-cor"> · COR {m.corruption}</b>}</small>
+            </li>
+          );
+        })}
       </ul>
+      <div className="nk-row"><small>You</small><Bar value={state.player.hp} max={state.player.maxHp} color={hpColor((state.player.hp / state.player.maxHp) * 100)} label="Your HP" /><small className="nk-unit-hp">HP {state.player.hp}/{state.player.maxHp}</small></div>
       <div className="nk-log" ref={logRef} aria-live="polite">{c.log.map((l, i) => <p key={i}>{l}</p>)}</div>
       {c.over
         ? <button className="nk-primary" onClick={onFinish}>{c.over === "won" ? "Victory — continue" : c.over === "fled" ? "Retreated — continue" : "Defeated — continue"}</button>

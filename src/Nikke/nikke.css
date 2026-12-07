@@ -327,3 +327,13 @@
 @keyframes nk-trip-scroll { to { background-position: -72px 0, -72px 0; } }
 @keyframes nk-step { 50% { transform: scaleX(-1); } }
 @media (prefers-reduced-motion: reduce) { .nk-trip-strip, .nk-trip-ride, .nk-ride-legs { animation: none !important; } .nk-trip-ride { left: calc(100% - 34px); } }
+
+/* Fight HUD: each Nikke's HP, element, Burst and Corruption under her pose, and who the enemy is aiming at. */
+.nk-squadline li { position: relative; }
+.nk-unit-tags { color: var(--nk-muted); font-size: 0.66rem; }
+.nk-unit-hp { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.nk-unit-cor { color: #ef233c; }
+.nk-unit-low .nk-unit-hp { color: var(--nk-hot); animation: nk-blink 1s steps(2) infinite; }
+.nk-unit-down .nk-unit-hp { color: var(--nk-muted); }
+.nk-aimed { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); padding: 1px 6px; background: var(--nk-hot); color: #fff; font-size: 0.62rem; letter-spacing: 0.08em; white-space: nowrap; animation: nk-pulse-glow 1s ease-in-out infinite; }
+.nk-squadline .nk-bar { flex: none; width: 92%; min-width: 0; height: 8px; }
