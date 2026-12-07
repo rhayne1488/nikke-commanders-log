@@ -429,9 +429,15 @@ export function commandStrength(s) {
 export function makeBoard(s, rng = Math.random) {
   const strength = commandStrength(s);
   const places = Object.values(LOCATIONS).filter((l) => l.region === "surface");
+  const used = new Set(list(s.quests).map((q) => q.title.toLowerCase()));
   return { day: s.day, missions: GRADES.map(([grade, f, zone], i) => {
-    const [what, goal] = pick(OBJECTIVES, rng);
-    const l = pick(places, rng);
+    let what, goal, l;
+    for (let tries = 0; tries < 20; tries++) { // a mission you've already had (or one just dealt) isn't dealt again
+      [what, goal] = pick(OBJECTIVES, rng);
+      l = pick(places, rng);
+      if (!used.has(`${what} near ${l.name}`.toLowerCase())) break;
+    }
+    used.add(`${what} near ${l.name}`.toLowerCase());
     const power = clamp(Math.round(strength * (f + rng() * 0.1)), 5, 100);
     return {
       id: `${s.day}-${i}`, title: `${what} near ${l.name}`, goal, grade, power, enemy: enemyAt(power), zone,
@@ -903,7 +909,7 @@ export function applyResult(state, r, actionText, rng = Math.random) {
   // One new story quest per reply, from someone who gave it, and never more than STORY_QUESTS open at once.
   for (const q of list(r.quests_new).slice(0, 1)) {
     if (!str(q?.giver, 60) || s.quests.filter((x) => x.status === "active" && !x.mission).length >= STORY_QUESTS) continue;
-    if (!str(q?.title, 80) || s.quests.some((x) => x.status === "active" && sameTitle(x.title, q.title))) continue; // the story re-issuing a quest already on
+    if (!str(q?.title, 80) || s.quests.some((x) => sameTitle(x.title, q.title))) continue; // the story re-issuing a quest already on, or already done
     const steps = list(q.steps).map((t) => str(t, 140)).filter(Boolean).slice(0, 6).map((text) => ({ kind: "story", text, done: false }));
     push(s.quests, { title: str(q.title, 80), giver: canonName(q.giver), goal: str(q.goal, 240), reward: str(q.reward, 120), status: "active", day: s.day, ...(steps.length ? { steps, step: 0 } : {}) }, MAX.quests);
   }
@@ -916,6 +922,7 @@ export function applyResult(state, r, actionText, rng = Math.random) {
   }
   for (const w of list(r.waypoints).slice(0, 3)) {
     if (!w?.name || !Number.isFinite(Number(w.x)) || !Number.isFinite(Number(w.y))) continue;
+    if (s.quests.some((x) => x.status !== "active" && (sameTitle(x.title, w.name) || sameTitle(x.title, w.quest)))) continue; // no markers for finished quests
     const q = s.quests.find((x) => x.status === "active" && x.title.toLowerCase() === String(w.quest || "").toLowerCase());
     s.waypoints = list(s.waypoints).filter((x) => x.name !== str(w.name, 60));
     push(s.waypoints, { name: str(w.name, 60), x: clamp(Math.round(Number(w.x)), 5, 595), y: clamp(Math.round(Number(w.y)), 5, 185), note: str(w.note, 200), day: s.day,

@@ -337,3 +337,6 @@
 .nk-unit-down .nk-unit-hp { color: var(--nk-muted); }
 .nk-aimed { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); padding: 1px 6px; background: var(--nk-hot); color: #fff; font-size: 0.62rem; letter-spacing: 0.08em; white-space: nowrap; animation: nk-pulse-glow 1s ease-in-out infinite; }
 .nk-squadline .nk-bar { flex: none; width: 92%; min-width: 0; height: 8px; }
+.nk-map-you circle:first-child { animation: nk-you 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.nk-map-youtag { fill: #4de1ff !important; font-weight: 700; }
+@keyframes nk-you { 50% { transform: scale(1.35); opacity: 0.5; } }

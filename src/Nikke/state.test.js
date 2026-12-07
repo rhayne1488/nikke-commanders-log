@@ -535,3 +535,20 @@ test("the story can't pull the Commander off a marker, or flood the quest list",
   for (const t of ["B", "C", "D"]) r = applyResult(r, { narration: "…", quests_new: [q(t)] }, "");
   assert.equal(r.quests.length, STORY_QUESTS);
 });
+
+test("a finished mission doesn't come back: not from the story, its markers or the board", () => {
+  let s = fresh();
+  s = applyResult(s, { narration: "…", quests_new: [{ title: "Find Delta", giver: "Shifty", goal: "g" }] }, "");
+  s = applyResult(s, { narration: "…", quests_update: [{ title: "Find Delta", status: "completed" }] }, "");
+  const again = applyResult(s, { narration: "…", quests_new: [{ title: "find delta", giver: "Shifty", goal: "g" }], waypoints: [{ name: "Find Delta", x: 100, y: 50 }, { name: "Camp", x: 90, y: 40, quest: "Find Delta" }] }, "");
+  assert.deepEqual(again.quests.map((q) => q.status), ["completed"]);
+  assert.equal(again.waypoints.length, 0);
+  // The board never deals a title you've already had, nor the same one twice.
+  const had = structuredClone(fresh());
+  const titles = had.board.missions.map((m) => m.title);
+  had.quests = titles.map((title) => ({ title, status: "completed" }));
+  for (let i = 0; i < 20; i++) {
+    const b = makeBoard(had).missions.map((m) => m.title);
+    assert.ok(b.every((t) => !titles.includes(t)) && new Set(b).size === b.length);
+  }
+});

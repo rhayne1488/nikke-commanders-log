@@ -475,7 +475,6 @@ function WorldMap({ state, selected, onSelect, onEnlarge }) {
             onClick={() => onSelect(id)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect(id)}>
             {t > 0 && <circle cx={l.x} cy={l.y} r={10 + t / 8} fill="#d00000" opacity={0.12 + t / 400} />}
             <circle cx={l.x} cy={l.y} r={here ? 10 : 7} fill={colorOf(id)} stroke={selected === id ? "#fff" : "#000"} strokeWidth={selected === id ? 3 : 1.5} />
-            {here && <circle cx={l.x} cy={l.y} r={15} fill="none" stroke="#fff" strokeDasharray="3 3" />}
             <text x={l.x} y={l.y + 22} textAnchor="middle" className="nk-map-label">{l.name}</text>
           </g>
         );
@@ -491,6 +490,12 @@ function WorldMap({ state, selected, onSelect, onEnlarge }) {
           </g>
         );
       })}
+      {(() => { const me = placeOf(state); return (
+        <g className="nk-map-you" pointerEvents="none" aria-hidden="true">
+          <circle cx={me.x} cy={me.y} r="13" fill="none" stroke="#4de1ff" strokeWidth="2.5" />
+          <circle cx={me.x} cy={me.y} r="4" fill="#4de1ff" stroke="#000" />
+          <text x={me.x} y={me.y - 17} textAnchor="middle" className="nk-map-label nk-map-youtag">YOU</text>
+        </g>); })()}
       {selected && typeof selected === "object" && !selected.name && (
         <g pointerEvents="none" stroke="#fff" strokeWidth="2">
           <circle cx={selected.x} cy={selected.y} r="7" fill="none" />
