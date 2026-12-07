@@ -146,6 +146,16 @@ export function newGame(form) {
   return s;
 }
 
+export const STORY_QUESTS = 3;
+// The story may move the Commander only as far as the days it says pass: the map's travel does the rest.
+// Without this, a reply that names the Outpost or the nearest landmark yanked the Commander off the marker.
+export function storyMove(s, id, days) {
+  if (!LOCATIONS[id] || id === s.location) return false;
+  const a = placeOf(s), b = LOCATIONS[id];
+  const need = tripDays(s, id, "vehicle");
+  const near = a.region !== "surface" && b.region !== "surface" ? true : Math.hypot(a.x - b.x, a.y - b.y) * KM <= 10;
+  return days >= need && (need > 0 || near);
+}
 const sameTitle = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 // Old or hand-edited saves: fill anything missing so the game never crashes on load.
@@ -887,10 +897,12 @@ export function applyResult(state, r, actionText, rng = Math.random) {
   s.bondScenes = []; // the last prompt already asked for them
 
   const days = clamp(Math.round(num(r.day_advance)), 0, 30);
-  if (LOCATIONS[r.location] && r.location !== s.location) s.location = r.location;
+  if (storyMove(s, r.location, days)) s.location = r.location;
   // Mission spots anywhere on the surface: markers on the map the player can travel to.
   // Quest updates first, so a marker given for a quest's next step lands on that step.
-  for (const q of list(r.quests_new).slice(0, 3)) {
+  // One new story quest per reply, from someone who gave it, and never more than STORY_QUESTS open at once.
+  for (const q of list(r.quests_new).slice(0, 1)) {
+    if (!str(q?.giver, 60) || s.quests.filter((x) => x.status === "active" && !x.mission).length >= STORY_QUESTS) continue;
     if (!str(q?.title, 80) || s.quests.some((x) => x.status === "active" && sameTitle(x.title, q.title))) continue; // the story re-issuing a quest already on
     const steps = list(q.steps).map((t) => str(t, 140)).filter(Boolean).slice(0, 6).map((text) => ({ kind: "story", text, done: false }));
     push(s.quests, { title: str(q.title, 80), giver: canonName(q.giver), goal: str(q.goal, 240), reward: str(q.reward, 120), status: "active", day: s.day, ...(steps.length ? { steps, step: 0 } : {}) }, MAX.quests);

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NIKKES, LOCATIONS, YOUTHFUL } from "./data/world.js";
 import { ABOUT, FORMS } from "./data/personas.js";
-import { looksHint, BG_PERKS, STARTER_SQUADS, conceive, applyItem, commanderPronouns, markerLive, missionFight, stripOptions, reputationOf, recruitChance, TENDENCIES, skinsOf, setSkin, SKIN_BOND, toggleDeploy, ARK_SPOTS, squadSpot, corrupt, earlyWipe, EARLY_WIPE_COST, applyResult, attemptRecruit, cheat, tagsToResult, findPerson, ntrOwner, ntrSetRival, ntrSetTarget, ntrTargets, ntrTick, rollEvents, setNtr, formOf, intimateActions, localsAt, migrate, missionOf, modesFor, makeBoard, acceptMission, commandStrength, worldTick, newGame, passDays, travel, travelDays } from "./state.js";
+import { storyMove, STORY_QUESTS, looksHint, BG_PERKS, STARTER_SQUADS, conceive, applyItem, commanderPronouns, markerLive, missionFight, stripOptions, reputationOf, recruitChance, TENDENCIES, skinsOf, setSkin, SKIN_BOND, toggleDeploy, ARK_SPOTS, squadSpot, corrupt, earlyWipe, EARLY_WIPE_COST, applyResult, attemptRecruit, cheat, tagsToResult, findPerson, ntrOwner, ntrSetRival, ntrSetTarget, ntrTargets, ntrTick, rollEvents, setNtr, formOf, intimateActions, localsAt, migrate, missionOf, modesFor, makeBoard, acceptMission, commandStrength, worldTick, newGame, passDays, travel, travelDays } from "./state.js";
 import { INTENTS, combatRound, endCombat, startCombat, weakTo } from "./combat.js";
 
 const fresh = () => newGame({ name: "Tester", stats: { command: 14, tactics: 14, charm: 12, grit: 12 } });
@@ -511,4 +511,27 @@ test("NTR rivals can get the women they win pregnant", () => {
   // Taking him out of play, or NTR mode off, undoes it.
   assert.equal(ntrSetRival(r, rival, false).pregnant.Rapi, undefined);
   assert.equal(setNtr(r, false).pregnant.Rapi, undefined);
+});
+
+test("the story can't pull the Commander off a marker, or flood the quest list", () => {
+  const s = fresh();
+  const m = s.board.missions[0];
+  const there = travel(acceptMission(s, m.id), { x: m.x, y: m.y }, "vehicle", () => 0.99).state;
+  assert.equal(there.location, "field");
+  // The narrator names the Outpost or a landmark with no time passing: the Commander stays put.
+  assert.equal(applyResult(there, { narration: "…", location: "outpost" }, "").location, "field");
+  const landmark = Object.keys(LOCATIONS).find((id) => LOCATIONS[id].region === "surface");
+  assert.equal(applyResult(there, { narration: "…", location: landmark }, "").location, "field");
+  // A real trip the days cover still moves them.
+  assert.equal(applyResult(there, { narration: "…", location: "outpost", day_advance: 5 }, "").location, "outpost");
+  // Moving around the Ark the same day is fine.
+  assert.ok(storyMove({ ...fresh(), location: "central" }, "tetra", 0));
+  assert.ok(!storyMove(fresh(), "central", 0)); // the Elevator takes a day
+  // Quests: one per reply, with a giver, at most STORY_QUESTS open.
+  const q = (t, giver = "Shifty") => ({ title: t, giver, goal: "g" });
+  let r = applyResult(fresh(), { narration: "…", quests_new: [q("A"), q("B")] }, "");
+  assert.deepEqual(r.quests.map((x) => x.title), ["A"]);
+  assert.equal(applyResult(fresh(), { narration: "…", quests_new: [q("A", "")] }, "").quests.length, 0);
+  for (const t of ["B", "C", "D"]) r = applyResult(r, { narration: "…", quests_new: [q(t)] }, "");
+  assert.equal(r.quests.length, STORY_QUESTS);
 });
